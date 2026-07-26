@@ -51,6 +51,16 @@ const sparseSingleStatus = {
   ],
 };
 
+/** sports ≤ 3 with multi-status — preferOpenRiskBars via sports count, not status */
+const sparseFewSportsMultiStatus = {
+  sports: ["snooker", "esports"],
+  statuses: ["Pending", "ConfirmedPlaced"],
+  cells: [
+    { sport: "snooker", status: "Pending", stake: 16, n: 1 },
+    { sport: "esports", status: "ConfirmedPlaced", stake: 12, n: 1 },
+  ],
+};
+
 describe("riskHeatmapOption force-bars for single status", () => {
   it("returns bar series when only 1 status column (default)", () => {
     const opt = riskHeatmapOption(sparseSingleStatus);
@@ -62,6 +72,30 @@ describe("riskHeatmapOption force-bars for single status", () => {
 
   it("returns heatmap series when forceHeatmap: true", () => {
     const opt = riskHeatmapOption(sparseSingleStatus, { forceHeatmap: true });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const series = (opt as any).series?.[0];
+    expect(series?.type).toBe("heatmap");
+    expect((opt as { visualMap?: unknown }).visualMap).toBeDefined();
+  });
+});
+
+describe("riskHeatmapOption sports-sparse multi-status", () => {
+  it("returns bar series by default when sports ≤ 3 and statuses > 1", () => {
+    expect(
+      preferOpenRiskBars(
+        sparseFewSportsMultiStatus.sports.length,
+        sparseFewSportsMultiStatus.statuses.length
+      )
+    ).toBe(true);
+    const opt = riskHeatmapOption(sparseFewSportsMultiStatus);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect((opt as any).series?.[0]?.type).toBe("bar");
+  });
+
+  it("returns heatmap series when forceHeatmap: true", () => {
+    const opt = riskHeatmapOption(sparseFewSportsMultiStatus, {
+      forceHeatmap: true,
+    });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const series = (opt as any).series?.[0];
     expect(series?.type).toBe("heatmap");

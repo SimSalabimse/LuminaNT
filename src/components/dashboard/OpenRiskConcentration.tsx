@@ -42,27 +42,25 @@ export function OpenRiskConcentration() {
     (filters.betIds?.length || 0) > 0 || (filters.forensicTrail?.length || 0) > 0;
 
   // User selection is authoritative — no forced override to bars
-  const effectiveMode: "bars" | "heatmap" = mode;
-
   const chartOpt = useMemo(
     () =>
-      effectiveMode === "heatmap"
+      mode === "heatmap"
         ? riskHeatmapOption(matrix, { forceHeatmap: true })
         : openRiskBySportOption(conc.bySport),
-    [effectiveMode, matrix, conc.bySport]
+    [mode, matrix, conc.bySport]
   );
 
   /** Content-height only — never fill a tall fullscreen pane with one fat bar. */
   const chartHeight = useMemo(() => {
     if (conc.bySport.length === 0) return 120;
-    if (effectiveMode === "bars") {
+    if (mode === "bars") {
       // ~40px per sport row + axis padding
       return Math.min(280, Math.max(100, conc.bySport.length * 44 + 36));
     }
     // heatmap: row height fixed; cap total so 1×1 stays compact
     const rows = Math.max(1, matrix.sports.length);
     return Math.min(280, Math.max(120, rows * 48 + 48));
-  }, [effectiveMode, conc.bySport.length, matrix.sports.length]);
+  }, [mode, conc.bySport.length, matrix.sports.length]);
 
   const onSportClick = (sport: string, status?: string) => {
     const ids = allBets
@@ -135,7 +133,7 @@ export function OpenRiskConcentration() {
               type="button"
               className={cn(
                 "px-2.5 py-1 rounded-md transition-colors",
-                effectiveMode === "bars"
+                mode === "bars"
                   ? "bg-primary text-primary-foreground font-medium"
                   : "text-muted-foreground hover:text-foreground"
               )}
@@ -156,7 +154,7 @@ export function OpenRiskConcentration() {
               className={cn(
                 "px-2.5 py-1 rounded-md transition-colors",
                 conc.n === 0 && "opacity-40 cursor-not-allowed",
-                effectiveMode === "heatmap"
+                mode === "heatmap"
                   ? "bg-primary text-primary-foreground font-medium"
                   : "text-muted-foreground hover:text-foreground"
               )}
@@ -205,7 +203,7 @@ export function OpenRiskConcentration() {
               style={{ height: chartHeight }}
             >
               <ReactECharts
-                key={`${effectiveMode}-${conc.n}-${conc.totalStake}-${chartHeight}`}
+                key={`${mode}-${conc.n}-${conc.totalStake}-${chartHeight}`}
                 option={chartOpt}
                 style={{ height: "100%", width: "100%" }}
                 opts={{ renderer: "canvas" }}
@@ -213,11 +211,11 @@ export function OpenRiskConcentration() {
                 lazyUpdate
                 onEvents={{
                   click: (p: { name?: string; data?: number[] }) => {
-                    if (effectiveMode === "bars" && p?.name) {
+                    if (mode === "bars" && p?.name) {
                       onSportClick(String(p.name));
                       return;
                     }
-                    if (effectiveMode === "heatmap" && Array.isArray(p?.data)) {
+                    if (mode === "heatmap" && Array.isArray(p?.data)) {
                       const status = matrix.statuses[p.data[0]];
                       const sport = matrix.sports[p.data[1]];
                       if (sport) onSportClick(sport, status);
@@ -229,8 +227,8 @@ export function OpenRiskConcentration() {
           )}
           {conc.bySport.length > 0 && (
             <p className="text-[10px] text-muted-foreground mt-2 px-0.5">
-              {effectiveMode === "heatmap" && sparsePreferBars
-                ? "Sparse desk · bars usually clearer · click cell → ledger filter"
+              {mode === "heatmap" && sparsePreferBars
+                ? "Sparse desk · bars usually clearer · click cell → ledger filter · open stake (NOK)"
                 : "Click bar/cell → ledger filter · values are open stake (NOK)"}
             </p>
           )}
