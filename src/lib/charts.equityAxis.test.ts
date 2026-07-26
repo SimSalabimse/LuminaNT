@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   DAILY_PL_MIN_SPAN,
+  ROLLING_MIN_N,
+  afterRollingReady,
   dailyPlAxisBounds,
   drawdownAxisMax,
   equityAxisBounds,
@@ -52,6 +54,30 @@ describe("dailyPlAxisBounds", () => {
     const b = dailyPlAxisBounds([40, -25]);
     expect(b.max).toBeGreaterThanOrEqual(40);
     expect(b.min).toBeLessThanOrEqual(-25);
+  });
+});
+
+describe("afterRollingReady", () => {
+  it("returns empty for empty input", () => {
+    expect(afterRollingReady([], 20)).toEqual([]);
+  });
+
+  it("drops warm-up when the book reaches the full window", () => {
+    const pts = Array.from({ length: 25 }, (_, i) => ({
+      n: Math.min(i + 1, 20),
+      i,
+    }));
+    const ready = afterRollingReady(pts, 20);
+    expect(ready.every((p) => p.n >= 20)).toBe(true);
+    expect(ready.length).toBe(6); // indices 19..24
+    expect(ready[0].i).toBe(19);
+  });
+
+  it("falls back to minN when the book never fills the window", () => {
+    const pts = Array.from({ length: 6 }, (_, i) => ({ n: i + 1, i }));
+    const ready = afterRollingReady(pts, 20, ROLLING_MIN_N);
+    expect(ready.every((p) => p.n >= ROLLING_MIN_N)).toBe(true);
+    expect(ready.map((p) => p.n)).toEqual([5, 6]);
   });
 });
 

@@ -27,6 +27,8 @@ import {
   trendLineOption,
   calendarHeatOption,
   chartColors,
+  afterRollingReady,
+  ROLLING_MIN_N,
 } from "@/lib/charts";
 import { marketFamilyLabel } from "@/lib/markets";
 import {
@@ -73,19 +75,6 @@ const DIM_LABELS: Record<BreakdownKey, string> = {
 };
 
 const ROLLING_WINDOW = 20;
-/** Prefer full window; fall back so short books still show a stable-ish series. */
-const ROLLING_MIN_N = 5;
-
-/** Drop partial warm-up points so the x-axis does not start at n=1. */
-function afterRollingReady<T extends { n: number }>(
-  points: T[],
-  window: number
-): T[] {
-  const full = points.filter((p) => p.n >= window);
-  if (full.length) return full;
-  const floor = Math.min(window, Math.max(ROLLING_MIN_N, 1));
-  return points.filter((p) => p.n >= floor);
-}
 
 /** @deprecated Use Analyze workspace — kept for router fallback */
 export function Performance() {
@@ -308,7 +297,7 @@ export function PerformancePanel() {
       `# LuminaNT Performance Report\n\n` +
         `- Equity: ${metrics.equity.toFixed(2)} NOK\n` +
         `- P/L: ${metrics.totalPl.toFixed(2)} NOK\n` +
-        `- Win rate (settled): ${(metrics.winRate * 100).toFixed(1)}%\n` +
+        `- Win rate (settled, all finished): ${(metrics.winRate * 100).toFixed(1)}%\n` +
         `- ROI: ${(metrics.roi * 100).toFixed(1)}%\n` +
         `- Settled: ${metrics.settledCount} · Pending: ${metrics.pendingCount}\n`
     );
@@ -382,13 +371,13 @@ export function PerformancePanel() {
           {
             label: (
               <MetricLabel
-                label="Win rate (settled W/L)"
-                tooltip="Wins ÷ settled decided tickets (W+L). Pending/void excluded — not mixed with open risk."
+                label="Win rate (settled)"
+                tooltip="Wins ÷ all finished tickets in scope (same as computeMetrics: win/loss/void/refund/push). Open risk excluded. Note: rolling WR uses W/L only."
               />
             ),
             value: wrDisplay,
             tone: "gold",
-            hint: `${metrics.wins}W / ${metrics.losses}L · ${metrics.pendingCount} open`,
+            hint: `${metrics.wins}W · ${metrics.losses}L of ${metrics.settledCount} settled · ${metrics.pendingCount} open`,
           },
           {
             label: (
@@ -410,7 +399,8 @@ export function PerformancePanel() {
             className="glass rounded-xl px-3 py-2.5 holo-border relative overflow-hidden"
           >
             <div className="absolute top-0 left-[12%] right-[12%] h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent" />
-            <div className="section-label">{m.label}</div>
+            {/* MetricLabel already applies section-label — no outer double class */}
+            <div>{m.label}</div>
             <div
               className={cn(
                 "mt-1 text-xl font-bold tabular-nums tracking-tight",

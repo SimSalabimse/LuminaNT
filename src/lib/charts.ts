@@ -1171,6 +1171,27 @@ export function equityChartOption(
 /** Minimum absolute P/L span on the daily chart so tiny bars stay readable. */
 export const DAILY_PL_MIN_SPAN = 10;
 
+/** Default rolling window used by Performance WR/ROI panels. */
+export const ROLLING_WINDOW_DEFAULT = 20;
+/** Prefer full window; fall back so short books still show a stable-ish series. */
+export const ROLLING_MIN_N = 5;
+
+/**
+ * Drop partial warm-up points so rolling charts do not start at n=1.
+ * When the book never reaches `window`, keep points with n ≥ min(window, max(minN, 1)).
+ */
+export function afterRollingReady<T extends { n: number }>(
+  points: T[],
+  window: number = ROLLING_WINDOW_DEFAULT,
+  minN: number = ROLLING_MIN_N
+): T[] {
+  if (!points.length) return [];
+  const full = points.filter((p) => p.n >= window);
+  if (full.length) return full;
+  const floor = Math.min(window, Math.max(minN, 1));
+  return points.filter((p) => p.n >= floor);
+}
+
 /**
  * Symmetric Y bounds for daily P/L bars.
  * Early-era ±0.80 NOK days would otherwise collapse into a hairline against auto-scale.

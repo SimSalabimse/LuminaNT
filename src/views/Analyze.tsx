@@ -36,9 +36,9 @@ export function Analyze() {
   const trailSteps =
     (filters.forensicTrail || []).map((t) => t.label).filter(Boolean) || [];
   const trailLabel = trailSteps.join(" › ");
-  const forensicTicketCount =
-    filters.betIds?.length ||
-    (forensicActive ? scoped.length : 0);
+  // Only count when bet_ids are known — do not fall back to full-scope length
+  // under Full book (that overstates forensic grain when trail lacks ids).
+  const forensicTicketCount = filters.betIds?.length ?? 0;
 
   /** Forensic is “live” for charts only when Filtered is selected */
   const chartsNarrowed = forensicActive && filterScope === "filtered";

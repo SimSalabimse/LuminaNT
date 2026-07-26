@@ -19,8 +19,11 @@ import {
 } from "@/components/ui/tooltip";
 import { isTauri } from "@/lib/tauri";
 
-/** Bankroll phases we expect to see eventually — show “no data yet” when missing. */
-const EXPECTED_PHASES = ["Exploration", "Survival", "Normal", "1A", "1B", "2", "3", "4", "5"];
+/**
+ * Bankroll phase ids on cal rows / tickets (not package regime labels).
+ * Exploration/Survival/Normal live on risk/bankroll regime — not bet.phase.
+ */
+const EXPECTED_PHASES = ["1A", "1B", "2", "3", "4", "5"];
 
 function ForceProcessReviewButton({
   defaultSport,
