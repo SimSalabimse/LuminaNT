@@ -44,6 +44,7 @@ import { phaseRadarDims, sizeModeWhy } from "@/lib/phaseRadar";
 import { humanizeTag, scrubDebugText } from "@/lib/presentation";
 import { MetricLabel } from "@/components/layout/MetricLabel";
 import { EmptyState } from "@/components/layout/EmptyState";
+import { focusSettleDesk } from "@/components/ops/SettleDesk";
 import type { PhaseState, RiskState } from "@/types";
 
 function ProgressTrack({
@@ -430,7 +431,10 @@ export function CapitalPlanPanel() {
                   size="sm"
                   variant="default"
                   className="h-9 gap-1.5"
-                  onClick={() => setView("workflow")}
+                  onClick={() => {
+                    setView("workflow");
+                    focusSettleDesk();
+                  }}
                 >
                   <Trophy className="h-3.5 w-3.5" />
                   Open Settle

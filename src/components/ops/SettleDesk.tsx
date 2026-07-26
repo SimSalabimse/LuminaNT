@@ -2,6 +2,31 @@
  * Settlement desk — batch settle with score, retro fields, and auto-fetch assists.
  */
 import { useCallback, useEffect, useState } from "react";
+
+/**
+ * Scroll/focus the Ops settlement desk after navigating to workflow.
+ * Retries briefly so React can mount Ops + SettleDesk first.
+ */
+export function focusSettleDesk(): void {
+  const attempt = () => {
+    const el = document.querySelector<HTMLElement>("[data-settle-desk]");
+    if (!el) return false;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    try {
+      el.focus({ preventScroll: true });
+    } catch {
+      el.focus();
+    }
+    return true;
+  };
+  if (attempt()) return;
+  requestAnimationFrame(() => {
+    if (attempt()) return;
+    window.setTimeout(() => {
+      if (!attempt()) window.setTimeout(attempt, 120);
+    }, 40);
+  });
+}
 import {
   CheckCircle2,
   Loader2,
@@ -347,7 +372,8 @@ export function SettleDesk() {
   return (
     <div
       data-settle-desk
-      className="glass rounded-2xl p-4 holo-border space-y-3"
+      tabIndex={-1}
+      className="glass rounded-2xl p-4 holo-border space-y-3 outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
