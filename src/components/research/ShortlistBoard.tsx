@@ -1,6 +1,7 @@
 /**
  * Premium shortlist decision board — ranked, dense, no empty voids.
  * PR7: single-card place-ack / abandon on Pending (+ abandon on ConfirmedPlaced).
+ * PR8 polish: stakeRationale dedupe, outcome summary, p_model tooltips, shells.
  */
 import { useMemo, useState } from "react";
 import {
@@ -21,6 +22,11 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useDataStore } from "@/stores/data-store";
 import { useAppStore } from "@/stores/app-store";
 import { buildShortlistCards, type ShortlistCard } from "@/lib/capital";
@@ -43,6 +49,7 @@ import {
   emptySlipInputFromCoverage,
 } from "@/lib/emptySlip";
 import { coverageChipModel } from "@/lib/coverageChip";
+import { humanizeTag } from "@/lib/presentation";
 import { CoverageHealthPanel } from "@/components/research/CoverageHealthPanel";
 import { DeepQueuePanel } from "@/components/research/DeepQueuePanel";
 import { SimpleModeCard } from "@/components/reasoning/SimpleModeCard";
@@ -78,10 +85,18 @@ function StatusIcon({ status }: { status: ShortlistCard["status"] }) {
 }
 
 function statusShell(status: ShortlistCard["status"]) {
-  if (status === "win") return "border-profit/30 bg-card";
-  if (status === "loss") return "border-loss/25 bg-card";
-  if (status === "open") return "border-pending/35 bg-card";
-  if (status === "planned") return "border-primary/30 bg-card";
+  if (status === "win")
+    return "border-profit/50 bg-profit/[0.07] ring-1 ring-inset ring-profit/15";
+  if (status === "loss")
+    return "border-loss/45 bg-loss/[0.07] ring-1 ring-inset ring-loss/12";
+  if (status === "open")
+    return "border-pending/50 bg-pending/[0.06] ring-1 ring-inset ring-pending/12";
+  if (status === "planned")
+    return "border-primary/45 bg-primary/[0.06] ring-1 ring-inset ring-primary/12";
+  if (status === "abandoned")
+    return "border-white/[0.06] bg-muted/25 opacity-[0.92]";
+  if (status === "refunded")
+    return "border-violet/40 bg-violet/[0.06] ring-1 ring-inset ring-violet/12";
   return "border-white/[0.08] bg-card";
 }
 
@@ -118,25 +133,95 @@ function rankCards(cards: ShortlistCard[]): ShortlistCard[] {
   });
 }
 
-function stakeRationale(c: ShortlistCard): { short: string; detail: string } {
+/**
+ * Stake copy for card body. Avoids identical “Ledger stake X NOK” spam when
+ * every card shares the board unit — summary bar shows that stake once.
+ * Settled cards get a quiet outcome line (stake already on the metric grid).
+ */
+function stakeRationale(
+  c: ShortlistCard,
+  ctx: { uniformStake: number | null }
+): { short: string; detail: string } {
   const parts: string[] = [];
   if (c.unit != null) parts.push(`Unit ${formatNokPlain(c.unit)} NOK`);
   if (c.sizeMode) parts.push(`Mode ${c.sizeMode}`);
   if (c.band) parts.push(`Band ${c.band}`);
   if (c.rules) parts.push(`Rules ${c.rules}`);
-  const short =
-    c.status === "planned"
-      ? c.stake
-        ? `Recommended stake ${formatNokPlain(c.stake)} NOK`
-        : "Awaiting stake"
-      : c.stake
-        ? `Ledger stake ${formatNokPlain(c.stake)} NOK`
-        : "No stake";
   const detail =
     parts.length > 0
       ? `${parts.join(" · ")}. ${c.statusReason}`
       : c.statusReason || c.notes || "No extra sizing detail on this ticket.";
-  return { short, detail };
+
+  const sameAsBoardUnit =
+    ctx.uniformStake != null &&
+    c.stake != null &&
+    c.stake > 0 &&
+    Math.abs(c.stake - ctx.uniformStake) < 1e-9;
+
+  // Settled → quieter outcome line (no repeated ledger-stake spam)
+  if (c.status === "win") return { short: "Settled win", detail };
+  if (c.status === "loss") return { short: "Settled loss", detail };
+  if (c.status === "abandoned")
+    return { short: "Abandoned · risk freed", detail };
+  if (c.status === "refunded") return { short: "Refunded · P/L 0", detail };
+
+  if (c.status === "planned") {
+    if (!c.stake) return { short: "Awaiting stake", detail };
+    if (sameAsBoardUnit) return { short: "Recommended unit stake", detail };
+    return {
+      short: `Recommended stake ${formatNokPlain(c.stake)} NOK`,
+      detail,
+    };
+  }
+
+  // Open / unknown — only spell out stake when it differs from board unit
+  if (!c.stake) return { short: "No stake", detail };
+  if (sameAsBoardUnit) return { short: "Unit stake", detail };
+  return {
+    short: `Ledger stake ${formatNokPlain(c.stake)} NOK`,
+    detail,
+  };
+}
+
+/** Board outcome counts for header summary (from cards only). */
+function boardSummary(cards: ShortlistCard[]) {
+  let wins = 0;
+  let losses = 0;
+  let pending = 0;
+  let abandoned = 0;
+  for (const c of cards) {
+    if (c.status === "win") wins += 1;
+    else if (c.status === "loss") losses += 1;
+    else if (c.status === "abandoned") abandoned += 1;
+    else if (c.status === "open" || c.status === "planned") pending += 1;
+  }
+  return { wins, losses, pending, abandoned };
+}
+
+/** Stake shared by every card that has a positive stake, else null. */
+function uniformBoardStake(cards: ShortlistCard[]): number | null {
+  const stakes = cards
+    .map((c) => c.stake)
+    .filter((s): s is number => s != null && Number.isFinite(s) && s > 0);
+  if (stakes.length === 0) return null;
+  const first = stakes[0];
+  if (stakes.every((s) => Math.abs(s - first) < 1e-9)) return first;
+  return null;
+}
+
+/** Tooltip detail for Explore / Script gate chips (humanizeTag when available). */
+function gateChipTooltip(chipId: string): string | undefined {
+  if (chipId === "explore") {
+    const h = humanizeTag("EXPLORE");
+    return (
+      h.detail ||
+      "Explore ticket — weekly quota / virgin market sampling"
+    );
+  }
+  if (chipId === "script") {
+    return "Script conflict or script note on this ticket — verify narrative before place";
+  }
+  return undefined;
 }
 
 export function ShortlistBoard() {
@@ -194,6 +279,9 @@ export function ShortlistBoard() {
         .reduce((s, c) => s + (c.stake || 0), 0),
     [cards]
   );
+
+  const summary = useMemo(() => boardSummary(cards), [cards]);
+  const uniformStake = useMemo(() => uniformBoardStake(cards), [cards]);
 
   const covChip = useMemo(
     () => coverageChipModel(snapshot?.coverage_health),
@@ -294,6 +382,30 @@ export function ShortlistBoard() {
           <Badge variant="secondary" className="font-mono h-8 px-3">
             {cards.length} cards
           </Badge>
+          {cards.length > 0 && (
+            <Badge
+              variant="outline"
+              className="font-mono h-8 px-3 gap-1.5"
+              title="Board outcomes: wins / losses / pending (open+planned) / abandoned"
+            >
+              <span className="text-profit">{summary.wins}W</span>
+              <span className="text-muted-foreground/50">·</span>
+              <span className="text-loss">{summary.losses}L</span>
+              <span className="text-muted-foreground/50">·</span>
+              <span className="text-pending">{summary.pending} pend</span>
+              <span className="text-muted-foreground/50">·</span>
+              <span className="text-muted-foreground">{summary.abandoned} abd</span>
+            </Badge>
+          )}
+          {uniformStake != null && cards.length > 1 && (
+            <Badge
+              variant="outline"
+              className="font-mono h-8 px-3"
+              title="All cards share this stake — card lines use “Unit stake” instead of repeating the amount"
+            >
+              Unit {formatNokPlain(uniformStake)} NOK
+            </Badge>
+          )}
           {totalOpenStake > 0 && (
             <Badge
               variant="outline"
@@ -429,7 +541,7 @@ export function ShortlistBoard() {
           )}
         >
           {cards.map((c, idx) => {
-            const rationale = stakeRationale(c);
+            const rationale = stakeRationale(c, { uniformStake });
             const isOpen = expanded === c.id;
             const actions = cardActions(c);
             const cardBusy = Boolean(c.betId && busyId === c.betId);
@@ -443,6 +555,10 @@ export function ShortlistBoard() {
               match: c.match,
               selection: c.selection,
             });
+            const pModelMissing = c.pModel == null || !Number.isFinite(c.pModel);
+            const pModelValue = !pModelMissing
+              ? `${(Number(c.pModel) * 100).toFixed(0)}%`
+              : "—";
 
             return (
               <article
@@ -483,7 +599,9 @@ export function ShortlistBoard() {
                         c.status === "planned" && "text-primary",
                         c.status === "open" && "text-pending",
                         c.status === "win" && "text-profit",
-                        c.status === "loss" && "text-loss"
+                        c.status === "loss" && "text-loss",
+                        c.status === "abandoned" && "text-muted-foreground",
+                        c.status === "refunded" && "text-violet"
                       )}
                     >
                       {statusLabel(c.status, c.result)}
@@ -500,25 +618,45 @@ export function ShortlistBoard() {
                     sport: c.sport,
                     activeSignals,
                     highOddsStress,
-                  }).map((chip) => (
-                    <Badge
-                      key={chip.id}
-                      variant={
-                        chip.tone === "ok"
-                          ? "success"
-                          : chip.tone === "warn"
-                            ? "warning"
-                            : chip.tone === "loss"
-                              ? "loss"
-                              : chip.tone === "primary"
-                                ? "default"
-                                : "secondary"
-                      }
-                      className="h-7 text-[11px] font-semibold"
-                    >
-                      {chip.label}
-                    </Badge>
-                  ))}
+                  }).map((chip) => {
+                    const tip = gateChipTooltip(chip.id);
+                    const badge = (
+                      <Badge
+                        variant={
+                          chip.tone === "ok"
+                            ? "success"
+                            : chip.tone === "warn"
+                              ? "warning"
+                              : chip.tone === "loss"
+                                ? "loss"
+                                : chip.tone === "primary"
+                                  ? "default"
+                                  : "secondary"
+                        }
+                        className={cn(
+                          "h-7 text-[11px] font-semibold",
+                          tip && "cursor-help"
+                        )}
+                        title={tip}
+                      >
+                        {chip.label}
+                      </Badge>
+                    );
+                    if (!tip) return <span key={chip.id}>{badge}</span>;
+                    return (
+                      <Tooltip key={chip.id}>
+                        <TooltipTrigger asChild>
+                          <span className="inline-flex">{badge}</span>
+                        </TooltipTrigger>
+                        <TooltipContent
+                          side="top"
+                          className="max-w-xs text-xs leading-relaxed"
+                        >
+                          {tip}
+                        </TooltipContent>
+                      </Tooltip>
+                    );
+                  })}
                   {c.band && (
                     <Badge variant="secondary" className="h-7 text-[11px] font-mono">
                       {c.band}
@@ -560,8 +698,9 @@ export function ShortlistBoard() {
                   />
                   <Metric
                     label="p_model"
-                    value={
-                      c.pModel != null ? `${(c.pModel * 100).toFixed(0)}%` : "—"
+                    value={pModelValue}
+                    title={
+                      pModelMissing ? "No p_model on ticket" : undefined
                     }
                   />
                 </div>
@@ -609,9 +748,10 @@ export function ShortlistBoard() {
                     )}
                   </div>
 
+                  {/* Place-ack only on ledger Pending; hide on settled / ConfirmedPlaced. */}
                   {(actions.canPlaceAck || actions.canAbandon) && (
                     <div className="mt-3 flex flex-col gap-2">
-                      {actions.canPlaceAck && (
+                      {actions.canPlaceAck ? (
                         <Button
                           type="button"
                           size="default"
@@ -632,7 +772,7 @@ export function ShortlistBoard() {
                           )}
                           Place-ack
                         </Button>
-                      )}
+                      ) : null}
                       {actions.canAbandon && (
                         <Button
                           type="button"
@@ -713,14 +853,23 @@ function Metric({
   value,
   accent,
   tone,
+  title,
 }: {
   label: string;
   value: string;
   accent?: boolean;
   tone?: "profit" | "loss";
+  /** Native + tooltip when value is “—” (e.g. missing p_model). */
+  title?: string;
 }) {
-  return (
-    <div className="rounded-xl border border-white/[0.07] bg-black/35 px-2 py-2.5 text-center">
+  const body = (
+    <div
+      className={cn(
+        "rounded-xl border border-white/[0.07] bg-black/35 px-2 py-2.5 text-center",
+        title && "cursor-help"
+      )}
+      title={title}
+    >
       <div className="text-[9px] uppercase tracking-[0.12em] text-muted-foreground font-semibold">
         {label}
       </div>
@@ -729,11 +878,23 @@ function Metric({
           "mt-1 text-sm font-semibold font-mono tabular-nums",
           accent && "text-primary",
           tone === "profit" && "text-profit",
-          tone === "loss" && "text-loss"
+          tone === "loss" && "text-loss",
+          title && value === "—" && "text-muted-foreground"
         )}
       >
         {value}
       </div>
     </div>
+  );
+  if (!title) return body;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="block">{body}</span>
+      </TooltipTrigger>
+      <TooltipContent side="top" className="max-w-xs text-xs leading-relaxed">
+        {title}
+      </TooltipContent>
+    </Tooltip>
   );
 }

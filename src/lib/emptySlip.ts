@@ -144,9 +144,9 @@ export function classifyEmptySlip(input: EmptySlipInput): EmptySlipResult {
     return {
       kind: "coverage_unavailable",
       isSuccess: false,
-      title: "Coverage Health not loaded",
+      title: "No coverage signal yet",
       detail:
-        "No Coverage Health signal on this snapshot (file not loaded yet or empty). Fail-closed: do not treat empty as success. Run research board / refresh once coverage_health.json is wired into the loader.",
+        "Coverage Health is not on this snapshot yet. Fail-closed: empty is not success until board/research writes health.",
       primaryCta: { label: "Open Ops (Board first)", view: "workflow" },
       secondaryCta: { label: "Evidence packs", view: "evidence" },
     };

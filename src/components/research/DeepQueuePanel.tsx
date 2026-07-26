@@ -2,9 +2,16 @@
  * Deep queue composition bars — preferred ≥55% / short-main ≤25%.
  * SSOT: `data/state/deep_queue.json` via snapshot.deep_queue only.
  * Never invent shares; null-safe when file missing or empty.
+ *
+ * PR8 display branches:
+ * - not loaded → NOT LOADED copy
+ * - loaded + empty (n=0 / empty queue) → EmptyState (not broken chart)
+ * - share null → "—" + engine-not-reported
+ * - share 0 → 0% neutral + caption (not a UI error)
  */
 import { Layers } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/layout/EmptyState";
 import { useDataStore } from "@/stores/data-store";
 import type {
   DeepQueueComposition,
@@ -62,18 +69,43 @@ function resolveShare(
   return null;
 }
 
+/** Normalize engine share to 0–1 fraction; null if absent. */
+function asFraction(share: number | null): number | null {
+  if (share == null || !Number.isFinite(share)) return null;
+  return share > 1 && share <= 100 ? share / 100 : share;
+}
+
 function formatSharePct(share: number | null): string {
-  if (share == null) return "—";
-  // Accept 0–1 fraction; if engine ever sends 0–100, scale down.
-  const n = share > 1 && share <= 100 ? share / 100 : share;
-  if (!Number.isFinite(n)) return "—";
+  const n = asFraction(share);
+  if (n == null) return "—";
   return `${(n * 100).toFixed(0)}%`;
 }
 
 function shareToBarWidth(share: number | null): number {
-  if (share == null || !Number.isFinite(share)) return 0;
-  const n = share > 1 && share <= 100 ? share / 100 : share;
+  const n = asFraction(share);
+  if (n == null) return 0;
   return Math.max(0, Math.min(100, n * 100));
+}
+
+/**
+ * Empty composition: engine reported n=0, or loaded payload with no lines and
+ * no positive composition count (honest empty — not a broken chart).
+ */
+function isEmptyDeepQueue(
+  n: number | null,
+  queueLen: number,
+  preferredShare: number | null,
+  shortMainShare: number | null
+): boolean {
+  if (n === 0) return true;
+  if (queueLen > 0) return false;
+  // Queue array empty; treat as empty when no positive n and shares are absent or zero
+  if (n != null && n > 0) return false;
+  const pref = asFraction(preferredShare);
+  const sm = asFraction(shortMainShare);
+  const noPositiveShare =
+    (pref == null || pref === 0) && (sm == null || sm === 0);
+  return noPositiveShare;
 }
 
 export type DeepQueuePanelProps = {
@@ -130,6 +162,10 @@ export function DeepQueuePanel({
         ? queue.length
         : null;
 
+  const emptyQueue =
+    loaded &&
+    isEmptyDeepQueue(n, queue.length, preferredShare, shortMainShare);
+
   return (
     <div
       className={cn(
@@ -152,29 +188,35 @@ export function DeepQueuePanel({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {loaded ? (
-            <>
-              {n != null && (
-                <Badge variant="secondary" className="h-7 px-2.5 font-mono">
-                  n={n}
-                </Badge>
-              )}
-              {meetsPreferred != null && (
-                <Badge
-                  variant={meetsPreferred ? "success" : "warning"}
-                  className="h-7 px-2.5 font-bold"
-                >
-                  PREF {meetsPreferred ? "OK" : "LOW"}
-                </Badge>
-              )}
-              {meetsShortMain != null && (
-                <Badge
-                  variant={meetsShortMain ? "success" : "warning"}
-                  className="h-7 px-2.5 font-bold"
-                >
-                  SM {meetsShortMain ? "OK" : "HIGH"}
-                </Badge>
-              )}
-            </>
+            emptyQueue ? (
+              <Badge variant="secondary" className="h-7 px-2.5 font-mono">
+                n=0
+              </Badge>
+            ) : (
+              <>
+                {n != null && (
+                  <Badge variant="secondary" className="h-7 px-2.5 font-mono">
+                    n={n}
+                  </Badge>
+                )}
+                {meetsPreferred != null && (
+                  <Badge
+                    variant={meetsPreferred ? "success" : "warning"}
+                    className="h-7 px-2.5 font-bold"
+                  >
+                    PREF {meetsPreferred ? "OK" : "LOW"}
+                  </Badge>
+                )}
+                {meetsShortMain != null && (
+                  <Badge
+                    variant={meetsShortMain ? "success" : "warning"}
+                    className="h-7 px-2.5 font-bold"
+                  >
+                    SM {meetsShortMain ? "OK" : "HIGH"}
+                  </Badge>
+                )}
+              </>
+            )
           ) : (
             <Badge variant="secondary" className="h-7 px-2.5 font-bold">
               NOT LOADED
@@ -191,6 +233,17 @@ export function DeepQueuePanel({
           </span>
           ). Bars stay empty until board / light research writes the file —
           composition is never invented client-side.
+        </div>
+      ) : emptyQueue ? (
+        <div className="px-3 py-2">
+          <EmptyState
+            compact
+            tone="neutral"
+            icon={Layers}
+            title="Deep queue empty (n=0)"
+            description="Run research board / deep packs — empty queue is not a broken chart. Composition shares stay unreported until the engine fills the queue."
+            className="border-0 bg-transparent shadow-none"
+          />
         </div>
       ) : (
         <>
@@ -297,10 +350,26 @@ function CompositionBar({
   meets: boolean | null;
   counts?: string;
 }) {
+  const frac = asFraction(share);
   const width = shareToBarWidth(share);
   const targetPct = target * 100;
+  const missing = frac == null;
+  const zero = frac === 0;
+  // Zero share is engine-reported honesty — neutral track, not “broken” red/pending
   const tone =
-    meets == null ? undefined : meets ? ("profit" as const) : ("pending" as const);
+    missing || zero
+      ? undefined
+      : meets == null
+        ? undefined
+        : meets
+          ? ("profit" as const)
+          : ("pending" as const);
+
+  const caption = missing
+    ? "Share not reported by engine"
+    : zero
+      ? `0% ${label.toLowerCase()} — engine-reported, not a UI error`
+      : undefined;
 
   return (
     <div>
@@ -322,7 +391,8 @@ function CompositionBar({
           className={cn(
             "text-sm font-semibold font-mono tabular-nums",
             tone === "profit" && "text-profit",
-            tone === "pending" && "text-pending"
+            tone === "pending" && "text-pending",
+            (missing || zero) && "text-muted-foreground"
           )}
         >
           {formatSharePct(share)}
@@ -331,9 +401,11 @@ function CompositionBar({
       <div
         className="relative h-2.5 rounded-full bg-white/[0.06] overflow-hidden"
         title={
-          share == null
-            ? `${label}: no share on snapshot`
-            : `${label} ${formatSharePct(share)} · ${mode} ${targetLabel}`
+          missing
+            ? `${label}: Share not reported by engine`
+            : zero
+              ? `${label} 0% — engine-reported, not a UI error`
+              : `${label} ${formatSharePct(share)} · ${mode} ${targetLabel}`
         }
       >
         {/* Threshold marker */}
@@ -345,13 +417,19 @@ function CompositionBar({
         <div
           className={cn(
             "h-full rounded-full transition-[width] duration-300",
-            meets === true && "bg-profit/80",
-            meets === false && "bg-pending/80",
-            meets == null && "bg-primary/50"
+            meets === true && !zero && !missing && "bg-profit/80",
+            meets === false && !zero && !missing && "bg-pending/80",
+            (meets == null || zero) && !missing && "bg-muted-foreground/35",
+            missing && "bg-transparent"
           )}
           style={{ width: `${width}%` }}
         />
       </div>
+      {caption && (
+        <p className="mt-1 text-[11px] text-muted-foreground leading-snug">
+          {caption}
+        </p>
+      )}
     </div>
   );
 }
