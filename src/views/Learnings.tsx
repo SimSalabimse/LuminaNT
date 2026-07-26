@@ -679,9 +679,10 @@ function MultChanges({
   const total =
     grouped.sport.length + grouped.market.length + grouped.band.length;
 
-  return (
-    <div className="space-y-3">
-      {history.length < 2 && total === 0 ? (
+  // When nothing moved, show one global empty only (no wall of per-dim empties).
+  if (total === 0) {
+    if (history.length < 2) {
+      return (
         <EmptyState
           compact
           icon={Info}
@@ -693,32 +694,39 @@ function MultChanges({
             </>
           }
         />
-      ) : null}
-      {total === 0 && history.length >= 2 ? (
-        <EmptyState
-          compact
-          tone="ok"
-          icon={CheckCircle2}
-          title="Multipliers held steady"
-          description={
-            <>
-              No stake × / EV / sample changes between the last two snapshots (
-              {String(history[history.length - 2]?.ts || "").slice(0, 19)} →{" "}
-              {String(history[history.length - 1]?.ts || "").slice(0, 19)}).
-              Stability is expected when results confirm prior weights.
-            </>
-          }
-        />
-      ) : null}
-      {(["sport", "market", "band"] as const).map((dim) => (
-        <ChangeSection
-          key={dim}
-          title={DIM_META[dim].title}
-          empty={DIM_META[dim].empty}
-          rows={grouped[dim]}
-          onDrill={onDrill}
-        />
-      ))}
+      );
+    }
+    return (
+      <EmptyState
+        compact
+        tone="ok"
+        icon={CheckCircle2}
+        title="Multipliers held steady"
+        description={
+          <>
+            No stake × / EV / sample changes between the last two snapshots (
+            {String(history[history.length - 2]?.ts || "").slice(0, 19)} →{" "}
+            {String(history[history.length - 1]?.ts || "").slice(0, 19)}).
+            Stability is expected when results confirm prior weights.
+          </>
+        }
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {(["sport", "market", "band"] as const)
+        .filter((dim) => grouped[dim].length > 0)
+        .map((dim) => (
+          <ChangeSection
+            key={dim}
+            title={DIM_META[dim].title}
+            empty={DIM_META[dim].empty}
+            rows={grouped[dim]}
+            onDrill={onDrill}
+          />
+        ))}
     </div>
   );
 }
@@ -837,6 +845,11 @@ function BestWorstCard({
   blockedCount?: number;
 }) {
   const list = entries || [];
+  const nBlocked = Number(blockedCount) || 0;
+  /** Engine can report n_blocked_sports without naming them in worst_sports. */
+  const blockedOnlyEmpty =
+    variant === "worst" && list.length === 0 && nBlocked > 0;
+
   return (
     <div className="metric-card">
       <div className="text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -844,22 +857,38 @@ function BestWorstCard({
       </div>
       {list.length === 0 ? (
         <div className="mt-2">
-          <EmptyState
-            compact
-            tone={variant === "best" ? "neutral" : "ok"}
-            icon={variant === "best" ? TrendingUp : CheckCircle2}
-            title={
-              variant === "best"
-                ? "No standout sports yet"
-                : "Nothing blocked"
-            }
-            description={
-              variant === "best"
-                ? "Best sports appear once learn has enough settled sample."
-                : "No worst / blocked sports on this era — process clean."
-            }
-            className="py-4 px-2 border-0 bg-transparent"
-          />
+          {blockedOnlyEmpty ? (
+            <div className="space-y-2">
+              <EmptyState
+                compact
+                tone="warn"
+                icon={TrendingDown}
+                title={`${nBlocked} sport${nBlocked === 1 ? "" : "s"} blocked`}
+                description="Blocked count from learn rules — no named worst sports on this snapshot."
+                className="py-4 px-2 border-0 bg-transparent"
+              />
+              <Badge className="bg-loss/15 text-loss border-0">
+                {nBlocked} blocked
+              </Badge>
+            </div>
+          ) : (
+            <EmptyState
+              compact
+              tone={variant === "best" ? "neutral" : "ok"}
+              icon={variant === "best" ? TrendingUp : CheckCircle2}
+              title={
+                variant === "best"
+                  ? "No standout sports yet"
+                  : "Nothing blocked"
+              }
+              description={
+                variant === "best"
+                  ? "Best sports appear once learn has enough settled sample."
+                  : "No worst / blocked sports on this era — process clean."
+              }
+              className="py-4 px-2 border-0 bg-transparent"
+            />
+          )}
         </div>
       ) : (
         <div className="mt-2 flex flex-wrap gap-1">
@@ -883,9 +912,9 @@ function BestWorstCard({
               </Badge>
             );
           })}
-          {blockedCount ? (
+          {nBlocked > 0 ? (
             <span className="text-xs text-muted-foreground ml-1">
-              ({Number(blockedCount)} blocked)
+              ({nBlocked} blocked)
             </span>
           ) : null}
         </div>
