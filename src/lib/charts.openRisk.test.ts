@@ -42,19 +42,46 @@ describe("openRiskBySportOption smoke", () => {
   });
 });
 
+const sparseSingleStatus = {
+  sports: ["snooker", "esports"],
+  statuses: ["Pending"],
+  cells: [
+    { sport: "snooker", status: "Pending", stake: 16, n: 1 },
+    { sport: "esports", status: "Pending", stake: 16, n: 1 },
+  ],
+};
+
 describe("riskHeatmapOption force-bars for single status", () => {
-  it("returns bar series when only 1 status column", () => {
-    const opt = riskHeatmapOption({
-      sports: ["snooker", "esports"],
-      statuses: ["Pending"],
-      cells: [
-        { sport: "snooker", status: "Pending", stake: 16, n: 1 },
-        { sport: "esports", status: "Pending", stake: 16, n: 1 },
-      ],
-    });
+  it("returns bar series when only 1 status column (default)", () => {
+    const opt = riskHeatmapOption(sparseSingleStatus);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const series = (opt as any).series?.[0];
     expect(series?.type).toBe("bar");
     expect(series?.barMaxWidth).toBeLessThanOrEqual(28);
+  });
+
+  it("returns heatmap series when forceHeatmap: true", () => {
+    const opt = riskHeatmapOption(sparseSingleStatus, { forceHeatmap: true });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const series = (opt as any).series?.[0];
+    expect(series?.type).toBe("heatmap");
+    expect((opt as { visualMap?: unknown }).visualMap).toBeDefined();
+  });
+});
+
+describe("riskHeatmapOption dense matrix", () => {
+  it("returns heatmap without forceHeatmap when sports > 3 and statuses > 1", () => {
+    const opt = riskHeatmapOption({
+      sports: ["a", "b", "c", "d"],
+      statuses: ["Pending", "ConfirmedPlaced"],
+      cells: [
+        { sport: "a", status: "Pending", stake: 10, n: 1 },
+        { sport: "b", status: "ConfirmedPlaced", stake: 20, n: 2 },
+        { sport: "c", status: "Pending", stake: 5, n: 1 },
+        { sport: "d", status: "ConfirmedPlaced", stake: 8, n: 1 },
+      ],
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect((opt as any).series?.[0]?.type).toBe("heatmap");
   });
 });

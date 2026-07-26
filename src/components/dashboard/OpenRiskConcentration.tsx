@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import ReactECharts from "echarts-for-react";
 import { useDataStore } from "@/stores/data-store";
 import { openRiskConcentration, riskHeatmapMatrix } from "@/lib/analytics";
@@ -16,9 +16,9 @@ import { cn } from "@/lib/utils";
  * Open-risk concentration — always visible on Desk.
  * Pending + ConfirmedPlaced only (engine open-risk definition).
  *
- * Default: sport bars when sports ≤ 3 OR statuses ≤ 1 (single-status open risk
- * must never render as a full-width gold heatmap slab). Heatmap only for denser
- * multi-status matrices. Chart height is content-driven.
+ * Default: sport bars when sports ≤ 3 OR statuses ≤ 1 (sparse desks).
+ * User may still select Heatmap; chart then builds a true heatmap series
+ * via `forceHeatmap` (no snap-back to bars).
  */
 export function OpenRiskConcentration() {
   const allBets = useDataStore((s) => s.bets);
@@ -29,31 +29,25 @@ export function OpenRiskConcentration() {
   const conc = useMemo(() => openRiskConcentration(allBets), [allBets]);
   const matrix = useMemo(() => riskHeatmapMatrix(allBets), [allBets]);
 
-  // Force bars for sparse desks: ≤3 sports OR only one open-status column
-  const forceBars = preferOpenRiskBars(
+  // Sparse desks prefer bars as the initial default only
+  const sparsePreferBars = preferOpenRiskBars(
     matrix.sports.length,
     matrix.statuses.length
   );
   const [mode, setMode] = useState<"bars" | "heatmap">(
-    forceBars ? "bars" : "heatmap"
+    sparsePreferBars ? "bars" : "heatmap"
   );
-
-  // Keep mode honest when matrix shape changes (e.g. all Pending → one status)
-  useEffect(() => {
-    if (forceBars && mode === "heatmap") setMode("bars");
-  }, [forceBars, mode]);
 
   const forensicActive =
     (filters.betIds?.length || 0) > 0 || (filters.forensicTrail?.length || 0) > 0;
 
-  // Effective mode: never heatmap when forceBars (single-status / ≤3 sports)
-  const effectiveMode: "bars" | "heatmap" =
-    forceBars || mode === "bars" ? "bars" : "heatmap";
+  // User selection is authoritative — no forced override to bars
+  const effectiveMode: "bars" | "heatmap" = mode;
 
   const chartOpt = useMemo(
     () =>
       effectiveMode === "heatmap"
-        ? riskHeatmapOption(matrix)
+        ? riskHeatmapOption(matrix, { forceHeatmap: true })
         : openRiskBySportOption(conc.bySport),
     [effectiveMode, matrix, conc.bySport]
   );
@@ -151,21 +145,23 @@ export function OpenRiskConcentration() {
             </button>
             <button
               type="button"
-              disabled={forceBars}
+              disabled={conc.n === 0}
               title={
-                forceBars
-                  ? "Heatmap needs ≥2 statuses and >3 sports — bars preferred"
-                  : "Sport × status heatmap"
+                conc.n === 0
+                  ? "No open risk to chart"
+                  : sparsePreferBars
+                    ? "Sport × status heatmap (sparse desk — bars usually clearer)"
+                    : "Sport × status heatmap"
               }
               className={cn(
                 "px-2.5 py-1 rounded-md transition-colors",
-                forceBars && "opacity-40 cursor-not-allowed",
+                conc.n === 0 && "opacity-40 cursor-not-allowed",
                 effectiveMode === "heatmap"
                   ? "bg-primary text-primary-foreground font-medium"
                   : "text-muted-foreground hover:text-foreground"
               )}
               onClick={() => {
-                if (!forceBars) setMode("heatmap");
+                if (conc.n > 0) setMode("heatmap");
               }}
             >
               Heatmap
@@ -233,7 +229,9 @@ export function OpenRiskConcentration() {
           )}
           {conc.bySport.length > 0 && (
             <p className="text-[10px] text-muted-foreground mt-2 px-0.5">
-              Click bar/cell → ledger filter · values are open stake (NOK)
+              {effectiveMode === "heatmap" && sparsePreferBars
+                ? "Sparse desk · bars usually clearer · click cell → ledger filter"
+                : "Click bar/cell → ledger filter · values are open stake (NOK)"}
             </p>
           )}
         </div>

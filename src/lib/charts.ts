@@ -431,8 +431,9 @@ function shortOpenStatus(status: string): string {
 
 /**
  * Sport × status open-risk heatmap.
- * Callers should force bars when statuses ≤ 1 or sports ≤ 3
- * (`preferOpenRiskBars`) — a single status column is one fat gold slab.
+ * Default: when sports ≤ 3 or statuses ≤ 1 (`preferOpenRiskBars`), returns bars
+ * instead — a single status column is one fat gold slab.
+ * Pass `{ forceHeatmap: true }` to always build a heatmap series (user chose Heatmap).
  * visualMap is stake intensity only (not a "Pending" status legend).
  */
 export function riskHeatmapOption(
@@ -440,7 +441,8 @@ export function riskHeatmapOption(
     sports: string[];
     statuses: string[];
     cells: Array<{ sport: string; status: string; stake: number; n: number }>;
-  }
+  },
+  opts?: { forceHeatmap?: boolean }
 ): EChartsOption {
   if (!matrix.cells.length) {
     return {
@@ -452,8 +454,11 @@ export function riskHeatmapOption(
       },
     };
   }
-  // Fail-safe: single status column → bars (never one-column gold heatmap)
-  if (preferOpenRiskBars(matrix.sports.length, matrix.statuses.length)) {
+  // Fail-safe: sparse matrix → bars unless caller forces heatmap (user selection)
+  if (
+    !opts?.forceHeatmap &&
+    preferOpenRiskBars(matrix.sports.length, matrix.statuses.length)
+  ) {
     const bySport = new Map<string, { sport: string; stake: number; n: number }>();
     for (const c of matrix.cells) {
       const cur = bySport.get(c.sport) || { sport: c.sport, stake: 0, n: 0 };
