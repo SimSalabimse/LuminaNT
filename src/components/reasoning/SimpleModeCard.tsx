@@ -21,7 +21,7 @@ import {
   whyThisText,
 } from "@/lib/resolveReasoningChain";
 import { cn, formatNokPlain } from "@/lib/utils";
-import { humanizeTag } from "@/lib/presentation";
+import { humanizeTag, scrubDebugText } from "@/lib/presentation";
 import {
   Tooltip,
   TooltipContent,
@@ -149,9 +149,10 @@ export function SimpleModeCard({
   const [openFull, setOpenFull] = useState(!simpleMode);
   const light = trafficLightFromChain(chain);
   const tone = trafficLightTone(light);
-  const summary = simpleModeSummary(chain);
-  const why = whyThisText(chain);
-  const whyNot = whyNotText(chain);
+  // Display-only scrub — keep resolveReasoningChain helpers raw for matching callers.
+  const summary = scrubDebugText(simpleModeSummary(chain));
+  const why = scrubDebugText(whyThisText(chain));
+  const whyNot = scrubDebugText(whyNotText(chain));
   const complete = chainCompleteness(chain);
 
   if (!chain) {

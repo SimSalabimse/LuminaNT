@@ -572,7 +572,7 @@ export function BetsExplorer() {
                 Open risk first
               </span>
               <span className="text-[11px] text-pending/90 tabular-nums">
-                {openRiskCount} open on top · then date sort
+                {openRiskCount} open on top · then table sort
               </span>
             </div>
           )}

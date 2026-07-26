@@ -443,7 +443,7 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
           />
           <Row
             label="Explore"
-            value={dossier.explore ? humanizeTag("EXPLORE").label : "No"}
+            value={dossier.explore ? "Yes" : "No"}
           />
           <Row
             label="Model p source"
