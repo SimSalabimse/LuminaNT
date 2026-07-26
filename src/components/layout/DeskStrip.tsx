@@ -542,25 +542,34 @@ export function DeskStrip() {
 
       {/*
         Reason when blocked and NORMAL (no mode banner).
-        Stranded full copy lives on Desk hero only (design §4.1) — strip keeps
-        the chip under Can bet. Off-Desk: one short room-under-min-seat line.
+        Stranded / NO_ROOM full copy lives on Desk hero only (design §4.1) —
+        strip keeps the chip under Can bet. Off-Desk: short room-under-min-seat
+        line. On Desk, skip status.reason when hero owns wait-for-room narrative.
       */}
-      {((!status.canBet && !modeNotNormal) ||
-        (stranded.stranded && view !== "dashboard")) && (
-        <div className="px-4 pb-2.5 -mt-1 space-y-1">
-          {!status.canBet && !modeNotNormal && (
-            <p className="text-[12px] text-muted-foreground leading-snug max-w-3xl">
-              {status.reason}
-            </p>
-          )}
-          {stranded.stranded && view !== "dashboard" && (
-            <p className="text-[12px] text-pending leading-snug max-w-3xl font-medium">
-              Room left under min seat · {formatNokPlain(stranded.amount)} NOK
-              stranded
-            </p>
-          )}
-        </div>
-      )}
+      {(() => {
+        const heroOwnsWaitRoom =
+          view === "dashboard" &&
+          (stranded.stranded || status.gate === "NO_ROOM");
+        const showBlockedReason =
+          !status.canBet && !modeNotNormal && !heroOwnsWaitRoom;
+        const showStrandedLine = stranded.stranded && view !== "dashboard";
+        if (!showBlockedReason && !showStrandedLine) return null;
+        return (
+          <div className="px-4 pb-2.5 -mt-1 space-y-1">
+            {showBlockedReason && (
+              <p className="text-[12px] text-muted-foreground leading-snug max-w-3xl">
+                {status.reason}
+              </p>
+            )}
+            {showStrandedLine && (
+              <p className="text-[12px] text-pending leading-snug max-w-3xl font-medium">
+                Room left under min seat · {formatNokPlain(stranded.amount)} NOK
+                stranded
+              </p>
+            )}
+          </div>
+        );
+      })()}
 
       {secondaryOpen && (
         <div className="px-4 py-2.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] border-t border-white/[0.05] bg-black/30">

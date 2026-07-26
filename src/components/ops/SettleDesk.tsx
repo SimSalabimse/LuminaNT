@@ -24,28 +24,50 @@ import {
 import { cn, formatNokPlain } from "@/lib/utils";
 
 /**
+ * One-shot flag: Open Settle navigates to workflow before SettleDesk may
+ * mount. focusSettleDesk sets this; SettleDesk useEffect consumes on mount
+ * so late mounts still scroll/focus after the short retry budget ends.
+ */
+let pendingFocusSettleDesk = false;
+
+/** Focus [data-settle-desk] if present and a focus is still pending. */
+function applySettleDeskFocus(): boolean {
+  if (!pendingFocusSettleDesk) return true; // already applied — stop retries
+  const el = document.querySelector<HTMLElement>("[data-settle-desk]");
+  if (!el) return false;
+  el.scrollIntoView({ behavior: "smooth", block: "start" });
+  try {
+    el.focus({ preventScroll: true });
+  } catch {
+    el.focus();
+  }
+  pendingFocusSettleDesk = false;
+  return true;
+}
+
+/**
  * Scroll/focus the Ops settlement desk after navigating to workflow.
- * Retries briefly so React can mount Ops + SettleDesk first.
+ * Sets a pending flag + retries so React can mount Ops + SettleDesk first.
+ * SettleDesk also consumes the pending flag on mount (harder guarantee).
  */
 export function focusSettleDesk(): void {
-  const attempt = () => {
-    const el = document.querySelector<HTMLElement>("[data-settle-desk]");
-    if (!el) return false;
-    el.scrollIntoView({ behavior: "smooth", block: "start" });
-    try {
-      el.focus({ preventScroll: true });
-    } catch {
-      el.focus();
-    }
-    return true;
-  };
-  if (attempt()) return;
+  pendingFocusSettleDesk = true;
+  if (applySettleDeskFocus()) return;
   requestAnimationFrame(() => {
-    if (attempt()) return;
-    window.setTimeout(() => {
-      if (!attempt()) window.setTimeout(attempt, 120);
-    }, 40);
+    if (applySettleDeskFocus()) return;
+    const delays = [40, 120, 300, 600];
+    let i = 0;
+    const step = () => {
+      if (applySettleDeskFocus() || i >= delays.length) return;
+      window.setTimeout(step, delays[i++]);
+    };
+    step();
   });
+}
+
+/** Called from SettleDesk mount — honors a pending focus request. */
+function consumePendingSettleDeskFocus(): void {
+  applySettleDeskFocus();
 }
 
 export type SettleDraftRow = {
@@ -173,6 +195,14 @@ export function SettleDesk() {
   );
   const [lastSettleErrors, setLastSettleErrors] = useState<string[]>([]);
   const [autoFetch, setAutoFetch] = useState(true);
+
+  // Honor Open Settle navigation focus after this component mounts.
+  useEffect(() => {
+    consumePendingSettleDeskFocus();
+    // Second tick: layout may not have painted data-settle-desk yet.
+    const t = window.setTimeout(() => consumePendingSettleDeskFocus(), 0);
+    return () => window.clearTimeout(t);
+  }, []);
 
   const loadDraft = useCallback(async () => {
     if (demo || !isTauri()) {
