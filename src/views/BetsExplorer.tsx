@@ -83,6 +83,45 @@ function ChipMulti({
   );
 }
 
+/** Date filter input: nb-NO-style empty overlay; hides native empty text (WebKit + Gecko). */
+function FilterDateInput({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  // Overlay only when empty and not focused so keyboard segment edits stay visible.
+  const showPlaceholder = !value && !focused;
+
+  return (
+    <div className="relative">
+      {showPlaceholder && (
+        <span
+          className="absolute inset-y-0 left-3 z-10 flex items-center pointer-events-none text-sm font-mono text-muted-foreground"
+          aria-hidden
+        >
+          dd.mm.yyyy
+        </span>
+      )}
+      <Input
+        type="date"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        className={cn(
+          "h-10 text-sm font-mono",
+          // text-transparent: Gecko empty text; webkit-datetime-edit: Chromium/WebView2/Safari
+          showPlaceholder &&
+            "text-transparent [&::-webkit-datetime-edit]:text-transparent [&::-webkit-datetime-edit]:opacity-0"
+        )}
+      />
+    </div>
+  );
+}
+
 /**
  * Ledger workspace — full-height dual-pane blotter + Case File.
  * ≥1440px: side-by-side · narrower: Case File modal.
@@ -398,51 +437,19 @@ export function BetsExplorer() {
               <label className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
                 From
               </label>
-              <div className="relative">
-                {!filters.dateFrom && (
-                  <span
-                    className="absolute inset-y-0 left-3 z-10 flex items-center pointer-events-none text-sm font-mono text-muted-foreground"
-                    aria-hidden
-                  >
-                    dd.mm.yyyy
-                  </span>
-                )}
-                <Input
-                  type="date"
-                  value={filters.dateFrom}
-                  onChange={(e) => setFilters({ dateFrom: e.target.value })}
-                  className={cn(
-                    "h-10 text-sm font-mono",
-                    !filters.dateFrom &&
-                      "[&::-webkit-datetime-edit]:text-transparent [&::-webkit-datetime-edit]:opacity-0"
-                  )}
-                />
-              </div>
+              <FilterDateInput
+                value={filters.dateFrom}
+                onChange={(dateFrom) => setFilters({ dateFrom })}
+              />
             </div>
             <div className="space-y-1.5">
               <label className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
                 To
               </label>
-              <div className="relative">
-                {!filters.dateTo && (
-                  <span
-                    className="absolute inset-y-0 left-3 z-10 flex items-center pointer-events-none text-sm font-mono text-muted-foreground"
-                    aria-hidden
-                  >
-                    dd.mm.yyyy
-                  </span>
-                )}
-                <Input
-                  type="date"
-                  value={filters.dateTo}
-                  onChange={(e) => setFilters({ dateTo: e.target.value })}
-                  className={cn(
-                    "h-10 text-sm font-mono",
-                    !filters.dateTo &&
-                      "[&::-webkit-datetime-edit]:text-transparent [&::-webkit-datetime-edit]:opacity-0"
-                  )}
-                />
-              </div>
+              <FilterDateInput
+                value={filters.dateTo}
+                onChange={(dateTo) => setFilters({ dateTo })}
+              />
             </div>
             <div className="space-y-1.5">
               <label className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
