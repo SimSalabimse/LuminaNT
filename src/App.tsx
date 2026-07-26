@@ -21,6 +21,7 @@ import { useDataStore } from "@/stores/data-store";
 import { isTauri } from "@/lib/tauri";
 import { attachGlobalKeyboard } from "@/lib/keyboard";
 import { useOsNotifications } from "@/hooks/use-os-notifications";
+import { scrubDebugText } from "@/lib/presentation";
 import { cn } from "@/lib/utils";
 import { X, Loader2 } from "lucide-react";
 
@@ -56,7 +57,9 @@ function ToastHost() {
             exit={{ opacity: 0, y: 8 }}
             className="pointer-events-auto glass-strong rounded-2xl px-4 py-3 text-sm border-loss/40 text-loss flex gap-2"
           >
-            <span className="flex-1 break-words">{lastError}</span>
+            <span className="flex-1 break-words">
+              {scrubDebugText(lastError)}
+            </span>
             <button type="button" onClick={() => setError(null)} className="shrink-0">
               <X className="h-4 w-4" />
             </button>
@@ -104,7 +107,7 @@ export default function App() {
   const view = useAppStore((s) => s.view);
   const loading = useDataStore((s) => s.loading);
 
-  // D18 — opt-in OS toasts for COV CRITICAL / stale risk (demo no-op)
+  // D18 ï¿½ opt-in OS toasts for COV CRITICAL / stale risk (demo no-op)
   useOsNotifications();
 
   useEffect(() => {

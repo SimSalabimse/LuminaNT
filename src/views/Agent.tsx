@@ -68,11 +68,7 @@ export function Agent({ embedded = false }: { embedded?: boolean }) {
   };
 
   const lastMsg = messages[messages.length - 1];
-  const canRetry =
-    !!lastUserPrompt &&
-    !busy &&
-    !!lastMsg &&
-    isErrorMessage(lastMsg);
+  const canRetry = Boolean(lastUserPrompt) && !busy;
 
   return (
     <div

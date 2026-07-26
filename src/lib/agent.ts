@@ -386,6 +386,78 @@ async function callAnthropic(
   return data.content?.map((c: { text?: string }) => c.text).join("\n") || "(no content)";
 }
 
+/**
+ * Lightweight provider ping for Settings "Test connection".
+ * Never logs the API key. Returns operator-facing ok/fail message.
+ */
+export async function testAiConnection(
+  provider: AiProvider,
+  apiKey: string
+): Promise<{ ok: boolean; message: string }> {
+  const key = (apiKey || "").trim();
+  if (!key) {
+    return { ok: false, message: "Enter an API key first" };
+  }
+
+  try {
+    if (provider === "anthropic") {
+      const res = await fetch("https://api.anthropic.com/v1/models", {
+        method: "GET",
+        headers: {
+          "x-api-key": key,
+          "anthropic-version": "2023-06-01",
+        },
+      });
+      if (res.ok) {
+        return { ok: true, message: "Anthropic connection OK" };
+      }
+      const body = truncate(await res.text(), 180);
+      if (res.status === 401 || res.status === 403) {
+        return { ok: false, message: "Invalid Anthropic API key" };
+      }
+      return {
+        ok: false,
+        message: `Anthropic error ${res.status}${body ? `: ${body}` : ""}`,
+      };
+    }
+
+    const base =
+      provider === "openai" ? "https://api.openai.com" : "https://api.x.ai";
+    const label = provider === "openai" ? "OpenAI" : "xAI / Grok";
+    const res = await fetch(`${base}/v1/models`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+      },
+    });
+    if (res.ok) {
+      return { ok: true, message: `${label} connection OK` };
+    }
+    const body = truncate(await res.text(), 180);
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, message: `Invalid ${label} API key` };
+    }
+    return {
+      ok: false,
+      message: `${label} error ${res.status}${body ? `: ${body}` : ""}`,
+    };
+  } catch (e) {
+    const raw = e instanceof Error ? e.message : String(e);
+    if (/failed to fetch|networkerror|cors|load failed/i.test(raw)) {
+      return {
+        ok: false,
+        message:
+          "Network blocked (CORS or offline). Try the desktop app, or send a message in Agent to verify.",
+      };
+    }
+    return {
+      ok: false,
+      message: raw ? `Connection failed: ${truncate(raw, 200)}` : "Connection failed",
+    };
+  }
+}
+
 export const AGENT_SUGGESTIONS = [
   "Summarize current bankroll, phase, and risk status",
   "Which odds bands are winning or losing this era?",

@@ -94,3 +94,20 @@ export async function pickFolder(): Promise<string | null> {
   if (!selected || Array.isArray(selected)) return null;
   return selected;
 }
+
+/** Pick a single file (e.g. Python executable). No new Tauri commands — dialog plugin only. */
+export async function pickFile(opts?: {
+  title?: string;
+  filters?: Array<{ name: string; extensions: string[] }>;
+}): Promise<string | null> {
+  if (!isTauri()) return null;
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const selected = await open({
+    directory: false,
+    multiple: false,
+    title: opts?.title ?? "Select file",
+    filters: opts?.filters,
+  });
+  if (!selected || Array.isArray(selected)) return null;
+  return selected;
+}

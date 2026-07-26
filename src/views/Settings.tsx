@@ -1,9 +1,20 @@
-import { useState } from "react";
-import { FolderOpen, Save, Info, Bell } from "lucide-react";
+import { useMemo, useState } from "react";
+import {
+  FolderOpen,
+  Save,
+  Info,
+  Bell,
+  CheckCircle2,
+  Loader2,
+  FileCode2,
+  FlaskConical,
+  ExternalLink,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
 import {
   Select,
   SelectContent,
@@ -11,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { MetricLabel } from "@/components/layout/MetricLabel";
 import { useAppStore } from "@/stores/app-store";
 import { useDataStore } from "@/stores/data-store";
 import {
@@ -18,10 +30,57 @@ import {
   modelsForProvider,
   resolveAllowedModel,
 } from "@/lib/aiModels";
-import { isTauri, pickFolder, setPythonCmd } from "@/lib/tauri";
+import { testAiConnection } from "@/lib/agent";
+import {
+  isTauri,
+  pickFolder,
+  pickFile,
+  setPythonCmd,
+  runNtCommand,
+  validateRepo,
+} from "@/lib/tauri";
 import { ensureNotificationPermission } from "@/lib/osNotify";
 import { formatPathDisplay } from "@/lib/paths";
-import type { AiProvider } from "@/types";
+import { scrubDebugText } from "@/lib/presentation";
+import type { AiProvider, AppSettings } from "@/types";
+
+/** Stable fingerprint for dirty detection (local component state only). */
+function settingsFingerprint(
+  s: Pick<
+    AppSettings,
+    | "repoPath"
+    | "pythonCmd"
+    | "autoWatch"
+    | "watchIntervalMs"
+    | "aiProvider"
+    | "aiApiKey"
+    | "aiModel"
+    | "demoMode"
+    | "simpleMode"
+    | "notifyCoverageCritical"
+    | "notifyStaleRisk"
+  >
+): string {
+  return JSON.stringify({
+    repoPath: s.repoPath || "",
+    pythonCmd: s.pythonCmd || "",
+    autoWatch: !!s.autoWatch,
+    watchIntervalMs: s.watchIntervalMs,
+    aiProvider: s.aiProvider,
+    aiApiKey: s.aiApiKey || "",
+    aiModel: resolveAllowedModel(s.aiProvider, s.aiModel),
+    demoMode: !!s.demoMode,
+    simpleMode: s.simpleMode !== false,
+    notifyCoverageCritical: s.notifyCoverageCritical === true,
+    notifyStaleRisk: s.notifyStaleRisk === true,
+  });
+}
+
+function formatError(e: unknown): string {
+  const raw = e instanceof Error ? e.message : String(e);
+  const scrubbed = scrubDebugText(raw || "Something went wrong");
+  return scrubbed || "Something went wrong";
+}
 
 export function Settings() {
   const settings = useAppStore((s) => s.settings);
@@ -36,6 +95,12 @@ export function Settings() {
     ...settings,
     aiModel: resolveAllowedModel(settings.aiProvider, settings.aiModel),
   }));
+  const [saving, setSaving] = useState(false);
+  const [testingPython, setTestingPython] = useState(false);
+  const [testingApi, setTestingApi] = useState(false);
+  const [pythonStatus, setPythonStatus] = useState<string | null>(null);
+  const [apiStatus, setApiStatus] = useState<string | null>(null);
+  const [repoValid, setRepoValid] = useState<boolean | null>(null);
 
   const modelOptions = modelsForProvider(local.aiProvider);
   const selectedModel = resolveAllowedModel(local.aiProvider, local.aiModel);
@@ -46,28 +111,45 @@ export function Settings() {
   const showPathDisplayLabel =
     Boolean(local.repoPath) && pathDisplayLabel !== local.repoPath;
 
+  const isDirty = useMemo(
+    () => settingsFingerprint(local) !== settingsFingerprint(settings),
+    [local, settings]
+  );
+
+  const intervalMs = local.watchIntervalMs || 4000;
+  const intervalSec = (intervalMs / 1000).toFixed(intervalMs % 1000 === 0 ? 0 : 1);
+
+  const reportError = (e: unknown) => {
+    setError(formatError(e));
+  };
+
   const save = async () => {
     const toSave = {
       ...local,
       aiModel: resolveAllowedModel(local.aiProvider, local.aiModel),
     };
-    patchSettings(toSave);
-    if (isTauri() && local.pythonCmd) {
-      try {
-        await setPythonCmd(local.pythonCmd);
-      } catch {
-        /* ignore */
+    setSaving(true);
+    try {
+      patchSettings(toSave);
+      if (isTauri() && local.pythonCmd) {
+        try {
+          await setPythonCmd(local.pythonCmd);
+        } catch {
+          /* ignore — path still persisted in settings */
+        }
       }
-    }
-    if (local.repoPath && isTauri() && local.repoPath !== settings.repoPath) {
-      try {
-        await connectRepo(local.repoPath);
-      } catch (e) {
-        setError(String(e));
-        return;
+      if (local.repoPath && isTauri() && local.repoPath !== settings.repoPath) {
+        try {
+          await connectRepo(local.repoPath);
+        } catch (e) {
+          reportError(e);
+          return;
+        }
       }
+      setToast("Settings saved");
+    } finally {
+      setSaving(false);
     }
-    setToast("Settings saved");
   };
 
   const browse = async () => {
@@ -76,16 +158,147 @@ export function Settings() {
       return;
     }
     const path = await pickFolder();
-    if (path) setLocal((s) => ({ ...s, repoPath: path, demoMode: false }));
+    if (path) {
+      setLocal((s) => ({ ...s, repoPath: path, demoMode: false }));
+      setRepoValid(null);
+      try {
+        const ok = await validateRepo(path);
+        setRepoValid(ok);
+      } catch {
+        setRepoValid(null);
+      }
+    }
+  };
+
+  const browsePython = async () => {
+    if (!isTauri()) {
+      setError("File picker requires the desktop app.");
+      return;
+    }
+    const path = await pickFile({
+      title: "Select Python executable",
+      filters: [
+        { name: "Python", extensions: ["exe", "bat", "cmd"] },
+        { name: "All", extensions: ["*"] },
+      ],
+    });
+    if (path) {
+      setLocal((s) => ({ ...s, pythonCmd: path }));
+      setPythonStatus(null);
+    }
+  };
+
+  const testPython = async () => {
+    const cmd = (local.pythonCmd || "").trim();
+    if (!cmd) {
+      setPythonStatus("Enter a Python executable first");
+      setError("Enter a Python executable first");
+      return;
+    }
+    if (!isTauri()) {
+      setPythonStatus("Desktop app required to run Python");
+      setToast("Python test requires the desktop app");
+      return;
+    }
+    setTestingPython(true);
+    setPythonStatus(null);
+    try {
+      await setPythonCmd(cmd);
+      const root = local.repoPath || settings.repoPath;
+      if (!root) {
+        setPythonStatus("Path stored — connect a tracker to verify CLI");
+        setToast("Python path set — connect tracker to fully verify");
+        return;
+      }
+      // Spawning the CLI proves the executable exists; exit code may be non-zero.
+      const res = await runNtCommand(["status"]);
+      if (res.ok) {
+        setPythonStatus(`OK · ${cmd}`);
+        setToast(`Python OK · ${cmd}`);
+      } else if (
+        /not found|no such file|cannot find|is not recognized|failed to run/i.test(
+          `${res.stderr} ${res.stdout} ${res.command}`
+        )
+      ) {
+        const msg = scrubDebugText(
+          res.stderr || res.stdout || "Python executable failed to run"
+        );
+        setPythonStatus(msg);
+        setError(msg);
+      } else {
+        // Python launched; CLI returned a non-zero status (tracker/config).
+        setPythonStatus(`Runnable · CLI exit ${res.exit_code}`);
+        setToast(`Python runnable · CLI exit ${res.exit_code}`);
+      }
+    } catch (e) {
+      const msg = formatError(e);
+      if (/no repo folder/i.test(msg)) {
+        setPythonStatus("Path stored — connect a tracker to verify CLI");
+        setToast("Python path set — connect tracker to fully verify");
+      } else {
+        setPythonStatus(msg);
+        setError(msg);
+      }
+    } finally {
+      setTestingPython(false);
+    }
+  };
+
+  const testApi = async () => {
+    setTestingApi(true);
+    setApiStatus(null);
+    try {
+      const result = await testAiConnection(local.aiProvider, local.aiApiKey);
+      setApiStatus(result.message);
+      if (result.ok) {
+        setToast(result.message);
+      } else {
+        setError(scrubDebugText(result.message));
+      }
+    } catch (e) {
+      const msg = formatError(e);
+      setApiStatus(msg);
+      setError(msg);
+    } finally {
+      setTestingApi(false);
+    }
+  };
+
+  const connectNow = async () => {
+    if (!local.repoPath) return;
+    patchSettings({ ...local, demoMode: false });
+    try {
+      if (isTauri()) {
+        const ok = await validateRepo(local.repoPath);
+        setRepoValid(ok);
+        if (!ok) {
+          setError(
+            "Path does not look like a tracker root (need config.yaml and data/bets.csv or nt/)."
+          );
+          return;
+        }
+      }
+      await connectRepo(local.repoPath);
+      setToast("Connected");
+    } catch (e) {
+      reportError(e);
+    }
   };
 
   return (
     <div className="space-y-6 p-1 max-w-2xl">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight">Settings</h1>
-        <p className="text-sm text-muted-foreground">
-          Tracker path, Python CLI, file watching, and AI provider
-        </p>
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight">Settings</h1>
+          <p className="text-sm text-muted-foreground">
+            Tracker path, Python CLI, file watching, and AI provider
+          </p>
+        </div>
+        {isDirty && (
+          <Badge variant="warning" className="shrink-0">
+            Unsaved changes
+          </Badge>
+        )}
       </div>
 
       <section className="glass rounded-xl p-5 space-y-4">
@@ -108,9 +321,14 @@ export function Settings() {
               className="font-mono text-xs min-w-0 truncate"
               value={local.repoPath}
               title={local.repoPath || undefined}
-              onChange={(e) =>
-                setLocal((s) => ({ ...s, repoPath: e.target.value, demoMode: false }))
-              }
+              onChange={(e) => {
+                setLocal((s) => ({
+                  ...s,
+                  repoPath: e.target.value,
+                  demoMode: false,
+                }));
+                setRepoValid(null);
+              }}
               placeholder="C:\Users\...\nt-betting-tracker"
             />
             <Button variant="outline" onClick={browse}>
@@ -118,24 +336,23 @@ export function Settings() {
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            Must contain <code>config.yaml</code> and <code>data/bets.csv</code> (or{" "}
-            <code>nt/</code>).
+            Must contain <code>config.yaml</code> and <code>data/bets.csv</code>{" "}
+            (or <code>nt/</code>).
           </p>
+          {repoValid === true && (
+            <p className="text-xs text-profit flex items-center gap-1.5">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Valid tracker root
+            </p>
+          )}
+          {repoValid === false && (
+            <p className="text-xs text-loss">
+              Not a tracker root — need config.yaml and data/bets.csv (or nt/).
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            onClick={async () => {
-              if (!local.repoPath) return;
-              patchSettings({ ...local, demoMode: false });
-              try {
-                await connectRepo(local.repoPath);
-                setToast("Connected");
-              } catch (e) {
-                setError(String(e));
-              }
-            }}
-          >
+          <Button size="sm" onClick={connectNow}>
             Connect now
           </Button>
           <Button size="sm" variant="outline" onClick={() => loadDemo()}>
@@ -149,7 +366,7 @@ export function Settings() {
             <div>git: {snapshot.git.summary}</div>
             {snapshot.meta.reasons?.map((r, i) => (
               <div key={i} className="text-pending">
-                {r}
+                {scrubDebugText(r)}
               </div>
             ))}
           </div>
@@ -157,23 +374,65 @@ export function Settings() {
       </section>
 
       <section className="glass rounded-xl p-5 space-y-4">
-        <h2 className="text-sm font-semibold">Python CLI</h2>
+        <h2 className="text-sm font-semibold flex items-center gap-2">
+          <FileCode2 className="h-4 w-4 text-primary" />
+          Python CLI
+        </h2>
         <div className="space-y-2">
           <Label>Python executable</Label>
-          <Input
-            className="font-mono text-xs"
-            value={local.pythonCmd}
-            onChange={(e) => setLocal((s) => ({ ...s, pythonCmd: e.target.value }))}
-            placeholder="python or py or full path"
-          />
+          <div className="flex gap-2 min-w-0">
+            <Input
+              className="font-mono text-xs min-w-0 truncate"
+              value={local.pythonCmd}
+              title={local.pythonCmd || undefined}
+              onChange={(e) => {
+                setLocal((s) => ({ ...s, pythonCmd: e.target.value }));
+                setPythonStatus(null);
+              }}
+              placeholder="python or py or full path"
+            />
+            <Button variant="outline" onClick={browsePython}>
+              Browse
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={testPython}
+              disabled={testingPython}
+              className="shrink-0"
+            >
+              {testingPython ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <FlaskConical className="h-3.5 w-3.5" />
+              )}
+              Test
+            </Button>
+          </div>
+          {pythonStatus && (
+            <p
+              className={`text-xs ${
+                /OK|Runnable|stored/i.test(pythonStatus)
+                  ? "text-profit"
+                  : "text-muted-foreground"
+              }`}
+            >
+              {pythonStatus}
+            </p>
+          )}
           <div className="text-xs text-muted-foreground flex gap-2 leading-relaxed">
             <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" />
             <p>
               On Windows, commands run as{" "}
-              <code className="text-foreground/90">{local.pythonCmd || "python"} run_nt.py …</code>
-              {" "}(not <code className="text-foreground/90">-m nt</code> — that hits the builtin
-              Windows <code className="text-foreground/90">nt</code> module). Install tracker deps
-              with <code className="text-foreground/90">pip install -r requirements.txt</code>.
+              <code className="text-foreground/90">
+                {local.pythonCmd || "python"} run_nt.py …
+              </code>{" "}
+              (not <code className="text-foreground/90">-m nt</code> — that hits
+              the builtin Windows <code className="text-foreground/90">nt</code>{" "}
+              module). Install tracker deps with{" "}
+              <code className="text-foreground/90">
+                pip install -r requirements.txt
+              </code>
+              .
             </p>
           </div>
         </div>
@@ -190,7 +449,9 @@ export function Settings() {
           </div>
           <Switch
             checked={local.autoWatch}
-            onCheckedChange={(autoWatch) => setLocal((s) => ({ ...s, autoWatch }))}
+            onCheckedChange={(autoWatch) =>
+              setLocal((s) => ({ ...s, autoWatch }))
+            }
           />
         </div>
         <div className="space-y-2">
@@ -207,9 +468,28 @@ export function Settings() {
               }))
             }
           />
+          <p className="text-xs text-muted-foreground">
+            {intervalMs} ms = {intervalSec} s between polls (minimum 2000 ms)
+          </p>
+        </div>
+        <div className="rounded-lg border border-border/60 bg-muted/30 p-3 space-y-1.5">
+          <p className="text-xs font-medium text-foreground">
+            Full reprocess of data on disk
+          </p>
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            Auto-refresh only reloads when file fingerprints change — it does{" "}
+            <strong className="text-foreground/90 font-medium">not</strong>{" "}
+            re-run engine jobs. For a full reprocess use{" "}
+            <strong className="text-foreground/90 font-medium">Ops</strong>:{" "}
+            Board / Refresh CLI commands, or{" "}
+            <strong className="text-foreground/90 font-medium">
+              Collect odds
+            </strong>{" "}
+            to rebuild the odds board from the collector. Settings never mutates
+            ledger or risk files.
+          </p>
         </div>
       </section>
-
 
       <section className="glass rounded-xl p-5 space-y-4">
         <h2 className="text-sm font-semibold flex items-center gap-2">
@@ -224,7 +504,10 @@ export function Settings() {
         </p>
         <div className="flex items-center justify-between gap-4">
           <div>
-            <Label>Simple Mode</Label>
+            <MetricLabel
+              label={<Label className="cursor-help">Simple Mode</Label>}
+              tooltip="When on (default): Case File and Shortlist open with a one-line traffic-light verdict; expand for Why / full ReasoningChain. When off: full chain is always expanded. Display-only — does not change engine output."
+            />
             <p className="text-xs text-muted-foreground">
               One sentence + light → Why / full chain
             </p>
@@ -245,13 +528,20 @@ export function Settings() {
         </h2>
         <p className="text-xs text-muted-foreground leading-relaxed">
           Opt-in short system toasts when the desk may be backgrounded. No bet
-          details � only coverage critical / stale risk schema. Off by default;
+          details — only coverage critical / stale risk schema. Off by default;
           silent in demo mode. Uses the browser Notification API (WebView2 /
           desktop webview); grant permission when enabling.
         </p>
         <div className="flex items-center justify-between gap-4">
           <div>
-            <Label>Notify when coverage critical</Label>
+            <MetricLabel
+              label={
+                <Label className="cursor-help">
+                  Notify when coverage critical
+                </Label>
+              }
+              tooltip="Fires once per transition into COV CRITICAL (debounced). Short OS toast only — no match names, stakes, or bet IDs. Off by default; silent in demo mode."
+            />
             <p className="text-xs text-muted-foreground">
               Once per transition to COV CRITICAL (debounced)
             </p>
@@ -268,7 +558,12 @@ export function Settings() {
         </div>
         <div className="flex items-center justify-between gap-4">
           <div>
-            <Label>Notify on stale risk</Label>
+            <MetricLabel
+              label={
+                <Label className="cursor-help">Notify on stale risk</Label>
+              }
+              tooltip="Fires once when risk.json looks pre-package / stale schema (fields the desk expects are missing). Short OS toast only. Off by default; silent in demo mode."
+            />
             <p className="text-xs text-muted-foreground">
               Once when risk.json looks pre-package / stale schema
             </p>
@@ -284,6 +579,7 @@ export function Settings() {
           />
         </div>
       </section>
+
       <section className="glass rounded-xl p-5 space-y-4">
         <h2 className="text-sm font-semibold">AI Agent</h2>
         <div className="space-y-2">
@@ -297,6 +593,7 @@ export function Settings() {
                 aiProvider,
                 aiModel: defaultModelForProvider(aiProvider),
               }));
+              setApiStatus(null);
             }}
           >
             <SelectTrigger>
@@ -311,12 +608,45 @@ export function Settings() {
         </div>
         <div className="space-y-2">
           <Label>API key</Label>
-          <Input
-            type="password"
-            value={local.aiApiKey}
-            onChange={(e) => setLocal((s) => ({ ...s, aiApiKey: e.target.value }))}
-            placeholder="Stored locally in browser/app storage"
-          />
+          <div className="flex gap-2 min-w-0">
+            <Input
+              type="password"
+              autoComplete="off"
+              value={local.aiApiKey}
+              onChange={(e) => {
+                setLocal((s) => ({ ...s, aiApiKey: e.target.value }));
+                setApiStatus(null);
+              }}
+              placeholder="Stored locally in browser/app storage"
+              className="min-w-0"
+            />
+            <Button
+              variant="secondary"
+              onClick={testApi}
+              disabled={testingApi}
+              className="shrink-0"
+            >
+              {testingApi ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <FlaskConical className="h-3.5 w-3.5" />
+              )}
+              Test
+            </Button>
+          </div>
+          {apiStatus && (
+            <p
+              className={`text-xs ${
+                /OK/i.test(apiStatus) ? "text-profit" : "text-muted-foreground"
+              }`}
+            >
+              {scrubDebugText(apiStatus)}
+            </p>
+          )}
+          <p className="text-xs text-muted-foreground">
+            Key is masked and never written to logs. Test pings the provider
+            models endpoint only.
+          </p>
         </div>
         <div className="space-y-2">
           <Label>Model</Label>
@@ -344,43 +674,102 @@ export function Settings() {
         </div>
       </section>
 
-      <section className="glass rounded-xl p-5 space-y-2 text-sm text-muted-foreground">
+      <section className="glass rounded-xl p-5 space-y-4">
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <h2 className="text-sm font-semibold text-foreground">About phases & risk</h2>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-8"
-            onClick={() => useAppStore.getState().setHelpOpen(true)}
-          >
-            Desk flow help (?)
-          </Button>
+          <h2 className="text-sm font-semibold text-foreground">
+            About phases &amp; risk
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8"
+              onClick={() => useAppStore.getState().setHelpOpen(true)}
+            >
+              Desk flow help (?)
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-8 gap-1 text-muted-foreground"
+              onClick={() => {
+                // In-app docs path (basename for operators); opens help as fallback
+                useAppStore.getState().setHelpOpen(true);
+                setToast("See Help · Learn & chain for phase / risk docs");
+              }}
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              Docs
+            </Button>
+          </div>
         </div>
-        <p>
-          <strong className="text-foreground">Equity</strong> = baseline + sum(settled P/L in{" "}
-          <code>data/bets.csv</code>).
-        </p>
-        <p>
-          <strong className="text-foreground">Daily risk cap</strong> = clamp(equity × phase.daily_risk_pct,
-          floor, ceil) — recomputed by the Python engine.
-        </p>
-        <p>
-          <strong className="text-foreground">Risk gate</strong> (Can bet) blocks new risk when daily/weekly
-          hard stops fire, freeze is active, or remaining room is below the stake floor. Size mode
-          (NORMAL / REDUCED / FROZEN) is separate sizing policy from drawdown. LuminaNT displays engine
-          state; it does not override rules.
-        </p>
-        <p>
-          High odds (&gt; 2.5) require grade <strong className="text-foreground">A</strong> evidence and
-          elevated EV — see tracker README.
-        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="rounded-lg border border-border/60 bg-muted/25 p-3 space-y-1">
+            <p className="text-xs font-semibold text-foreground">Equity</p>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              baseline + sum(settled P/L in <code>data/bets.csv</code>).
+            </p>
+          </div>
+          <div className="rounded-lg border border-border/60 bg-muted/25 p-3 space-y-1">
+            <p className="text-xs font-semibold text-foreground">
+              Daily risk cap
+            </p>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              clamp(equity × phase.daily_risk_pct, floor, ceil) — recomputed by
+              the Python engine.
+            </p>
+          </div>
+          <div className="rounded-lg border border-border/60 bg-muted/25 p-3 space-y-1 sm:col-span-2">
+            <p className="text-xs font-semibold text-foreground">Risk gate</p>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              <strong className="text-foreground/90 font-medium">Can bet</strong>{" "}
+              blocks new risk when daily/weekly hard stops fire, freeze is
+              active, or remaining room is below the stake floor. Size mode
+              (NORMAL / REDUCED / FROZEN) is separate sizing policy from
+              drawdown. LuminaNT displays engine state; it does not override
+              rules.
+            </p>
+          </div>
+          <div className="rounded-lg border border-border/60 bg-muted/25 p-3 space-y-1 sm:col-span-2">
+            <p className="text-xs font-semibold text-foreground">High odds</p>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Odds &gt; 2.5 require grade{" "}
+              <strong className="text-foreground">A</strong> evidence and
+              elevated EV — see tracker README and{" "}
+              <code className="text-[10px]">
+                docs/PROFESSIONAL_STANDARDS_CHECKLIST.md
+              </code>
+              .
+            </p>
+          </div>
+        </div>
       </section>
 
-      <Button onClick={save} className="gap-2">
-        <Save className="h-4 w-4" />
-        Save settings
-      </Button>
+      <div className="flex flex-wrap items-center gap-3 pb-2">
+        <Button
+          onClick={save}
+          className="gap-2"
+          disabled={saving || !isDirty}
+          variant={isDirty ? "default" : "secondary"}
+        >
+          {saving ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Save className="h-4 w-4" />
+          )}
+          Save settings
+        </Button>
+        {isDirty ? (
+          <span className="text-xs text-pending">Unsaved changes</span>
+        ) : (
+          <span className="text-xs text-muted-foreground flex items-center gap-1">
+            <CheckCircle2 className="h-3.5 w-3.5 text-profit" />
+            All changes saved
+          </span>
+        )}
+      </div>
     </div>
   );
 }

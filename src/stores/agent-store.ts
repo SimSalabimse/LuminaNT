@@ -22,7 +22,9 @@ function toActionableError(e: unknown): string {
   const scrubbed = scrubDebugText(raw || "Agent error");
   // Drop redundant "Error: " prefix when scrub already named the failure
   const cleaned = scrubbed.replace(/^Error:\s*/i, "").trim();
-  if (!cleaned) return "Something went wrong. Check API key / network and try again.";
+  if (!cleaned) {
+    return "Something went wrong. Check API key / network and try again.";
+  }
   // Make bare engine tokens actionable
   if (/^command failed$/i.test(cleaned) || /^agent error$/i.test(cleaned)) {
     return `${cleaned}. Check API key, model, and network — then retry.`;
