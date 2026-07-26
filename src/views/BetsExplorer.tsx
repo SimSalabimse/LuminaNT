@@ -21,8 +21,8 @@ import type { Bet } from "@/types";
 import {
   cn,
   formatNokPlain,
+  formatPlDisplay,
   isPending,
-  plColor,
   resultBadgeClass,
   resultDisplayLabel,
   truncate,
@@ -207,11 +207,15 @@ export function BetsExplorer() {
         header: "P/L",
         size: 68,
         cell: (c) => {
-          const v = c.getValue() as number;
+          const pl = formatPlDisplay(
+            c.row.original.result,
+            c.getValue() as number
+          );
           return (
-            <span className={cn("tabular-nums font-medium text-xs", plColor(v))}>
-              {v > 0 ? "+" : ""}
-              {v.toFixed(2)}
+            <span
+              className={cn("tabular-nums font-medium text-xs", pl.className)}
+            >
+              {pl.text}
             </span>
           );
         },

@@ -7,6 +7,7 @@ import { useAppStore } from "@/stores/app-store";
 import {
   cn,
   formatNokPlain,
+  formatPlDisplay,
   isOpenRisk,
   plColor,
   resultBadgeClass,
@@ -307,6 +308,8 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
     };
   }, [dossier.evidenceFile, snapshot?.evidence]);
 
+  const plDisplay = formatPlDisplay(bet.result, bet.p_l_nok);
+
   return (
     <div className="space-y-3">
       <div className="space-y-1.5 pb-1">
@@ -323,9 +326,8 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
           >
             {bet.result}
           </span>
-          <span className={cn("tabular-nums font-medium", plColor(bet.p_l_nok))}>
-            {bet.p_l_nok > 0 ? "+" : ""}
-            {formatNokPlain(bet.p_l_nok)} NOK
+          <span className={cn("tabular-nums font-medium", plDisplay.className)}>
+            {plDisplay.pending ? plDisplay.text : `${plDisplay.text} NOK`}
           </span>
           <Badge variant="secondary">{dossier.processLabel}</Badge>
         </div>

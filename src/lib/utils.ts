@@ -61,6 +61,23 @@ export function plColor(n: number): string {
   return "text-muted-foreground";
 }
 
+/** Presentation-only P/L for ledger rows: open-risk shows em dash, not 0,00. */
+export function formatPlDisplay(
+  result: string,
+  pl: number | null | undefined
+): { text: string; className: string; pending: boolean } {
+  if (isOpenRisk(result)) {
+    return { text: "—", className: "text-muted-foreground", pending: true };
+  }
+  const n = pl ?? 0;
+  const sign = n > 0 ? "+" : "";
+  return {
+    text: `${sign}${formatNokPlain(n)}`,
+    className: plColor(n),
+    pending: false,
+  };
+}
+
 /** Canonical engine open-risk states (count against daily risk). */
 export const OPEN_RISK_RESULTS = new Set(["pending", "confirmedplaced"]);
 
