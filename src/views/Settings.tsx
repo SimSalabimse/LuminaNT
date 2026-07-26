@@ -20,7 +20,7 @@ import {
 } from "@/lib/aiModels";
 import { isTauri, pickFolder, setPythonCmd } from "@/lib/tauri";
 import { ensureNotificationPermission } from "@/lib/osNotify";
-import { truncatePathMiddle } from "@/lib/paths";
+import { formatPathDisplay } from "@/lib/paths";
 import type { AiProvider } from "@/types";
 
 export function Settings() {
@@ -36,16 +36,15 @@ export function Settings() {
     ...settings,
     aiModel: resolveAllowedModel(settings.aiProvider, settings.aiModel),
   }));
-  /** When true, path input shows full path for editing; otherwise middle-truncated display. */
-  const [pathFocused, setPathFocused] = useState(false);
 
   const modelOptions = modelsForProvider(local.aiProvider);
   const selectedModel = resolveAllowedModel(local.aiProvider, local.aiModel);
-  // Display-only truncation — store / local.repoPath always keep the full path
-  const pathInputValue =
-    pathFocused || !local.repoPath
-      ? local.repoPath
-      : truncatePathMiddle(local.repoPath, 56);
+  // Display-only collapse + middle-truncate; input/store keep full path
+  const pathDisplayLabel = local.repoPath
+    ? formatPathDisplay(local.repoPath)
+    : "";
+  const showPathDisplayLabel =
+    Boolean(local.repoPath) && pathDisplayLabel !== local.repoPath;
 
   const save = async () => {
     const toSave = {
@@ -96,13 +95,19 @@ export function Settings() {
         </h2>
         <div className="space-y-2">
           <Label>Root folder path</Label>
-          <div className="flex gap-2">
+          {showPathDisplayLabel && (
+            <p
+              className="text-[11px] font-mono text-muted-foreground truncate"
+              title={local.repoPath}
+            >
+              {pathDisplayLabel}
+            </p>
+          )}
+          <div className="flex gap-2 min-w-0">
             <Input
-              className="font-mono text-xs"
-              value={pathInputValue}
+              className="font-mono text-xs min-w-0 truncate"
+              value={local.repoPath}
               title={local.repoPath || undefined}
-              onFocus={() => setPathFocused(true)}
-              onBlur={() => setPathFocused(false)}
               onChange={(e) =>
                 setLocal((s) => ({ ...s, repoPath: e.target.value, demoMode: false }))
               }

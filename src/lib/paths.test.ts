@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   collapseDuplicateTrailingSegment,
+  formatPathDisplay,
   formatRepoPathLabel,
+  SETTINGS_PATH_DISPLAY_MAX_LEN,
   truncatePathMiddle,
 } from "./paths";
 
@@ -78,9 +80,9 @@ describe("formatRepoPathLabel", () => {
     const label = formatRepoPathLabel(doubled);
     expect(label).not.toBe("nt-betting-tracker/nt-betting-tracker");
     expect(label.endsWith("nt-betting-tracker")).toBe(true);
-    expect(label.split("/").filter((s) => s === "nt-betting-tracker")).toHaveLength(
-      1
-    );
+    expect(
+      label.split("/").filter((s) => s === "nt-betting-tracker")
+    ).toHaveLength(1);
   });
 
   it("respects maxSegments", () => {
@@ -98,19 +100,43 @@ describe("truncatePathMiddle", () => {
     expect(truncatePathMiddle("short/path", 20)).toBe("short/path");
   });
 
-  it("middle-truncates long paths keeping head and tail", () => {
-    const long =
-      "C:\\Users\\Sander\\Documents\\GitHub\\nt-betting-tracker";
-    const out = truncatePathMiddle(long, 28);
-    expect(out.length).toBeLessThanOrEqual(28);
-    expect(out).toContain("…");
-    expect(out.startsWith("C:")).toBe(true);
-    expect(out.endsWith("tracker") || out.includes("tracker")).toBe(true);
+  it("middle-truncates long paths with fixed head/tail split", () => {
+    const long = "C:\\Users\\Sander\\Documents\\GitHub\\nt-betting-tracker";
+    // maxLen 28, ellipsis 1 → budget 27 → tail ceil(27*0.55)=15, head 12
+    expect(truncatePathMiddle(long, 28)).toBe("C:\\Users\\San…betting-tracker");
+    expect(truncatePathMiddle(long, 28).length).toBe(28);
+
+    // maxLen 40 → budget 39 → tail ceil(39*0.55)=22, head 17
+    expect(truncatePathMiddle(long, 40)).toBe(
+      "C:\\Users\\Sander\\D…Hub\\nt-betting-tracker"
+    );
+    expect(truncatePathMiddle(long, 40).length).toBe(40);
   });
 
   it("handles empty and tiny budgets", () => {
     expect(truncatePathMiddle("", 10)).toBe("");
     expect(truncatePathMiddle("abcdefghij", 0)).toBe("");
-    expect(truncatePathMiddle("abcdefghij", 1).length).toBeLessThanOrEqual(1);
+    expect(truncatePathMiddle("abcdefghij", 1)).toBe("…");
+  });
+});
+
+describe("formatPathDisplay", () => {
+  it("collapses doubled leaf then middle-truncates", () => {
+    const doubled =
+      "C:\\Users\\Sander\\Documents\\GitHub\\nt-betting-tracker\\nt-betting-tracker";
+    const out = formatPathDisplay(doubled, 40);
+    expect(out).not.toMatch(/nt-betting-tracker[/\\]nt-betting-tracker/);
+    expect(out).toContain("…");
+    expect(out.length).toBeLessThanOrEqual(40);
+    // collapsed path is shorter; after collapse no double leaf in result
+    expect(collapseDuplicateTrailingSegment(doubled)).toBe(
+      "C:\\Users\\Sander\\Documents\\GitHub\\nt-betting-tracker"
+    );
+  });
+
+  it("uses SETTINGS_PATH_DISPLAY_MAX_LEN by default", () => {
+    expect(SETTINGS_PATH_DISPLAY_MAX_LEN).toBe(56);
+    const long = "x".repeat(80);
+    expect(formatPathDisplay(long).length).toBe(56);
   });
 });
