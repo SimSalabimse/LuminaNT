@@ -2,15 +2,17 @@
  * Live ControlSignals table — TTL, revoke, human emit.
  */
 import { useMemo, useState } from "react";
-import { ShieldAlert, Plus, Timer } from "lucide-react";
+import { ShieldAlert, Plus, Timer, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { EmptyState } from "@/components/layout/EmptyState";
 import { useDataStore } from "@/stores/data-store";
 import { useAppStore } from "@/stores/app-store";
 import { isTauri } from "@/lib/tauri";
 import { activeControlSignals, ttlLabel } from "@/lib/phaseRadar";
+import { scrubDebugText, humanizeTag } from "@/lib/presentation";
 import { cn } from "@/lib/utils";
 
 export function ControlSignalsPanel() {
@@ -48,13 +50,13 @@ export function ControlSignalsPanel() {
       if (mk) args.push("--market", mk);
       const res = await runNt(args);
       if (res.exit_code !== 0 && res.ok === false) {
-        setError(res.stderr || "Revoke failed");
+        setError(scrubDebugText(res.stderr || "Revoke failed"));
       } else {
         setToast(`Revoked signals for ${sp}`);
         await refresh({ runNtRefresh: true });
       }
     } catch (e) {
-      setError(String(e));
+      setError(scrubDebugText(String(e)));
     } finally {
       setBusy(false);
     }
@@ -84,18 +86,22 @@ export function ControlSignalsPanel() {
       if (market.trim()) args.push("--market", market.trim());
       const res = await runNt(args);
       if (res.exit_code !== 0 && res.ok === false) {
-        setError(res.stderr || "Emit failed");
+        setError(scrubDebugText(res.stderr || "Emit failed"));
       } else {
         setToast(`Emitted temp_gate_raise for ${sport}`);
         setShowEmit(false);
         await refresh({ runNtRefresh: true });
       }
     } catch (e) {
-      setError(String(e));
+      setError(scrubDebugText(String(e)));
     } finally {
       setBusy(false);
     }
   };
+
+  const phaseReason = phase.process_health_reason
+    ? scrubDebugText(String(phase.process_health_reason))
+    : "";
 
   return (
     <div className="glass rounded-xl holo-border overflow-hidden space-y-0">
@@ -106,7 +112,8 @@ export function ControlSignalsPanel() {
             ControlSignals
           </h3>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            Primary closed loop · temp_gate_raise (min EV + force confirmed) · TTL 7–14d
+            Primary closed loop · temporary gate raise (min EV + force confirmed)
+            · TTL 7–14d
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -129,14 +136,14 @@ export function ControlSignalsPanel() {
       {(phase.research_only || phase.process_health_until) && (
         <div className="px-4 py-2 bg-pending/10 border-b border-pending/25 text-[11px] text-pending">
           Phase health
-          {phase.research_only ? " · RESEARCH_ONLY" : ""}
-          {phase.size_mode_floor ? ` · floor ${String(phase.size_mode_floor)}` : ""}
+          {phase.research_only ? " · research only" : ""}
+          {phase.size_mode_floor
+            ? ` · floor ${String(phase.size_mode_floor)}`
+            : ""}
           {phase.process_health_until
             ? ` · hold until ${String(phase.process_health_until)}`
             : ""}
-          {phase.process_health_reason
-            ? ` · ${String(phase.process_health_reason)}`
-            : ""}
+          {phaseReason ? ` · ${phaseReason}` : ""}
         </div>
       )}
 
@@ -173,16 +180,20 @@ export function ControlSignalsPanel() {
               disabled={busy}
               onClick={() => void onEmit()}
             >
-              Emit temp_gate
+              Emit temp gate
             </Button>
           </div>
         </div>
       )}
 
       {active.length === 0 ? (
-        <div className="px-4 py-8 text-sm text-muted-foreground text-center">
-          No active temp_gate_raise — process clean or not yet triggered
-        </div>
+        <EmptyState
+          compact
+          tone="ok"
+          icon={ShieldCheck}
+          title="No active gate raises"
+          description="Process clean or not yet triggered — temporary min-EV raises appear here when live."
+        />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
@@ -190,7 +201,7 @@ export function ControlSignalsPanel() {
               <tr className="text-[10px] uppercase tracking-wider text-muted-foreground border-b border-border/40">
                 <th className="text-left px-3 py-2">Sport</th>
                 <th className="text-left px-2 py-2">Market</th>
-                <th className="text-right px-2 py-2">min_ev+</th>
+                <th className="text-right px-2 py-2">min EV +</th>
                 <th className="text-left px-2 py-2">Confirmed</th>
                 <th className="text-left px-2 py-2">Source</th>
                 <th className="text-left px-2 py-2">TTL</th>
@@ -199,56 +210,71 @@ export function ControlSignalsPanel() {
               </tr>
             </thead>
             <tbody>
-              {active.map((s, i) => (
-                <tr
-                  key={`${s.sport}-${s.ts}-${i}`}
-                  className="border-b border-border/30 hover:bg-primary/5"
-                >
-                  <td className="px-3 py-2 font-medium font-mono">{s.sport}</td>
-                  <td className="px-2 py-2 text-muted-foreground">
-                    {s.market || "—"}
-                  </td>
-                  <td className="px-2 py-2 text-right font-mono tabular-nums">
-                    {s.min_ev_raise ?? "—"}
-                  </td>
-                  <td className="px-2 py-2">
-                    {s.force_confirmed_lineup ? (
-                      <Badge variant="secondary" className="text-[10px]">
-                        forced
-                      </Badge>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td className="px-2 py-2 font-mono text-[10px]">{s.source}</td>
-                  <td className="px-2 py-2">
-                    <span className="inline-flex items-center gap-1 text-pending">
-                      <Timer className="h-3 w-3" />
-                      {ttlLabel(s.expires_at)}
-                    </span>
-                  </td>
-                  <td
-                    className={cn(
-                      "px-2 py-2 max-w-[100px] truncate",
-                      "text-muted-foreground"
-                    )}
-                    title={String(s.process_root_cause || "")}
+              {active.map((s, i) => {
+                const rootRaw = String(s.process_root_cause || "");
+                const root = rootRaw ? scrubDebugText(rootRaw) : "—";
+                const sourceRaw = String(s.source || "");
+                const sourceLabel = sourceRaw
+                  ? humanizeTag(sourceRaw).label
+                  : "—";
+                return (
+                  <tr
+                    key={`${s.sport}-${s.ts}-${i}`}
+                    className="border-b border-border/30 hover:bg-primary/5"
                   >
-                    {s.process_root_cause || "—"}
-                  </td>
-                  <td className="px-3 py-2 text-right">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-[10px]"
-                      disabled={busy || !live}
-                      onClick={() => void onRevoke(String(s.sport || ""), s.market)}
+                    <td className="px-3 py-2 font-medium font-mono">{s.sport}</td>
+                    <td className="px-2 py-2 text-muted-foreground">
+                      {s.market || "—"}
+                    </td>
+                    <td className="px-2 py-2 text-right font-mono tabular-nums">
+                      {s.min_ev_raise ?? "—"}
+                    </td>
+                    <td className="px-2 py-2">
+                      {s.force_confirmed_lineup ? (
+                        <Badge variant="secondary" className="text-[10px]">
+                          forced
+                        </Badge>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td
+                      className="px-2 py-2 text-[10px]"
+                      title={sourceRaw || undefined}
                     >
-                      Expire
-                    </Button>
-                  </td>
-                </tr>
-              ))}
+                      {sourceLabel}
+                    </td>
+                    <td className="px-2 py-2">
+                      <span className="inline-flex items-center gap-1 text-pending">
+                        <Timer className="h-3 w-3" />
+                        {ttlLabel(s.expires_at)}
+                      </span>
+                    </td>
+                    <td
+                      className={cn(
+                        "px-2 py-2 max-w-[140px] truncate",
+                        "text-muted-foreground"
+                      )}
+                      title={rootRaw ? scrubDebugText(rootRaw) : undefined}
+                    >
+                      {root}
+                    </td>
+                    <td className="px-3 py-2 text-right">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-[10px]"
+                        disabled={busy || !live}
+                        onClick={() =>
+                          void onRevoke(String(s.sport || ""), s.market)
+                        }
+                      >
+                        Expire
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -1,13 +1,61 @@
 import { useEffect, useMemo, useState } from "react";
-import { FileJson, Lightbulb, Search } from "lucide-react";
+import {
+  FileJson,
+  Lightbulb,
+  Search,
+  ListChecks,
+  GraduationCap,
+} from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { FileLink } from "@/components/layout/FileLink";
+import { CollapsibleSection } from "@/components/layout/CollapsibleSection";
+import { MetricLabel } from "@/components/layout/MetricLabel";
 import { useDataStore } from "@/stores/data-store";
+import { useAppStore } from "@/stores/app-store";
 import { readTextFile, isTauri } from "@/lib/tauri";
-import { cn, formatNokPlain, plColor, resultBadgeClass, truncate } from "@/lib/utils";
-import type { EdgeRecord } from "@/types";
+import { pathBasename, scrubDebugText, humanizeTag } from "@/lib/presentation";
+import {
+  cn,
+  formatNokPlain,
+  plColor,
+  resultBadgeClass,
+  truncate,
+} from "@/lib/utils";
+import type { EdgeRecord, FileEntry } from "@/types";
+
+function sourceTitle(url?: string, title?: string): string {
+  if (title && String(title).trim()) return String(title).trim();
+  if (!url) return "Source";
+  try {
+    const u = new URL(url);
+    return u.hostname.replace(/^www\./, "");
+  } catch {
+    return truncate(url, 40);
+  }
+}
+
+function displayNameForPack(
+  f: FileEntry,
+  matchHint?: string | null
+): string {
+  if (matchHint && String(matchHint).trim()) return String(matchHint).trim();
+  const base = pathBasename(f.path || f.name) || f.name || "pack";
+  return base.replace(/\.json$/i, "").replace(/[_-]+/g, " ");
+}
+
+function formatPModel(raw: unknown): string {
+  if (raw == null) return "";
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return String(raw);
+  let v = n;
+  if (v > 1) v /= 100;
+  const pct = v * 100;
+  return `${pct >= 10 ? pct.toFixed(0) : pct.toFixed(1)}%`;
+}
 
 export function Evidence() {
   return <EvidencePanel />;
@@ -23,6 +71,7 @@ export function EvidencePanel() {
   const removeFromResearchShortlist = useDataStore(
     (s) => s.removeFromResearchShortlist
   );
+  const setView = useAppStore((s) => s.setView);
   const edges = snapshot?.edges || [];
   const evidence = snapshot?.evidence || [];
   const evidenceLinks = snapshot?.evidence_links || [];
@@ -32,20 +81,41 @@ export function EvidencePanel() {
   const [parsed, setParsed] = useState<Record<string, unknown> | null>(null);
   const [tab, setTab] = useState<"evidence" | "edges">("evidence");
 
-  const filteredEvidence = evidence.filter((f) =>
-    f.name.toLowerCase().includes(q.toLowerCase())
-  );
+  /** Sort packs: newest modified first, then name */
+  const sortedEvidence = useMemo(() => {
+    return [...evidence].sort((a, b) => {
+      const ma = a.modified ? Date.parse(String(a.modified)) : 0;
+      const mb = b.modified ? Date.parse(String(b.modified)) : 0;
+      if (Number.isFinite(mb) && Number.isFinite(ma) && mb !== ma) {
+        return mb - ma;
+      }
+      return String(a.name || "").localeCompare(String(b.name || ""));
+    });
+  }, [evidence]);
 
-  const filteredEdges = edges.filter((e) => {
-    const hay =
-      `${e.match} ${e.selection} ${e.note || ""} ${e.bet_id || ""}`.toLowerCase();
-    return hay.includes(q.toLowerCase());
-  });
+  const filteredEvidence = useMemo(() => {
+    const qq = q.toLowerCase().trim();
+    if (!qq) return sortedEvidence;
+    return sortedEvidence.filter((f) => {
+      const hay = `${f.name} ${f.path} ${pathBasename(f.path)}`.toLowerCase();
+      return hay.includes(qq);
+    });
+  }, [sortedEvidence, q]);
+
+  const filteredEdges = useMemo(() => {
+    const qq = q.toLowerCase().trim();
+    if (!qq) return edges;
+    return edges.filter((e) => {
+      const hay =
+        `${e.match} ${e.selection} ${e.note || ""} ${e.bet_id || ""}`.toLowerCase();
+      return hay.includes(qq);
+    });
+  }, [edges, q]);
 
   /** Bet ids linked to selected evidence pack path */
   const linkedBetIds = useMemo(() => {
     if (!selectedPath) return [] as string[];
-    const base = selectedPath.split(/[/\\]/).pop() || selectedPath;
+    const base = pathBasename(selectedPath) || selectedPath;
     const ids = new Set<string>();
     for (const l of evidenceLinks) {
       const p = String(l.evidence_path || "");
@@ -61,7 +131,10 @@ export function EvidencePanel() {
     if (ids.size === 0 && parsed?.match) {
       const m = String(parsed.match).toLowerCase();
       for (const b of bets) {
-        if ((b.match || "").toLowerCase().includes(m.slice(0, 16)) || m.includes((b.match || "").toLowerCase().slice(0, 12))) {
+        if (
+          (b.match || "").toLowerCase().includes(m.slice(0, 16)) ||
+          m.includes((b.match || "").toLowerCase().slice(0, 12))
+        ) {
           ids.add(b.bet_id);
         }
       }
@@ -94,7 +167,7 @@ export function EvidencePanel() {
         }
       } catch (e) {
         if (!cancelled) {
-          setContent(String(e));
+          setContent(scrubDebugText(String(e)));
           setParsed(null);
         }
       }
@@ -109,7 +182,7 @@ export function EvidencePanel() {
     drillForensic({
       dim: "evidence",
       value: selectedPath || "pack",
-      label: `Evidence: ${(selectedPath || "").split(/[/\\]/).pop() || "pack"}`,
+      label: `Evidence: ${pathBasename(selectedPath || "") || "pack"}`,
       betIds: linkedBetIds,
     });
   };
@@ -123,6 +196,11 @@ export function EvidencePanel() {
       betIds: [String(e.bet_id)],
     });
   };
+
+  const pModelTag =
+    parsed?.p_model != null
+      ? humanizeTag(`p_model=${parsed.p_model}`)
+      : null;
 
   return (
     <div className="space-y-4 h-full min-h-0 flex flex-col">
@@ -167,7 +245,8 @@ export function EvidencePanel() {
             ))}
           </ul>
           <p className="text-[11px] text-muted-foreground">
-            Write honest evidence packs for these lines, then run recommend from Ops.
+            Write honest evidence packs for these lines, then run recommend from
+            Ops.
           </p>
         </div>
       )}
@@ -177,6 +256,26 @@ export function EvidencePanel() {
             Research packs ({evidence.length}) · lessons ({edges.length}) · open
             linked tickets in Ledger
           </p>
+          <div className="flex flex-wrap gap-2 mt-1.5">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 text-xs"
+              onClick={() => setView("shortlist")}
+            >
+              <ListChecks className="h-3.5 w-3.5 mr-1" />
+              Shortlist
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 text-xs"
+              onClick={() => setView("learnings")}
+            >
+              <GraduationCap className="h-3.5 w-3.5 mr-1" />
+              Lessons
+            </Button>
+          </div>
         </div>
         <div className="flex gap-2">
           <button
@@ -223,54 +322,102 @@ export function EvidencePanel() {
       {tab === "evidence" ? (
         <div className="grid lg:grid-cols-5 gap-3 flex-1 min-h-0">
           <div className="lg:col-span-2 glass rounded-xl overflow-hidden flex flex-col min-h-[360px] holo-border">
+            <div className="px-3 py-2 border-b border-border/50 text-[11px] text-muted-foreground">
+              Showing {filteredEvidence.length} of {evidence.length} pack
+              {evidence.length === 1 ? "" : "s"}
+              {q.trim() ? " (filtered)" : ""}
+            </div>
             <ScrollArea className="flex-1 p-2">
               <div className="space-y-1">
-                {filteredEvidence.map((f) => (
-                  <button
-                    key={f.path}
-                    type="button"
-                    onClick={() => setSelectedPath(f.path)}
-                    className={cn(
-                      "w-full text-left rounded-lg px-3 py-2 text-sm transition-colors",
-                      selectedPath === f.path
-                        ? "bg-primary/15 text-primary"
-                        : "hover:bg-secondary/70 text-foreground"
-                    )}
-                  >
-                    <div className="font-mono text-xs truncate">{f.name}</div>
-                    <div className="text-[10px] text-muted-foreground">
-                      {(f.size / 1024).toFixed(1)} KB
-                    </div>
-                  </button>
-                ))}
+                {filteredEvidence.map((f) => {
+                  const label = displayNameForPack(f);
+                  return (
+                    <button
+                      key={f.path}
+                      type="button"
+                      onClick={() => setSelectedPath(f.path)}
+                      className={cn(
+                        "w-full text-left rounded-lg px-3 py-2 text-sm transition-colors",
+                        selectedPath === f.path
+                          ? "bg-primary/15 text-primary"
+                          : "hover:bg-secondary/70 text-foreground"
+                      )}
+                    >
+                      <div className="text-xs font-medium truncate capitalize">
+                        {label}
+                      </div>
+                      <div className="text-[10px] text-muted-foreground flex items-center gap-1.5 mt-0.5">
+                        <span className="font-mono truncate opacity-70">
+                          {pathBasename(f.path || f.name)}
+                        </span>
+                        {f.size > 0 && (
+                          <span>· {(f.size / 1024).toFixed(1)} KB</span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
                 {filteredEvidence.length === 0 && (
-                  <p className="text-sm text-muted-foreground p-3">
-                    No evidence files.
-                  </p>
+                  <EmptyState
+                    compact
+                    title={
+                      evidence.length === 0
+                        ? "No evidence packs"
+                        : "No packs match filter"
+                    }
+                    description={
+                      evidence.length === 0
+                        ? "Research packs appear under data/evidence after deep research."
+                        : "Try a different search term."
+                    }
+                  />
                 )}
               </div>
             </ScrollArea>
           </div>
           <div className="lg:col-span-3 glass rounded-xl p-4 min-h-[360px] overflow-y-auto holo-border">
             {!selectedPath && (
-              <p className="text-sm text-muted-foreground">
-                Select a research pack to view structured evidence.
-              </p>
+              <EmptyState
+                compact
+                icon={FileJson}
+                title="Select a research pack"
+                description="View structured evidence, sources, and linked ledger tickets."
+              />
             )}
             {parsed && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h2 className="text-lg font-semibold">
-                      {String(parsed.match || selectedPath)}
+                      {String(parsed.match || displayNameForPack(
+                        { name: pathBasename(selectedPath || ""), path: selectedPath || "", size: 0, is_dir: false, modified: null },
+                        null
+                      ))}
                     </h2>
                     <p className="text-sm text-muted-foreground">
                       {String(parsed.selection || "")}
                     </p>
+                    {selectedPath && (
+                      <div className="mt-1">
+                        <FileLink path={selectedPath} />
+                      </div>
+                    )}
                     {parsed.p_model != null && (
-                      <Badge className="mt-2" variant="secondary">
-                        p_model {String(parsed.p_model)}
-                      </Badge>
+                      <div className="mt-2">
+                        <Badge variant="secondary" className="gap-1">
+                          <MetricLabel
+                            label={
+                              pModelTag?.label ||
+                              `Model p ${formatPModel(parsed.p_model)}`
+                            }
+                            tooltip={
+                              pModelTag?.detail ||
+                              "Model probability from the research pack (p_model). Not market-implied odds."
+                            }
+                            className="!text-[11px] !tracking-normal !font-medium normal-case text-inherit"
+                          />
+                        </Badge>
+                      </div>
                     )}
                   </div>
                   <Button
@@ -296,7 +443,7 @@ export function EvidencePanel() {
                       Summary
                     </h3>
                     <p className="text-sm leading-relaxed">
-                      {String(parsed.summary)}
+                      {scrubDebugText(String(parsed.summary))}
                     </p>
                   </section>
                 )}
@@ -306,7 +453,7 @@ export function EvidencePanel() {
                       Failure modes
                     </h3>
                     <p className="text-sm text-loss/90 leading-relaxed">
-                      {String(parsed.failure_modes)}
+                      {scrubDebugText(String(parsed.failure_modes))}
                     </p>
                   </section>
                 )}
@@ -317,40 +464,57 @@ export function EvidencePanel() {
                     </h3>
                     <div className="space-y-2">
                       {(
-                        parsed.sources as { url?: string; takeaway?: string }[]
-                      ).map((s, i) => (
-                        <div
-                          key={i}
-                          className="rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-sm"
-                        >
-                          {s.url && (
-                            <a
-                              href={s.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-accent text-xs font-mono break-all hover:underline"
-                            >
-                              {s.url}
-                            </a>
-                          )}
-                          {s.takeaway && (
-                            <p className="mt-1 text-muted-foreground">
-                              {s.takeaway}
-                            </p>
-                          )}
-                        </div>
-                      ))}
+                        parsed.sources as {
+                          url?: string;
+                          takeaway?: string;
+                          title?: string;
+                          name?: string;
+                        }[]
+                      ).map((s, i) => {
+                        const title = sourceTitle(
+                          s.url,
+                          s.title || s.name
+                        );
+                        return (
+                          <div
+                            key={i}
+                            className="rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-sm"
+                          >
+                            <div className="font-medium text-xs">{title}</div>
+                            {s.url && (
+                              <a
+                                href={s.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-accent text-[11px] font-mono break-all hover:underline opacity-80"
+                              >
+                                {s.url}
+                              </a>
+                            )}
+                            {s.takeaway && (
+                              <p className="mt-1 text-muted-foreground">
+                                {scrubDebugText(String(s.takeaway))}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </section>
                 )}
-                <details className="text-xs">
-                  <summary className="cursor-pointer text-muted-foreground">
-                    Raw JSON
-                  </summary>
-                  <pre className="mt-2 font-mono whitespace-pre-wrap bg-muted/40 p-3 rounded-lg max-h-64 overflow-y-auto">
+                <CollapsibleSection
+                  title="Advanced · Raw JSON"
+                  preview={
+                    content
+                      ? `${(content.length / 1024).toFixed(1)} KB`
+                      : "empty"
+                  }
+                  defaultOpen={false}
+                >
+                  <pre className="text-xs font-mono whitespace-pre-wrap bg-muted/40 p-3 rounded-lg max-h-64 overflow-y-auto">
                     {content}
                   </pre>
-                </details>
+                </CollapsibleSection>
               </div>
             )}
             {selectedPath && !parsed && content && (
@@ -362,11 +526,18 @@ export function EvidencePanel() {
         </div>
       ) : (
         <div className="glass rounded-xl overflow-hidden flex-1 min-h-[360px] holo-border">
+          <div className="px-4 py-2 border-b border-border/50 text-[11px] text-muted-foreground">
+            Showing {filteredEdges.length} of {edges.length} lesson
+            {edges.length === 1 ? "" : "s"}
+          </div>
           <div className="divide-y divide-border/40 max-h-[560px] overflow-y-auto">
             {filteredEdges.length === 0 && (
-              <p className="p-4 text-sm text-muted-foreground">
-                No edges recorded yet.
-              </p>
+              <EmptyState
+                compact
+                icon={Lightbulb}
+                title="No edges recorded yet"
+                description="Lessons appear here after settlements feed edges.jsonl."
+              />
             )}
             {[...filteredEdges].reverse().map((e: EdgeRecord, i) => (
               <button
@@ -407,11 +578,12 @@ export function EvidencePanel() {
                 </div>
                 {e.note && (
                   <p className="text-xs mt-1 text-foreground/80">
-                    {truncate(String(e.note), 200)}
+                    {truncate(scrubDebugText(String(e.note)), 200)}
                   </p>
                 )}
-                <div className="text-[10px] font-mono text-primary/80 mt-1">
-                  {e.ts} · {e.bet_id || "no bet_id"} · open Ledger
+                <div className="text-[10px] text-primary/80 mt-1">
+                  {e.ts ? String(e.ts).slice(0, 19) : ""}
+                  {e.bet_id ? " · open Ledger" : ""}
                 </div>
               </button>
             ))}

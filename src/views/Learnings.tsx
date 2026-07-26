@@ -1,27 +1,96 @@
 import { useMemo, useState } from "react";
-import { GraduationCap, TrendingDown, TrendingUp, Lightbulb } from "lucide-react";
+import {
+  CheckCircle2,
+  Copy,
+  Info,
+  Lightbulb,
+  TrendingDown,
+  TrendingUp,
+} from "lucide-react";
 import { ChartPanel } from "@/components/charts/ChartPanel";
 import { ControlSignalsPanel } from "@/components/learning/ControlSignalsPanel";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { CollapsibleSection } from "@/components/layout/CollapsibleSection";
+import { SmallNBadge } from "@/components/layout/SmallNBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useDataStore } from "@/stores/data-store";
 import { useAppStore } from "@/stores/app-store";
 import { betIdsForDim } from "@/lib/analytics";
 import { multiplierTimelineOption } from "@/lib/charts";
+import { scrubDebugText, humanizeTag } from "@/lib/presentation";
 import type {
   LearningBucket,
   LearningHistoryPoint,
   LearningProposal,
 } from "@/types";
-import { cn, formatNokPlain, formatPct, plColor, resultBadgeClass, truncate } from "@/lib/utils";
+import {
+  cn,
+  formatNokPlain,
+  formatPct,
+  plColor,
+  resultBadgeClass,
+  truncate,
+} from "@/lib/utils";
+
+const SMALL_N = 10;
 
 function statusClass(status?: string): string {
   const s = (status || "").toLowerCase();
-  if (s === "strong" || s === "good") return "bg-profit/15 text-profit border-profit/30";
-  if (s === "poor" || s === "blocked" || s === "weak") return "bg-loss/15 text-loss border-loss/30";
+  if (s === "strong" || s === "good")
+    return "bg-profit/15 text-profit border-profit/30";
+  if (s === "poor" || s === "blocked" || s === "weak")
+    return "bg-loss/15 text-loss border-loss/30";
   if (s === "thin") return "bg-muted text-muted-foreground border-border";
   return "bg-pending/15 text-pending border-pending/30";
+}
+
+function statusLabel(status?: string, blocked?: boolean): {
+  label: string;
+  title?: string;
+} {
+  if (blocked) {
+    return { label: "blocked", title: "Bucket blocked by learn rules" };
+  }
+  const raw = String(status || "—");
+  const h = humanizeTag(raw);
+  return { label: h.label, title: h.detail };
+}
+
+/** Thin-status legend for multiplier tables. */
+function ThinLegend() {
+  const thin = humanizeTag("thin");
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+      <span className="uppercase tracking-wider text-[10px] font-medium">
+        Status
+      </span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span
+            className={cn(
+              "text-[10px] border rounded px-1.5 py-0.5 cursor-help",
+              statusClass("thin")
+            )}
+          >
+            {thin.label}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-xs text-xs">
+          {thin.detail || "Low sample — treat stake × / EV boost with caution"}
+        </TooltipContent>
+      </Tooltip>
+      <span className="text-muted-foreground/80">
+        · n &lt; {SMALL_N} shows low-sample chip; extreme ROI muted until n grows
+      </span>
+    </div>
+  );
 }
 
 function MultTable({
@@ -53,8 +122,19 @@ function MultTable({
 
   if (!rows.length) {
     return (
-      <div className="glass rounded-xl p-4 text-sm text-muted-foreground">
-        No {title.toLowerCase()} multipliers yet. Run <code>python run_nt.py learn</code> or settle bets.
+      <div className="glass rounded-xl overflow-hidden holo-border">
+        <div className="px-4 py-3 border-b border-border/60">
+          <h3 className="text-sm font-semibold">{title}</h3>
+        </div>
+        <EmptyState
+          compact
+          title={`No ${title.toLowerCase()} yet`}
+          description={
+            <>
+              Run learn after settlements, or settle more bets in this bucket.
+            </>
+          }
+        />
       </div>
     );
   }
@@ -65,7 +145,9 @@ function MultTable({
         <h3 className="text-sm font-semibold">{title}</h3>
         <div className="flex items-center gap-2">
           {onDrill && (
-            <span className="text-[10px] text-muted-foreground">click row → Ledger</span>
+            <span className="text-[10px] text-muted-foreground">
+              click row → Ledger
+            </span>
           )}
           <Badge variant="secondary">{rows.length}</Badge>
         </div>
@@ -84,54 +166,89 @@ function MultTable({
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
-              <tr
-                key={r.key}
-                className={cn(
-                  "border-b border-border/30 hover:bg-primary/5",
-                  onDrill && "cursor-pointer"
-                )}
-                onClick={() => onDrill?.(r.key)}
-              >
-                <td className="px-3 py-2 font-medium">{r.key}</td>
-                <td className="px-2 py-2 text-right tabular-nums font-mono text-xs">{r.n}</td>
-                <td className={cn("px-2 py-2 text-right tabular-nums font-mono text-xs", plColor(r.roi))}>
-                  {formatPct(r.roi)}
-                </td>
-                <td className={cn("px-2 py-2 text-right tabular-nums font-mono text-xs", plColor(r.pl))}>
-                  {r.pl >= 0 ? "+" : ""}
-                  {formatNokPlain(r.pl)}
-                </td>
-                <td
+            {rows.map((r) => {
+              const small = r.n < SMALL_N;
+              const st = statusLabel(r.status, r.blocked);
+              return (
+                <tr
+                  key={r.key}
                   className={cn(
-                    "px-2 py-2 text-right tabular-nums font-mono text-xs font-semibold",
-                    r.stake_mult >= 1 ? "text-profit" : "text-loss"
+                    "border-b border-border/30 hover:bg-primary/5",
+                    onDrill && "cursor-pointer"
                   )}
+                  onClick={() => onDrill?.(r.key)}
                 >
-                  ×{r.stake_mult.toFixed(3)}
-                </td>
-                <td className={cn("px-2 py-2 text-right tabular-nums font-mono text-xs", plColor(r.ev_boost))}>
-                  {(r.ev_boost * 100).toFixed(1)}pp
-                </td>
-                <td className="px-3 py-2">
-                  <span
+                  <td className="px-3 py-2 font-medium">
+                    <span className="inline-flex items-center gap-1.5 flex-wrap">
+                      {r.key}
+                      <SmallNBadge n={r.n} threshold={SMALL_N} />
+                    </span>
+                  </td>
+                  <td className="px-2 py-2 text-right tabular-nums font-mono text-xs">
+                    {r.n}
+                  </td>
+                  <td
                     className={cn(
-                      "text-[10px] border rounded px-1.5 py-0.5",
-                      statusClass(r.status)
+                      "px-2 py-2 text-right tabular-nums font-mono text-xs",
+                      small
+                        ? "text-muted-foreground/70"
+                        : plColor(r.roi)
                     )}
                     title={
-                      r.blocked
-                        ? "Bucket blocked by learn rules"
-                        : String(r.status).toLowerCase() === "thin"
-                          ? "Thin sample — stake mult / EV boost low confidence until n grows"
-                          : undefined
+                      small
+                        ? `n=${r.n} · ROI not decision-grade until n ≥ ${SMALL_N}`
+                        : undefined
                     }
                   >
-                    {r.blocked ? "blocked" : r.status}
-                  </span>
-                </td>
-              </tr>
-            ))}
+                    {formatPct(r.roi)}
+                  </td>
+                  <td
+                    className={cn(
+                      "px-2 py-2 text-right tabular-nums font-mono text-xs",
+                      small
+                        ? "text-muted-foreground/70"
+                        : plColor(r.pl)
+                    )}
+                  >
+                    {r.pl >= 0 ? "+" : ""}
+                    {formatNokPlain(r.pl)}
+                  </td>
+                  <td
+                    className={cn(
+                      "px-2 py-2 text-right tabular-nums font-mono text-xs font-semibold",
+                      small
+                        ? "text-muted-foreground"
+                        : r.stake_mult >= 1
+                          ? "text-profit"
+                          : "text-loss"
+                    )}
+                  >
+                    ×{r.stake_mult.toFixed(3)}
+                  </td>
+                  <td
+                    className={cn(
+                      "px-2 py-2 text-right tabular-nums font-mono text-xs",
+                      small
+                        ? "text-muted-foreground/70"
+                        : plColor(r.ev_boost)
+                    )}
+                  >
+                    {(r.ev_boost * 100).toFixed(1)}pp
+                  </td>
+                  <td className="px-3 py-2">
+                    <span
+                      className={cn(
+                        "text-[10px] border rounded px-1.5 py-0.5",
+                        statusClass(r.blocked ? "blocked" : r.status)
+                      )}
+                      title={st.title}
+                    >
+                      {st.label}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -142,21 +259,30 @@ function MultTable({
 /** Learning summary best/worst entries may be strings or { name, n, roi_blended, ... } */
 function sportLabel(entry: unknown): string {
   if (entry == null) return "—";
-  if (typeof entry === "string" || typeof entry === "number") return String(entry);
+  if (typeof entry === "string" || typeof entry === "number") {
+    return scrubDebugText(String(entry));
+  }
   if (typeof entry === "object") {
     const o = entry as Record<string, unknown>;
     const name =
-      o.name != null ? String(o.name) : o.sport != null ? String(o.sport) : "";
-    if (!name) return JSON.stringify(entry);
-    const roi = typeof o.roi_blended === "number" ? o.roi_blended : Number(o.roi_blended);
+      o.name != null
+        ? String(o.name)
+        : o.sport != null
+          ? String(o.sport)
+          : "";
+    if (!name) return "—";
+    const roi =
+      typeof o.roi_blended === "number"
+        ? o.roi_blended
+        : Number(o.roi_blended);
     if (Number.isFinite(roi)) {
       const pct = `${roi >= 0 ? "+" : ""}${(roi * 100).toFixed(0)}%`;
       const n = o.n != null ? ` n=${o.n}` : "";
-      return `${name} ${pct}${n}`;
+      return scrubDebugText(`${name} ${pct}${n}`);
     }
-    return name;
+    return scrubDebugText(name);
   }
-  return JSON.stringify(entry);
+  return "—";
 }
 
 function lessonText(lesson: unknown): { level: string; text: string } {
@@ -164,8 +290,13 @@ function lessonText(lesson: unknown): { level: string; text: string } {
     const m =
       lesson.match(/^\*\*\[(\w+)\]\*\*\s*(.*)$/i) ||
       lesson.match(/^\[(\w+)\]\s*(.*)$/i);
-    if (m) return { level: m[1].toLowerCase(), text: m[2] };
-    return { level: "info", text: lesson };
+    if (m) {
+      return {
+        level: m[1].toLowerCase(),
+        text: scrubDebugText(m[2] || ""),
+      };
+    }
+    return { level: "info", text: scrubDebugText(lesson) };
   }
   if (lesson && typeof lesson === "object") {
     const o = lesson as Record<string, unknown>;
@@ -180,10 +311,37 @@ function lessonText(lesson: unknown): { level: string; text: string } {
           (o.text != null ? String(o.text) : "") ||
           (o.message != null ? String(o.message) : "") ||
           (o.lesson != null ? String(o.lesson) : "") ||
-          JSON.stringify(o);
-    return { level, text };
+          "";
+    return {
+      level,
+      text: scrubDebugText(text || "—"),
+    };
   }
-  return { level: "info", text: String(lesson ?? "") };
+  return { level: "info", text: scrubDebugText(String(lesson ?? "")) };
+}
+
+function formatMoveLine(m: unknown): string {
+  if (typeof m === "string") return scrubDebugText(m);
+  if (m && typeof m === "object") {
+    const o = m as Record<string, unknown>;
+    const kind = o.kind != null ? String(o.kind) : "";
+    const name = o.name != null ? String(o.name) : "";
+    const summary =
+      o.summary != null
+        ? String(o.summary)
+        : o.detail != null
+          ? String(o.detail)
+          : "";
+    if (summary) return scrubDebugText(summary);
+    const from = o.stake_from ?? o.from;
+    const to = o.stake_to ?? o.to;
+    const bits = [kind, name].filter(Boolean);
+    if (from != null && to != null) {
+      bits.push(`×${Number(from).toFixed(3)}→×${Number(to).toFixed(3)}`);
+    }
+    if (bits.length) return scrubDebugText(bits.join(" · "));
+  }
+  return "—";
 }
 
 /**
@@ -212,6 +370,22 @@ function buildMultHistory(
   });
 }
 
+/** True when all series sit at ~1.00 (baseline / no learning applied). */
+function isFlatBaseline(
+  series: { values: Record<string, number> }[],
+  keys: string[]
+): boolean {
+  if (!series.length || !keys.length) return false;
+  for (const h of series) {
+    for (const k of keys) {
+      const v = h.values[k];
+      if (v == null || !Number.isFinite(v)) continue;
+      if (Math.abs(v - 1) >= 0.005) return false;
+    }
+  }
+  return true;
+}
+
 type MultDelta = {
   dim: "sport" | "market" | "band";
   key: string;
@@ -235,17 +409,17 @@ const DIM_META: Record<
 > = {
   sport: {
     title: "Sport changes",
-    empty: "No sport multiplier moves on the last learn pass.",
+    empty: "No sport multiplier moves — held steady.",
     historyKey: "sports",
   },
   market: {
     title: "Market changes",
-    empty: "No market multiplier moves on the last learn pass.",
+    empty: "No market multiplier moves — held steady.",
     historyKey: "markets",
   },
   band: {
     title: "Odds band changes",
-    empty: "No odds-band multiplier moves on the last learn pass.",
+    empty: "No odds-band multiplier moves — held steady.",
     historyKey: "bands",
   },
 };
@@ -254,7 +428,13 @@ function normalizeMoveKind(kind: unknown): MultDelta["dim"] | null {
   const k = String(kind || "").toLowerCase();
   if (k === "sport" || k === "sports") return "sport";
   if (k === "market" || k === "markets") return "market";
-  if (k === "band" || k === "bands" || k === "odds_band" || k === "odds band") return "band";
+  if (
+    k === "band" ||
+    k === "bands" ||
+    k === "odds_band" ||
+    k === "odds band"
+  )
+    return "band";
   return null;
 }
 
@@ -281,7 +461,8 @@ function movesFromEngine(moves: Array<Record<string, unknown>>): MultDelta[] {
       deltaEv: Number(m.delta_ev ?? evTo - evFrom) || 0,
       nFrom: m.n_from != null ? Number(m.n_from) : undefined,
       nTo: m.n_to != null ? Number(m.n_to) : undefined,
-      summary: m.summary != null ? String(m.summary) : undefined,
+      summary:
+        m.summary != null ? scrubDebugText(String(m.summary)) : undefined,
       statusFrom: m.status_from != null ? String(m.status_from) : undefined,
       statusTo: m.status_to != null ? String(m.status_to) : undefined,
       source: "engine",
@@ -296,7 +477,9 @@ function computeMultDeltas(history: LearningHistoryPoint[]): MultDelta[] {
   const prev = history[history.length - 2];
   const curr = history[history.length - 1];
   const out: MultDelta[] = [];
-  const map: Array<["sport" | "market" | "band", "sports" | "markets" | "bands"]> = [
+  const map: Array<
+    ["sport" | "market" | "band", "sports" | "markets" | "bands"]
+  > = [
     ["sport", "sports"],
     ["market", "markets"],
     ["band", "bands"],
@@ -321,9 +504,14 @@ function computeMultDeltas(history: LearningHistoryPoint[]): MultDelta[] {
       if (!stakeChanged && !evChanged && !nChanged && !stChanged) continue;
       const bits: string[] = [];
       if (nChanged) bits.push(`n ${nFrom}→${nTo}`);
-      if (stakeChanged) bits.push(`stake ×${from.toFixed(3)}→×${to.toFixed(3)}`);
-      if (evChanged) bits.push(`EV ${(evFrom * 100).toFixed(1)}→${(evTo * 100).toFixed(1)}pp`);
-      if (stChanged) bits.push(`status ${stFrom || "—"}→${stTo || "—"}`);
+      if (stakeChanged)
+        bits.push(`stake ×${from.toFixed(3)}→×${to.toFixed(3)}`);
+      if (evChanged)
+        bits.push(
+          `EV ${(evFrom * 100).toFixed(1)}→${(evTo * 100).toFixed(1)}pp`
+        );
+      if (stChanged)
+        bits.push(`status ${stFrom || "—"}→${stTo || "—"}`);
       out.push({
         dim,
         key,
@@ -344,7 +532,9 @@ function computeMultDeltas(history: LearningHistoryPoint[]): MultDelta[] {
   }
   return out.sort(
     (x, y) =>
-      Math.abs(y.delta) + Math.abs(y.deltaEv) * 10 - (Math.abs(x.delta) + Math.abs(x.deltaEv) * 10)
+      Math.abs(y.delta) +
+      Math.abs(y.deltaEv) * 10 -
+      (Math.abs(x.delta) + Math.abs(x.deltaEv) * 10)
   );
 }
 
@@ -371,7 +561,13 @@ function ChangeSection({
         <Badge variant="secondary">{rows.length}</Badge>
       </div>
       {!rows.length ? (
-        <p className="px-4 py-3 text-sm text-muted-foreground">{empty}</p>
+        <EmptyState
+          compact
+          tone="ok"
+          icon={CheckCircle2}
+          title="Held steady"
+          description={empty}
+        />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -396,7 +592,9 @@ function ChangeSection({
                   )}
                   onClick={() => onDrill?.(d.dim, d.key)}
                 >
-                  <td className="px-3 py-2 font-medium text-slate-100">{d.key}</td>
+                  <td className="px-3 py-2 font-medium text-slate-100">
+                    {d.key}
+                  </td>
                   <td className="px-2 py-2 text-right font-mono text-xs text-slate-300">
                     {d.nFrom != null || d.nTo != null
                       ? `${d.nFrom ?? "—"}→${d.nTo ?? "—"}`
@@ -427,7 +625,7 @@ function ChangeSection({
                     {(d.deltaEv * 100).toFixed(1)}pp
                   </td>
                   <td className="px-3 py-2 text-xs text-muted-foreground max-w-[280px]">
-                    {d.summary || "—"}
+                    {d.summary ? scrubDebugText(d.summary) : "—"}
                   </td>
                 </tr>
               ))}
@@ -470,7 +668,9 @@ function MultChanges({
           Math.abs(b.delta) +
           Math.abs(b.deltaEv) * 10 +
           Math.abs((b.nTo ?? 0) - (b.nFrom ?? 0)) * 0.01 -
-          (Math.abs(a.delta) + Math.abs(a.deltaEv) * 10 + Math.abs((a.nTo ?? 0) - (a.nFrom ?? 0)) * 0.01)
+          (Math.abs(a.delta) +
+            Math.abs(a.deltaEv) * 10 +
+            Math.abs((a.nTo ?? 0) - (a.nFrom ?? 0)) * 0.01)
       );
     }
     return byDim;
@@ -482,17 +682,33 @@ function MultChanges({
   return (
     <div className="space-y-3">
       {history.length < 2 && total === 0 ? (
-        <div className="glass rounded-xl p-4 text-sm text-slate-200">
-          Need a learn pass (or two history snapshots) to show multiplier changes. Run{" "}
-          <code className="text-primary">python run_nt.py learn</code> after settlements.
-        </div>
+        <EmptyState
+          compact
+          icon={Info}
+          title="Need a learn pass"
+          description={
+            <>
+              Run <code className="text-primary">python run_nt.py learn</code>{" "}
+              after settlements to compare multiplier changes.
+            </>
+          }
+        />
       ) : null}
       {total === 0 && history.length >= 2 ? (
-        <div className="glass rounded-xl p-4 text-sm text-slate-200">
-          No stake× / EV / sample changes between the last two snapshots (
-          {String(history[history.length - 2]?.ts || "").slice(0, 19)} →{" "}
-          {String(history[history.length - 1]?.ts || "").slice(0, 19)}). Multipliers held steady.
-        </div>
+        <EmptyState
+          compact
+          tone="ok"
+          icon={CheckCircle2}
+          title="Multipliers held steady"
+          description={
+            <>
+              No stake × / EV / sample changes between the last two snapshots (
+              {String(history[history.length - 2]?.ts || "").slice(0, 19)} →{" "}
+              {String(history[history.length - 1]?.ts || "").slice(0, 19)}).
+              Stability is expected when results confirm prior weights.
+            </>
+          }
+        />
       ) : null}
       {(["sport", "market", "band"] as const).map((dim) => (
         <ChangeSection
@@ -533,8 +749,8 @@ function LearningProposalsPanel({
             Learning proposals
           </h3>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            From post-settlement analysis · short / medium / long layers · accept
-            or reject
+            From post-settlement analysis · short / medium / long layers ·
+            accept or reject
           </p>
         </div>
         <Badge variant="outline" className="border-cyan-500/40 text-cyan-200">
@@ -544,7 +760,7 @@ function LearningProposalsPanel({
       {narrative && narrative.length > 0 && (
         <ul className="text-[11px] text-muted-foreground space-y-1">
           {narrative.slice(0, 4).map((n, i) => (
-            <li key={i}>· {n}</li>
+            <li key={i}>· {scrubDebugText(n)}</li>
           ))}
         </ul>
       )}
@@ -559,14 +775,13 @@ function LearningProposalsPanel({
                 <span className="text-muted-foreground uppercase text-[10px] mr-2">
                   {p.kind}
                 </span>
-                {p.name}
+                {scrubDebugText(p.name)}
               </div>
               <div className="text-xs font-mono text-muted-foreground mt-0.5">
                 stake ×{Number(p.current?.stake_mult ?? 1).toFixed(3)} → ×
                 {Number(p.proposed?.stake_mult ?? 1).toFixed(3)}
                 {" · "}
-                EV{" "}
-                {(Number(p.current?.ev_boost ?? 0) * 100).toFixed(1)}→
+                EV {(Number(p.current?.ev_boost ?? 0) * 100).toFixed(1)}→
                 {(Number(p.proposed?.ev_boost ?? 0) * 100).toFixed(1)}pp
               </div>
               {p.layers && (
@@ -580,7 +795,7 @@ function LearningProposalsPanel({
               )}
               {p.reason && (
                 <div className="text-[11px] text-muted-foreground mt-1">
-                  {p.reason}
+                  {scrubDebugText(p.reason)}
                 </div>
               )}
             </div>
@@ -610,6 +825,105 @@ function LearningProposalsPanel({
   );
 }
 
+function BestWorstCard({
+  title,
+  entries,
+  variant,
+  blockedCount,
+}: {
+  title: string;
+  entries: Array<string | Record<string, unknown>> | undefined;
+  variant: "best" | "worst";
+  blockedCount?: number;
+}) {
+  const list = entries || [];
+  return (
+    <div className="metric-card">
+      <div className="text-[11px] uppercase tracking-wider text-muted-foreground">
+        {title}
+      </div>
+      {list.length === 0 ? (
+        <div className="mt-2">
+          <EmptyState
+            compact
+            tone={variant === "best" ? "neutral" : "ok"}
+            icon={variant === "best" ? TrendingUp : CheckCircle2}
+            title={
+              variant === "best"
+                ? "No standout sports yet"
+                : "Nothing blocked"
+            }
+            description={
+              variant === "best"
+                ? "Best sports appear once learn has enough settled sample."
+                : "No worst / blocked sports on this era — process clean."
+            }
+            className="py-4 px-2 border-0 bg-transparent"
+          />
+        </div>
+      ) : (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {list.map((s, i) => {
+            const label = sportLabel(s);
+            return (
+              <Badge
+                key={`${variant}-${label}-${i}`}
+                className={
+                  variant === "best"
+                    ? "bg-profit/15 text-profit border-0"
+                    : "bg-loss/15 text-loss border-0"
+                }
+              >
+                {variant === "best" ? (
+                  <TrendingUp className="h-3 w-3 mr-0.5" />
+                ) : (
+                  <TrendingDown className="h-3 w-3 mr-0.5" />
+                )}
+                {label}
+              </Badge>
+            );
+          })}
+          {blockedCount ? (
+            <span className="text-xs text-muted-foreground ml-1">
+              ({Number(blockedCount)} blocked)
+            </span>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function configPreview(snap: Record<string, unknown> | undefined): string {
+  if (!snap || !Object.keys(snap).length) return "";
+  const keys = Object.keys(snap).slice(0, 6);
+  const bits = keys.map((k) => {
+    const v = snap[k];
+    if (v == null) return k;
+    if (typeof v === "object") return k;
+    return `${k}=${String(v)}`;
+  });
+  const more = Object.keys(snap).length > keys.length ? "…" : "";
+  return scrubDebugText(bits.join(" · ") + more);
+}
+
+function buildLessonDraft(
+  lessons: Array<{ level: string; text: string }>
+): string {
+  const lines = [
+    "# Learning proposal draft",
+    "",
+    "Generated from current lessons (clipboard only — not emitted to engine).",
+    "",
+  ];
+  for (const l of lessons) {
+    lines.push(`- [${l.level.toUpperCase()}] ${l.text}`);
+  }
+  lines.push("");
+  lines.push("Review, edit, then apply via learn accept/reject if appropriate.");
+  return lines.join("\n");
+}
+
 export function LearningsPanel() {
   const snapshot = useDataStore((s) => s.snapshot);
   const bets = useDataStore((s) => s.bets);
@@ -618,7 +932,9 @@ export function LearningsPanel() {
   const refresh = useDataStore((s) => s.refresh);
   const demo = useAppStore((s) => s.settings.demoMode);
   const setToast = useAppStore((s) => s.setToast);
-  const [histDim, setHistDim] = useState<"sports" | "markets" | "bands">("sports");
+  const [histDim, setHistDim] = useState<"sports" | "markets" | "bands">(
+    "sports"
+  );
   const [propBusy, setPropBusy] = useState(false);
 
   const learning = snapshot?.learning;
@@ -629,7 +945,10 @@ export function LearningsPanel() {
   const proposals = (propPayload?.proposals || []) as LearningProposal[];
   const lastNarrative = (propPayload?.last_narrative || []) as string[];
 
-  const drillDim = (dim: "sport" | "market" | "band" | "market_family" | "odds_band", key: string) => {
+  const drillDim = (
+    dim: "sport" | "market" | "band" | "market_family" | "odds_band",
+    key: string
+  ) => {
     const analyticsDim =
       dim === "market" || dim === "market_family"
         ? "market_family"
@@ -675,16 +994,84 @@ export function LearningsPanel() {
       .map((x) => x.k);
   }, [learning, histDim]);
 
-  const timeline = useMemo(
-    () => multiplierTimelineOption(buildMultHistory(history, histDim, topKeys), topKeys),
+  const multSeries = useMemo(
+    () => buildMultHistory(history, histDim, topKeys),
     [history, histDim, topKeys]
   );
 
-  const moves = Array.isArray(learning?.multiplier_moves) ? learning!.multiplier_moves! : [];
+  const flatBaseline = useMemo(
+    () => isFlatBaseline(multSeries, topKeys),
+    [multSeries, topKeys]
+  );
+
+  const timeline = useMemo(
+    () => multiplierTimelineOption(multSeries, topKeys),
+    [multSeries, topKeys]
+  );
+
+  const moves = Array.isArray(learning?.multiplier_moves)
+    ? learning!.multiplier_moves!
+    : [];
   const lessons = Array.isArray(learning?.lessons) ? learning!.lessons! : [];
   const recent = Array.isArray(learning?.recent_settlements)
     ? learning!.recent_settlements!
     : [];
+
+  const parsedLessons = useMemo(
+    () => lessons.map((l) => lessonText(l)),
+    [lessons]
+  );
+
+  const lessonCounts = useMemo(() => {
+    let warn = 0;
+    let info = 0;
+    let good = 0;
+    let bad = 0;
+    for (const l of parsedLessons) {
+      if (l.level === "warn" || l.level === "warning") warn += 1;
+      else if (l.level === "good") good += 1;
+      else if (l.level === "bad" || l.level === "error") bad += 1;
+      else info += 1;
+    }
+    return { warn, info, good, bad, total: parsedLessons.length };
+  }, [parsedLessons]);
+
+  const recentSummary = useMemo(() => {
+    let net = 0;
+    let withPl = 0;
+    for (const r of recent) {
+      const row = r as Record<string, unknown>;
+      if (row.pl != null && Number.isFinite(Number(row.pl))) {
+        net += Number(row.pl);
+        withPl += 1;
+      }
+    }
+    return { count: recent.length, net, withPl };
+  }, [recent]);
+
+  const edgeTotals = useMemo(() => {
+    let net = 0;
+    let withPl = 0;
+    for (const e of edges) {
+      if (e.p_l != null && Number.isFinite(Number(e.p_l))) {
+        net += Number(e.p_l);
+        withPl += 1;
+      }
+    }
+    return { count: edges.length, net, withPl };
+  }, [edges]);
+
+  const scrubbedSummaryMd = useMemo(() => {
+    const raw = snapshot?.edges_summary_md || "";
+    if (!raw.trim()) return "";
+    return scrubDebugText(raw);
+  }, [snapshot?.edges_summary_md]);
+
+  const cfgSnap = learning?.config_snapshot as
+    | Record<string, unknown>
+    | undefined;
+  const cfgPreview = configPreview(cfgSnap);
+  const cfgHasKeys = !!(cfgSnap && Object.keys(cfgSnap).length > 0);
 
   const eraRoi = Number(summary?.era_roi);
   const eraPl = Number(summary?.era_pl);
@@ -701,12 +1088,23 @@ export function LearningsPanel() {
     }
   };
 
+  const copyLessonDraft = async () => {
+    const draft = buildLessonDraft(parsedLessons);
+    try {
+      await navigator.clipboard.writeText(draft);
+      setToast("Draft proposal copied to clipboard");
+    } catch {
+      setToast("Could not copy — select and copy manually");
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm text-muted-foreground">
-            Sport / market / band multipliers · layered ROIs · click rows for forensic Ledger
+            Sport / market / band multipliers · layered ROIs · click rows for
+            forensic Ledger
           </p>
         </div>
         <div className="flex gap-2">
@@ -733,60 +1131,52 @@ export function LearningsPanel() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="metric-card">
-          <div className="text-[11px] uppercase tracking-wider text-muted-foreground">Settled sample</div>
+          <div className="text-[11px] uppercase tracking-wider text-muted-foreground">
+            Settled sample
+          </div>
           <div className="mt-1 text-2xl font-semibold tabular-nums">
             {summary?.n_settled ?? "—"}
           </div>
           <div className="text-xs text-muted-foreground mt-1">
-            Updated {learning?.updated_at?.slice(0, 19).replace("T", " ") || "—"}
+            Updated{" "}
+            {learning?.updated_at?.slice(0, 19).replace("T", " ") || "—"}
           </div>
         </div>
         <div className="metric-card">
-          <div className="text-[11px] uppercase tracking-wider text-muted-foreground">Era ROI</div>
-          <div className={cn("mt-1 text-2xl font-semibold tabular-nums", plColor(eraRoi || 0))}>
+          <div className="text-[11px] uppercase tracking-wider text-muted-foreground">
+            Era ROI
+          </div>
+          <div
+            className={cn(
+              "mt-1 text-2xl font-semibold tabular-nums",
+              plColor(eraRoi || 0)
+            )}
+          >
             {Number.isFinite(eraRoi) ? formatPct(eraRoi) : "—"}
           </div>
           <div className={cn("text-xs mt-1", plColor(eraPl || 0))}>
-            P/L {Number.isFinite(eraPl) ? `${eraPl >= 0 ? "+" : ""}${formatNokPlain(eraPl)}` : "—"} NOK
+            P/L{" "}
+            {Number.isFinite(eraPl)
+              ? `${eraPl >= 0 ? "+" : ""}${formatNokPlain(eraPl)}`
+              : "—"}{" "}
+            NOK
           </div>
         </div>
-        <div className="metric-card">
-          <div className="text-[11px] uppercase tracking-wider text-muted-foreground">Best sports</div>
-          <div className="mt-2 flex flex-wrap gap-1">
-            {(summary?.best_sports || []).length
-              ? (summary?.best_sports || []).map((s, i) => {
-                  const label = sportLabel(s);
-                  return (
-                    <Badge key={`best-${label}-${i}`} className="bg-profit/15 text-profit border-0">
-                      <TrendingUp className="h-3 w-3 mr-0.5" />
-                      {label}
-                    </Badge>
-                  );
-                })
-              : "—"}
-          </div>
-        </div>
-        <div className="metric-card">
-          <div className="text-[11px] uppercase tracking-wider text-muted-foreground">Worst / blocked</div>
-          <div className="mt-2 flex flex-wrap gap-1">
-            {(summary?.worst_sports || []).length
-              ? (summary?.worst_sports || []).map((s, i) => {
-                  const label = sportLabel(s);
-                  return (
-                    <Badge key={`worst-${label}-${i}`} className="bg-loss/15 text-loss border-0">
-                      <TrendingDown className="h-3 w-3 mr-0.5" />
-                      {label}
-                    </Badge>
-                  );
-                })
-              : "—"}
-            {summary?.n_blocked_sports ? (
-              <span className="text-xs text-muted-foreground ml-1">
-                ({Number(summary.n_blocked_sports)} blocked)
-              </span>
-            ) : null}
-          </div>
-        </div>
+        <BestWorstCard
+          title="Best sports"
+          entries={summary?.best_sports}
+          variant="best"
+        />
+        <BestWorstCard
+          title="Worst / blocked"
+          entries={summary?.worst_sports}
+          variant="worst"
+          blockedCount={
+            summary?.n_blocked_sports
+              ? Number(summary.n_blocked_sports)
+              : undefined
+          }
+        />
       </div>
 
       <Tabs defaultValue="multipliers" className="space-y-3">
@@ -800,15 +1190,16 @@ export function LearningsPanel() {
         </TabsList>
 
         <TabsContent value="multipliers" className="space-y-3">
+          <ThinLegend />
           {moves.length > 0 && (
             <div className="glass rounded-xl p-4">
-              <h3 className="text-sm font-semibold mb-2">Recent multiplier moves</h3>
+              <h3 className="text-sm font-semibold mb-2">
+                Recent multiplier moves
+              </h3>
               <ul className="space-y-1 text-sm text-muted-foreground">
                 {moves.map((m, i) => (
-                  <li key={i} className="font-mono text-xs">
-                    {typeof m === "string"
-                      ? m
-                      : JSON.stringify(m)}
+                  <li key={i} className="text-xs">
+                    {formatMoveLine(m)}
                   </li>
                 ))}
               </ul>
@@ -844,22 +1235,53 @@ export function LearningsPanel() {
               </Button>
             ))}
             <span className="text-xs text-muted-foreground self-center ml-2">
-              {history.length} snapshots in learning_history.jsonl
+              {history.length} snapshots
             </span>
           </div>
           <ChartPanel
             title={`Stake × over time (${histDim})`}
-            subtitle="Top buckets by sample size · scroll/pinch to zoom dates"
+            subtitle={
+              flatBaseline
+                ? "All series at ×1.00 baseline — no stake scaling applied yet (intentional until learn moves weights)"
+                : "Top buckets by sample size · scroll/pinch to zoom dates"
+            }
             option={timeline}
             height={360}
+            empty={!history.length || !topKeys.length}
+            emptyTitle="No multiplier history yet"
+            emptyDescription="Run learn after settlements to build stake × timelines."
           />
+          {flatBaseline && history.length > 0 && topKeys.length > 0 && (
+            <p className="text-[11px] text-muted-foreground px-1">
+              Flat at ×1.00 is the neutral baseline — not a chart error. Moves
+              appear after learn adjusts sport / market / band weights.
+            </p>
+          )}
           {recent.length > 0 && (
             <div className="glass rounded-xl p-4">
-              <h3 className="text-sm font-semibold mb-2">Recent settlements feeding the loop</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <h3 className="text-sm font-semibold">
+                  Recent settlements feeding the loop
+                </h3>
+                <div className="text-xs text-muted-foreground flex flex-wrap gap-2">
+                  <span>
+                    {recentSummary.count} settlement
+                    {recentSummary.count === 1 ? "" : "s"}
+                  </span>
+                  {recentSummary.withPl > 0 && (
+                    <span className={cn("tabular-nums", plColor(recentSummary.net))}>
+                      net P/L {recentSummary.net >= 0 ? "+" : ""}
+                      {formatNokPlain(recentSummary.net)} NOK
+                    </span>
+                  )}
+                </div>
+              </div>
               <div className="space-y-2 max-h-72 overflow-y-auto">
                 {recent.map((r, i) => {
                   const row = r as Record<string, unknown>;
                   const bid = row.bet_id != null ? String(row.bet_id) : "";
+                  const noteRaw = String(row.note ?? row.detail ?? "");
+                  const note = noteRaw ? scrubDebugText(noteRaw) : "";
                   return (
                     <button
                       key={i}
@@ -869,11 +1291,7 @@ export function LearningsPanel() {
                         bid && "hover:bg-primary/10 cursor-pointer"
                       )}
                       onClick={() =>
-                        bid &&
-                        drillBetId(
-                          bid,
-                          String(row.match || bid)
-                        )
+                        bid && drillBetId(bid, String(row.match || bid))
                       }
                       disabled={!bid}
                     >
@@ -890,19 +1308,24 @@ export function LearningsPanel() {
                       </span>{" "}
                       {String(row.match || "")} / {String(row.selection || "")}
                       {row.pl != null && (
-                        <span className={cn("ml-1 tabular-nums", plColor(Number(row.pl)))}>
+                        <span
+                          className={cn(
+                            "ml-1 tabular-nums",
+                            plColor(Number(row.pl))
+                          )}
+                        >
                           P/L {Number(row.pl) >= 0 ? "+" : ""}
                           {formatNokPlain(Number(row.pl))}
                         </span>
                       )}
-                      {(row.note != null || row.detail != null) && (
+                      {note && (
                         <div className="text-muted-foreground mt-0.5">
-                          {truncate(String(row.note ?? row.detail ?? ""), 160)}
+                          {truncate(note, 160)}
                         </div>
                       )}
                       {bid && (
-                        <div className="text-[10px] font-mono text-primary/80 mt-0.5">
-                          {bid} · open Case File
+                        <div className="text-[10px] text-primary/80 mt-0.5">
+                          Open Case File
                         </div>
                       )}
                     </button>
@@ -913,64 +1336,137 @@ export function LearningsPanel() {
           )}
         </TabsContent>
 
-        <TabsContent value="lessons" className="space-y-2">
-          {lessons.length === 0 && (
-            <p className="text-sm text-muted-foreground">No lessons in learning.json yet.</p>
-          )}
-          {lessons.map((l, i) => {
-            const { level, text } = lessonText(l);
-            return (
-              <div
-                key={i}
-                className={cn(
-                  "glass rounded-xl px-4 py-3 text-sm flex gap-3",
-                  level === "good" && "border-profit/20",
-                  (level === "warn" || level === "warning") && "border-pending/30",
-                  (level === "bad" || level === "error") && "border-loss/30"
-                )}
+        <TabsContent value="lessons" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <Badge variant="secondary">{lessonCounts.total} lessons</Badge>
+              <span className="inline-flex items-center gap-1 text-muted-foreground">
+                <span className="text-[10px] border rounded px-1.5 py-0.5 bg-pending/15 text-pending border-pending/30">
+                  WARN
+                </span>
+                {lessonCounts.warn}
+              </span>
+              <span className="inline-flex items-center gap-1 text-muted-foreground">
+                <span className="text-[10px] border rounded px-1.5 py-0.5 bg-primary/10 text-primary border-primary/30">
+                  INFO
+                </span>
+                {lessonCounts.info}
+              </span>
+              {lessonCounts.good > 0 && (
+                <span className="inline-flex items-center gap-1 text-muted-foreground">
+                  <span className="text-[10px] border rounded px-1.5 py-0.5 bg-profit/15 text-profit border-profit/30">
+                    GOOD
+                  </span>
+                  {lessonCounts.good}
+                </span>
+              )}
+              {lessonCounts.bad > 0 && (
+                <span className="inline-flex items-center gap-1 text-muted-foreground">
+                  <span className="text-[10px] border rounded px-1.5 py-0.5 bg-loss/15 text-loss border-loss/30">
+                    BAD
+                  </span>
+                  {lessonCounts.bad}
+                </span>
+              )}
+            </div>
+            {parsedLessons.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs"
+                onClick={() => void copyLessonDraft()}
+                title="Copy a draft proposal to clipboard (does not emit to engine)"
               >
-                <Lightbulb
-                  className={cn(
-                    "h-4 w-4 shrink-0 mt-0.5",
-                    level === "good" && "text-profit",
-                    (level === "warn" || level === "warning") && "text-pending",
-                    (level === "bad" || level === "error") && "text-loss",
-                    level === "info" && "text-primary"
-                  )}
-                />
-                <div>
-                  <Badge variant="secondary" className="text-[10px] mb-1 uppercase">
-                    {level}
-                  </Badge>
-                  <p className="leading-relaxed">{text}</p>
-                </div>
+                <Copy className="h-3.5 w-3.5 mr-1" />
+                Copy draft proposal
+              </Button>
+            )}
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            WARN = review weights / process · INFO = context. Clipboard draft
+            only — no engine emit.
+          </p>
+          {parsedLessons.length === 0 && (
+            <EmptyState
+              compact
+              icon={Lightbulb}
+              title="No lessons yet"
+              description="Lessons appear after learn runs with enough settled sample."
+            />
+          )}
+          {parsedLessons.map((l, i) => (
+            <div
+              key={i}
+              className={cn(
+                "glass rounded-xl px-4 py-3 text-sm flex gap-3",
+                l.level === "good" && "border-profit/20",
+                (l.level === "warn" || l.level === "warning") &&
+                  "border-pending/30",
+                (l.level === "bad" || l.level === "error") && "border-loss/30"
+              )}
+            >
+              <Lightbulb
+                className={cn(
+                  "h-4 w-4 shrink-0 mt-0.5",
+                  l.level === "good" && "text-profit",
+                  (l.level === "warn" || l.level === "warning") &&
+                    "text-pending",
+                  (l.level === "bad" || l.level === "error") && "text-loss",
+                  l.level === "info" && "text-primary"
+                )}
+              />
+              <div>
+                <Badge
+                  variant="secondary"
+                  className="text-[10px] mb-1 uppercase"
+                >
+                  {l.level === "warning" ? "warn" : l.level}
+                </Badge>
+                <p className="leading-relaxed">{l.text}</p>
               </div>
-            );
-          })}
+            </div>
+          ))}
         </TabsContent>
 
         <TabsContent value="changes" className="space-y-3">
           <p className="text-xs text-muted-foreground">
-            Sport, market, and odds-band multiplier moves from the last learn pass (engine moves),
-            with history-snapshot diffs as fallback. Not the same as settled bet rows.
+            Sport, market, and odds-band multiplier moves from the last learn
+            pass (engine moves), with history-snapshot diffs as fallback. Steady
+            / no moves is intentional when weights hold.
           </p>
           <MultChanges
             history={history}
-            moves={moves.filter((m): m is Record<string, unknown> => !!m && typeof m === "object")}
+            moves={moves.filter(
+              (m): m is Record<string, unknown> => !!m && typeof m === "object"
+            )}
             onDrill={(dim, key) => drillDim(dim, key)}
           />
         </TabsContent>
 
         <TabsContent value="outcomes" className="space-y-2">
-          <p className="text-xs text-muted-foreground">
-            Settlement feed from <code>data/edges.jsonl</code> — click a row → forensic Ledger.{" "}
-            {edges.length} rows.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">
+              Settlement feed · click a row → forensic Ledger
+            </p>
+            <div className="text-xs text-muted-foreground flex flex-wrap gap-2">
+              <span>
+                {edgeTotals.count} row{edgeTotals.count === 1 ? "" : "s"}
+              </span>
+              {edgeTotals.withPl > 0 && (
+                <span className={cn("tabular-nums", plColor(edgeTotals.net))}>
+                  net P/L {edgeTotals.net >= 0 ? "+" : ""}
+                  {formatNokPlain(edgeTotals.net)} NOK
+                </span>
+              )}
+            </div>
+          </div>
           <div className="glass rounded-xl overflow-hidden max-h-[520px] overflow-y-auto divide-y divide-border/40">
             {edges.length === 0 && (
-              <p className="p-4 text-sm text-muted-foreground">
-                No rows yet. This file fills as settlements run through the learning loop.
-              </p>
+              <EmptyState
+                compact
+                title="No outcomes yet"
+                description="This feed fills as settlements run through the learning loop."
+              />
             )}
             {[...edges].reverse().map((e, i) => (
               <button
@@ -998,7 +1494,12 @@ export function LearningsPanel() {
                       </span>
                     )}
                     {e.p_l != null && (
-                      <span className={cn("tabular-nums text-xs font-medium", plColor(Number(e.p_l)))}>
+                      <span
+                        className={cn(
+                          "tabular-nums text-xs font-medium",
+                          plColor(Number(e.p_l))
+                        )}
+                      >
                         {Number(e.p_l) >= 0 ? "+" : ""}
                         {formatNokPlain(Number(e.p_l))}
                       </span>
@@ -1006,14 +1507,17 @@ export function LearningsPanel() {
                   </div>
                 </div>
                 <div className="text-xs text-muted-foreground mt-0.5">
-                  {e.selection} · @{e.odds} · {e.odds_band || "—"} · grade {e.grade || "—"} · phase{" "}
-                  {e.phase || "—"}
+                  {e.selection} · @{e.odds} · {e.odds_band || "—"} · grade{" "}
+                  {e.grade || "—"} · phase {e.phase || "—"}
                 </div>
                 {e.note && (
-                  <p className="text-xs mt-1">{truncate(String(e.note), 220)}</p>
+                  <p className="text-xs mt-1">
+                    {truncate(scrubDebugText(String(e.note)), 220)}
+                  </p>
                 )}
-                <div className="text-[10px] font-mono text-primary/80 mt-1">
-                  {e.ts} · {e.bet_id || "no bet_id"}
+                <div className="text-[10px] text-primary/80 mt-1">
+                  {e.ts ? String(e.ts).slice(0, 19) : ""}
+                  {e.bet_id ? " · open Ledger" : ""}
                 </div>
               </button>
             ))}
@@ -1021,22 +1525,49 @@ export function LearningsPanel() {
         </TabsContent>
 
         <TabsContent value="summary">
-          <div className="glass rounded-xl p-4">
-            <h3 className="text-sm font-semibold mb-2">edges_summary.md</h3>
-            <pre className="text-xs font-mono whitespace-pre-wrap text-muted-foreground max-h-[520px] overflow-y-auto">
-              {snapshot?.edges_summary_md || "(empty — generated on learn/refresh)"}
-            </pre>
+          <div className="glass rounded-xl p-4 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">Edges summary</h3>
+              {edgeTotals.count > 0 && (
+                <span className="text-xs text-muted-foreground">
+                  {edgeTotals.count} lessons
+                  {edgeTotals.withPl > 0 && (
+                    <>
+                      {" · "}
+                      <span className={cn("tabular-nums", plColor(edgeTotals.net))}>
+                        net {edgeTotals.net >= 0 ? "+" : ""}
+                        {formatNokPlain(edgeTotals.net)} NOK
+                      </span>
+                    </>
+                  )}
+                </span>
+              )}
+            </div>
+            {!scrubbedSummaryMd ? (
+              <EmptyState
+                compact
+                title="Summary not generated yet"
+                description="Appears after learn / refresh when edges_summary is written."
+              />
+            ) : (
+              <pre className="text-xs whitespace-pre-wrap text-muted-foreground max-h-[520px] overflow-y-auto font-sans leading-relaxed">
+                {scrubbedSummaryMd}
+              </pre>
+            )}
           </div>
         </TabsContent>
       </Tabs>
 
-      {learning?.config_snapshot && (
-        <details className="glass rounded-xl p-4 text-xs">
-          <summary className="cursor-pointer text-muted-foreground">Learning config snapshot</summary>
-          <pre className="mt-2 font-mono whitespace-pre-wrap">
-            {JSON.stringify(learning.config_snapshot, null, 2)}
+      {cfgHasKeys && (
+        <CollapsibleSection
+          title="Learning config snapshot"
+          preview={cfgPreview || `${Object.keys(cfgSnap!).length} keys`}
+          defaultOpen={false}
+        >
+          <pre className="text-xs font-mono whitespace-pre-wrap text-muted-foreground max-h-64 overflow-y-auto">
+            {JSON.stringify(cfgSnap, null, 2)}
           </pre>
-        </details>
+        </CollapsibleSection>
       )}
     </div>
   );
