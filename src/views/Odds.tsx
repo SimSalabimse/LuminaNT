@@ -271,10 +271,18 @@ export function Odds() {
     return sortOddsLines(filtered, sorting.id, sorting.desc);
   }, [odds.lines, filters, sorting]);
 
-  const matchRows = useMemo(
-    () => groupOddsByMatch(filteredLines),
-    [filteredLines]
-  );
+  /** Match rows: group then order by primary line fields (same column sort as lines). */
+  const matchRows = useMemo(() => {
+    const grouped = groupOddsByMatch(filteredLines);
+    if (grouped.length <= 1) return grouped;
+    const primaryOrder = sortOddsLines(
+      grouped.map((r) => r.primary),
+      sorting.id,
+      sorting.desc
+    );
+    const byPrimaryId = new Map(grouped.map((r) => [r.primary.id, r]));
+    return primaryOrder.map((p) => byPrimaryId.get(p.id)!);
+  }, [filteredLines, sorting]);
 
   const selected = useMemo(
     () => odds.lines.find((l) => l.id === selectedId) || null,
@@ -561,8 +569,12 @@ export function Odds() {
                     const row = matchRows[vr.index];
                     const line = row.primary;
                     const ko = formatKickoffDisplay(line);
-                    const active = line.id === selectedId;
-                    const onShortlist = shortlist.some((s) => s.id === line.id);
+                    // Event-scoped: stay active when a sibling market is selected in detail
+                    const active =
+                      selected != null && selected.event_id === row.event_id;
+                    const onShortlist = row.lines.some((l) =>
+                      shortlist.some((s) => s.id === l.id)
+                    );
                     const extra =
                       row.lineCount > 1 ? `+${row.lineCount - 1}` : "";
                     return (
