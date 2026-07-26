@@ -76,6 +76,19 @@ export function flattenEvents(events: OddsEvent[]): OddsLine[] {
   return lines;
 }
 
+/** Stable key: event_id|market|selection (NOT odds). Keep first occurrence (source order). */
+export function dedupeOddsLines(lines: OddsLine[]): OddsLine[] {
+  const seen = new Set<string>();
+  const out: OddsLine[] = [];
+  for (const line of lines) {
+    const key = `${line.event_id}|${line.market}|${line.selection}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(line);
+  }
+  return out;
+}
+
 export function parseOddsStructuredJson(
   raw: string,
   meta?: {
@@ -95,12 +108,13 @@ export function parseOddsStructuredJson(
   } catch {
     events = [];
   }
-  const lines = flattenEvents(events);
+  const lines = dedupeOddsLines(flattenEvents(events));
+  const n_events = new Set(lines.map((l) => l.event_id)).size;
   return {
     source: meta?.source || "odds_structured.json",
     collected_at: meta?.collected_at ?? null,
     loaded_at,
-    n_events: events.length,
+    n_events,
     n_lines: lines.length,
     events,
     lines,
