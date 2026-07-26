@@ -20,15 +20,42 @@ function isPathLike(s: string): boolean {
   return false;
 }
 
-/** Absolute Windows path: C:\… or C:/… */
+/**
+ * Absolute Windows path: C:\… or C:/…
+ * Segments may contain spaces (Program Files, John Doe); stop at | " ' < > or newline.
+ */
 const WIN_ABS_PATH =
-  /[A-Za-z]:(?:[\\/][^\s|;"'<>\n\r]+)+/g;
+  /[A-Za-z]:(?:[\\/][^\\/|;"'<>\n\r]+)+/g;
 
-/** UNC path: \\server\share\… */
-const UNC_PATH = /\\\\[^\s|;"'<>\n\r]+/g;
+/**
+ * UNC path: \\server\share\…
+ * Segments may contain spaces; same delimiter rules as WIN_ABS_PATH.
+ */
+const UNC_PATH =
+  /\\\\(?:[^\\/|;"'<>\n\r]+\\)+[^\\/|;"'<>\n\r]+/g;
 
-/** Absolute Unix path with ≥2 segments */
+/** Absolute Unix path with ≥2 segments (no spaces — common server paths). */
 const UNIX_ABS_PATH = /(?:\/[\w.+@-]+){2,}/g;
+
+/** Replace absolute/UNC/Unix paths with basename. */
+function scrubPaths(s: string): string {
+  const toBase = (m: string) => pathBasename(m) || m;
+  return s
+    .replace(WIN_ABS_PATH, toBase)
+    .replace(UNC_PATH, toBase)
+    .replace(UNIX_ABS_PATH, toBase);
+}
+
+/** Pull a short message body from a traceback blob (empty if none). */
+function extractTraceMessage(s: string): string {
+  const err = s.match(
+    /\b(?:[A-Za-z_]?[\w.]*Error|Exception)\s*:\s*([^\n\r]+)/
+  );
+  if (err) {
+    return (err[1] || "").trim();
+  }
+  return "";
+}
 
 /**
  * Collapse engine/debug noise for free-form UI surfaces (logs, toasts, MD).
@@ -43,23 +70,20 @@ export function scrubDebugText(
   let s = String(input);
   if (!s) return "";
 
-  // 2) Traceback / stack frames → one-liner
+  const applyPaths = (text: string) =>
+    opts?.keepPaths ? text : scrubPaths(text);
+
+  // 2) Traceback / stack frames → one-liner (then path-scrub the result)
   const hasTrace =
     /\bTraceback\b/i.test(s) ||
     /^\s*File ["'].+", line \d+/m.test(s) ||
     /\n\s+at\s+\S+/m.test(s);
   if (hasTrace) {
-    const errLine =
-      s.match(/\b([A-Za-z_]?[\w.]*Error|Exception)\s*:\s*([^\n\r]+)/)?.[0] ||
-      s.match(/\bfailed[:\s]+([^\n\r]+)/i)?.[0];
-    if (/agent/i.test(s)) {
-      return errLine
-        ? `Agent error: ${errLine.replace(/^[^:]+:\s*/, "").trim()}`
-        : "Agent error";
-    }
-    return errLine
-      ? `Command failed: ${errLine.replace(/^[^:]+:\s*/, "").trim()}`
-      : "Command failed";
+    const isAgent = /agent/i.test(s);
+    const prefix = isAgent ? "Agent error" : "Command failed";
+    const msg = extractTraceMessage(s);
+    if (!msg) return prefix;
+    return applyPaths(`${prefix}: ${msg}`);
   }
 
   // err=N → short cue (keep surrounding context when present)
@@ -97,12 +121,7 @@ export function scrubDebugText(
   s = s.replace(/\bbr_v2[\w.-]*/gi, "Bankroll rules v2");
 
   // 1) Paths → basename (unless keepPaths)
-  if (!opts?.keepPaths) {
-    const toBase = (m: string) => pathBasename(m) || m;
-    s = s.replace(WIN_ABS_PATH, toBase);
-    s = s.replace(UNC_PATH, toBase);
-    s = s.replace(UNIX_ABS_PATH, toBase);
-  }
+  s = applyPaths(s);
 
   // Collapse runs of whitespace after scrubbing
   s = s.replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
@@ -135,7 +154,9 @@ export function humanizeTag(raw: string): HumanizedTag {
 
   // EXPLORE (bare or with payload)
   if (/^explore\b/i.test(original) || key === "explore") {
-    const colon = original.match(/^explore\s*(?:market|virgin(?:\s+sport)?)\s*:\s*(.+)$/i);
+    const colon = original.match(
+      /^explore\s*(?:market|virgin(?:\s+sport)?)\s*:\s*(.+)$/i
+    );
     if (colon) {
       const rest = colon[1].trim().replace(/\s+n=\d+\s*$/i, "").trim();
       return {
