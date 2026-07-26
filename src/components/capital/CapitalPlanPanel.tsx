@@ -19,6 +19,8 @@ import {
   Landmark,
   Ban,
   CheckCircle2,
+  ListChecks,
+  Trophy,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -39,6 +41,9 @@ import {
   weeklyExploreQuotaChip,
 } from "@/lib/riskStatus";
 import { phaseRadarDims, sizeModeWhy } from "@/lib/phaseRadar";
+import { humanizeTag, scrubDebugText } from "@/lib/presentation";
+import { MetricLabel } from "@/components/layout/MetricLabel";
+import { EmptyState } from "@/components/layout/EmptyState";
 import type { PhaseState, RiskState } from "@/types";
 
 function ProgressTrack({
@@ -78,49 +83,58 @@ function ProgressTrack({
 const ACTIVE_RULES: {
   icon: typeof Scale;
   title: string;
+  /** Short card body */
   description: string;
+  /** Formula / engine detail for tooltip */
+  tip: string;
 }[] = [
   {
     icon: Scale,
     title: "Unit sizing",
-    description:
-      "Continuous unit primary when phase_continuous on (~+1 NOK / 100 equity in band); liquid ladder 12/15/20 fallback",
+    description: "Continuous unit in-band; liquid ladder fallback",
+    tip: "Continuous ~+1 NOK / 100 equity when phase_continuous on; ladder 12/15/20 NOK otherwise.",
   },
   {
     icon: TrendingDown,
     title: "Drawdown sizing",
-    description: "REDUCED at 15% DD (half unit) · FREEZE at 25% DD",
+    description: "Half unit at 15% DD · freeze at 25%",
+    tip: "REDUCED (½ unit) when drawdown ≥ 15% from peak; FREEZE (no new risk) at ≥ 25%.",
   },
   {
     icon: Calendar,
     title: "Daily hard stop",
-    description: "4% of liquid at day start, or 3× unit — whichever binds",
+    description: "Day loss cap binds first",
+    tip: "4% of liquid at day start, or 3× unit — whichever is tighter.",
   },
   {
     icon: CalendarRange,
     title: "Weekly hard stop",
-    description: "8% of liquid at week start, or 6× unit — whichever binds",
+    description: "Week loss cap binds first",
+    tip: "8% of liquid at week start, or 6× unit — whichever is tighter.",
   },
   {
     icon: Gauge,
     title: "Portfolio open risk",
-    description: "Open tickets ≤ 18% of riskable liquid",
+    description: "Open book ≤ 18% liquid",
+    tip: "Sum of open ticket stakes ≤ 18% of riskable liquid (engine room).",
   },
   {
     icon: Landmark,
     title: "Secure Variant A",
-    description:
-      "Soft skim 15% above ref×1.25 · hard 30% above ref×1.50 (hard replaces soft) · liquid floor = phase daily_risk_ceil",
+    description: "Soft 15% · hard 30% skim",
+    tip: "Soft skim 15% above ref×1.25; hard 30% above ref×1.50 (hard replaces soft). Liquid floor = phase daily_risk_ceil.",
   },
   {
     icon: Shield,
     title: "Working buffer floor",
-    description: "Working capital stays ≥ max(55% equity, 8× unit)",
+    description: "Keep working capital funded",
+    tip: "Working capital stays ≥ max(55% equity, 8× unit).",
   },
   {
     icon: Ban,
     title: "NT stake floor",
-    description: "Never place stakes in (0, 10) NOK — fail closed to 0 or ≥10",
+    description: "No sub-10 NOK stakes",
+    tip: "Never place stakes in (0, 10) NOK — fail closed to 0 or ≥10.",
   },
 ];
 
@@ -129,6 +143,7 @@ export function CapitalPlanPanel() {
   const refresh = useDataStore((s) => s.refresh);
   const demo = useAppStore((s) => s.settings.demoMode);
   const setToast = useAppStore((s) => s.setToast);
+  const setView = useAppStore((s) => s.setView);
   const [busy, setBusy] = useState(false);
 
   const risk = (snapshot?.risk || {}) as RiskState;
@@ -285,15 +300,38 @@ export function CapitalPlanPanel() {
         {/* Phase health radar + why size_mode */}
         <div className="mt-6 grid md:grid-cols-2 gap-4">
           <div className="rounded-xl border border-white/[0.08] bg-black/25 p-4 space-y-3">
-            <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-              Phase health
-            </div>
+            <MetricLabel
+              label="Phase health"
+              tooltip="Five engine phase_state factors (higher bar = healthier). Labels are humanized; hover each metric for the field name."
+              className="!text-[11px]"
+            />
             {radar.map((d) => (
               <div key={d.id} className="space-y-1">
-                <div className="flex justify-between text-[11px]">
-                  <span className="text-muted-foreground">{d.label}</span>
-                  <span className="font-mono tabular-nums text-muted-foreground">
+                <div className="flex justify-between items-baseline gap-2 text-[11px]">
+                  <MetricLabel
+                    label={d.label}
+                    tooltip={d.tip}
+                    className="!text-[11px] !tracking-normal !normal-case !font-medium text-muted-foreground"
+                  />
+                  <span
+                    className={cn(
+                      "font-mono tabular-nums text-right shrink-0",
+                      d.lowCalibration
+                        ? "text-pending font-semibold"
+                        : d.tone === "loss"
+                          ? "text-loss/90"
+                          : "text-muted-foreground"
+                    )}
+                  >
                     {d.rawLabel}
+                    {d.lowCalibration && (
+                      <Badge
+                        variant="outline"
+                        className="ml-1.5 align-middle text-[9px] px-1 py-0 h-4 border-pending/40 text-pending"
+                      >
+                        low
+                      </Badge>
+                    )}
                   </span>
                 </div>
                 <div className="h-2 rounded-full bg-black/40 border border-white/[0.06] overflow-hidden">
@@ -308,6 +346,11 @@ export function CapitalPlanPanel() {
                     style={{ width: `${d.score}%` }}
                   />
                 </div>
+                {d.emptyNote && (
+                  <p className="text-[10px] text-muted-foreground/90 leading-snug">
+                    {d.emptyNote}
+                  </p>
+                )}
               </div>
             ))}
           </div>
@@ -330,7 +373,7 @@ export function CapitalPlanPanel() {
                   key={i}
                   className="text-[11px] text-muted-foreground leading-snug border-l-2 border-primary/30 pl-2"
                 >
-                  {line}
+                  {scrubDebugText(line)}
                 </li>
               ))}
             </ul>
@@ -348,7 +391,7 @@ export function CapitalPlanPanel() {
             "mt-6 rounded-xl border px-4 py-3.5 flex flex-wrap items-center justify-between gap-3",
             next.urgent
               ? "border-loss/30 bg-loss/[0.07]"
-              : status.gate === "REDUCED"
+              : status.gate === "REDUCED" || status.gate === "NO_ROOM"
                 ? "border-pending/25 bg-pending/[0.06]"
                 : "border-primary/20 bg-primary/[0.05]"
           )}
@@ -361,19 +404,49 @@ export function CapitalPlanPanel() {
             <p className="mt-0.5 text-sm text-muted-foreground leading-snug max-w-2xl">
               {next.detail}
             </p>
+            {status.gate === "NO_ROOM" && (
+              <p className="mt-1.5 text-[12px] text-muted-foreground leading-snug max-w-2xl">
+                Settle frees open risk; abandon open shortlist seats when you will not place.
+                Floor and unit are unchanged.
+              </p>
+            )}
           </div>
-          {next.showUnfreeze && (
-            <Button
-              size="default"
-              variant="outline"
-              className="border-amber-500/55 text-amber-50 bg-amber-500/15 gap-2 h-11 px-5 shrink-0"
-              disabled={busy}
-              onClick={onUnfreeze}
-            >
-              <Unlock className="h-4 w-4" />
-              Unfreeze now
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {next.showUnfreeze && (
+              <Button
+                size="default"
+                variant="outline"
+                className="border-amber-500/55 text-amber-50 bg-amber-500/15 gap-2 h-11 px-5"
+                disabled={busy}
+                onClick={onUnfreeze}
+              >
+                <Unlock className="h-4 w-4" />
+                Unfreeze now
+              </Button>
+            )}
+            {status.gate === "NO_ROOM" && (
+              <>
+                <Button
+                  size="sm"
+                  variant="default"
+                  className="h-9 gap-1.5"
+                  onClick={() => setView("workflow")}
+                >
+                  <Trophy className="h-3.5 w-3.5" />
+                  Open Settle
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-9 gap-1.5"
+                  onClick={() => setView("shortlist")}
+                >
+                  <ListChecks className="h-3.5 w-3.5" />
+                  Free risk
+                </Button>
+              </>
+            )}
+          </div>
         </div>
 
         {/* Capital metrics */}
@@ -504,21 +577,30 @@ export function CapitalPlanPanel() {
             className="rounded-xl border border-white/[0.08] bg-black/25 p-4 space-y-2"
             title={secureStatus.detail}
           >
-            <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-              Secure bucket
-            </div>
+            <MetricLabel
+              label="Secure bucket"
+              tooltip="Non-risked capital skims (Variant A). Soft 15% above ref×1.25; hard 30% above ref×1.50."
+              className="!text-[11px]"
+            />
             <div className="text-2xl font-bold font-mono tabular-nums">
               {formatNokPlain(secureStatus.secure)}
             </div>
-            <p className="text-[12px] text-muted-foreground leading-snug">
-              {secureStatus.lastTier
-                ? `Last skim tier: ${secureStatus.lastTier}${
-                    secureStatus.lastTransferNok != null
-                      ? ` · ${formatNokPlain(secureStatus.lastTransferNok)}`
-                      : ""
-                  }`
-                : "No secure skim yet (Variant A soft 1.25×/15% · hard 1.50×/30%)"}
-            </p>
+            {secureStatus.secure <= 0.005 ? (
+              <p className="text-[12px] text-muted-foreground leading-snug">
+                Secure 0 NOK — skim not triggered yet (soft 1.25× / hard 1.50×
+                thresholds).
+              </p>
+            ) : (
+              <p className="text-[12px] text-muted-foreground leading-snug">
+                {secureStatus.lastTier
+                  ? `Last skim tier: ${secureStatus.lastTier}${
+                      secureStatus.lastTransferNok != null
+                        ? ` · ${formatNokPlain(secureStatus.lastTransferNok)}`
+                        : ""
+                    }`
+                  : "Secure balance present · no transfer metadata on disk"}
+              </p>
+            )}
             {secureStatus.lastTs && (
               <p className="text-[11px] font-mono text-muted-foreground">
                 {secureStatus.lastTs.replace("T", " ").slice(0, 16)}
@@ -695,34 +777,42 @@ export function CapitalPlanPanel() {
         </div>
       </div>
 
-      {/* Active rules — visual system, never a run-on string */}
+      {/* Active rules — compact cards + formula tooltips */}
       <div className="rounded-2xl border border-white/[0.08] bg-card/50 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Layers className="h-4 w-4 text-primary" />
             <h3 className="text-sm font-semibold">Active rules</h3>
           </div>
-          <Badge variant="secondary" className="font-mono text-[10px]">
-            br_v2.0.0
+          <Badge
+            variant="secondary"
+            className="text-[10px]"
+            title="br_v2.0.0"
+          >
+            {humanizeTag("br_v2.0.0").label}
           </Badge>
         </div>
-        <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
           {ACTIVE_RULES.map((rule) => {
             const Icon = rule.icon;
             return (
               <div
                 key={rule.title}
-                className="rounded-xl border border-white/[0.07] bg-black/25 p-3.5 space-y-2 hover:border-primary/20 transition-colors"
+                className="rounded-xl border border-white/[0.07] bg-black/25 px-3 py-2.5 flex items-start gap-2.5 hover:border-primary/20 transition-colors"
               >
-                <div className="flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-primary/20 bg-primary/10">
-                    <Icon className="h-4 w-4 text-primary" />
-                  </div>
-                  <h4 className="text-[13px] font-semibold leading-tight">{rule.title}</h4>
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10">
+                  <Icon className="h-3.5 w-3.5 text-primary" />
                 </div>
-                <p className="text-[12px] text-muted-foreground leading-relaxed">
-                  {rule.description}
-                </p>
+                <div className="min-w-0 space-y-0.5">
+                  <MetricLabel
+                    label={rule.title}
+                    tooltip={rule.tip}
+                    className="!text-[12px] !tracking-normal !normal-case !font-semibold text-foreground"
+                  />
+                  <p className="text-[11px] text-muted-foreground leading-snug">
+                    {rule.description}
+                  </p>
+                </div>
               </div>
             );
           })}
@@ -740,46 +830,36 @@ export function CapitalPlanPanel() {
             </span>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-xl border border-white/[0.06] bg-black/25 p-3.5">
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-                Day
-              </div>
-              <div className="font-mono text-xs mt-1.5">
-                {String(daySnap.oslo_date || "—")}
-              </div>
-              <div className="mt-3 text-[11px] text-muted-foreground">Liquid start</div>
-              <div className="font-mono font-semibold text-base">
-                {daySnap.liquid_start_nok != null
-                  ? formatNokPlain(Number(daySnap.liquid_start_nok))
-                  : "—"}
-              </div>
-              <div className="mt-1.5 text-[11px] text-muted-foreground">
-                Realized{" "}
-                {daySnap.realized_pl_nok != null
-                  ? Number(daySnap.realized_pl_nok).toFixed(2)
-                  : "—"}
-              </div>
-            </div>
-            <div className="rounded-xl border border-white/[0.06] bg-black/25 p-3.5">
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-                Week
-              </div>
-              <div className="font-mono text-xs mt-1.5">
-                {String(weekSnap.week_id || "—")}
-              </div>
-              <div className="mt-3 text-[11px] text-muted-foreground">Liquid start</div>
-              <div className="font-mono font-semibold text-base">
-                {weekSnap.liquid_start_nok != null
-                  ? formatNokPlain(Number(weekSnap.liquid_start_nok))
-                  : "—"}
-              </div>
-              <div className="mt-1.5 text-[11px] text-muted-foreground">
-                Realized{" "}
-                {weekSnap.realized_pl_nok != null
-                  ? Number(weekSnap.realized_pl_nok).toFixed(2)
-                  : "—"}
-              </div>
-            </div>
+            <SnapshotCard
+              title="Day"
+              idLabel={String(daySnap.oslo_date || "—")}
+              liquidStart={
+                daySnap.liquid_start_nok != null
+                  ? Number(daySnap.liquid_start_nok)
+                  : null
+              }
+              realizedPl={
+                daySnap.realized_pl_nok != null
+                  ? Number(daySnap.realized_pl_nok)
+                  : null
+              }
+              currentLiquid={status.liquid}
+            />
+            <SnapshotCard
+              title="Week"
+              idLabel={String(weekSnap.week_id || "—")}
+              liquidStart={
+                weekSnap.liquid_start_nok != null
+                  ? Number(weekSnap.liquid_start_nok)
+                  : null
+              }
+              realizedPl={
+                weekSnap.realized_pl_nok != null
+                  ? Number(weekSnap.realized_pl_nok)
+                  : null
+              }
+              currentLiquid={status.liquid}
+            />
           </div>
         </div>
 
@@ -816,10 +896,14 @@ export function CapitalPlanPanel() {
             At 25% drawdown new risk freezes until manual unfreeze after review.
           </p>
           {freezeAudit.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/[0.08] bg-black/20 px-4 py-8 text-center">
-              <Lock className="h-5 w-5 text-muted-foreground/40 mx-auto mb-2" />
-              <p className="text-xs text-muted-foreground">No freeze events yet</p>
-            </div>
+            <EmptyState
+              compact
+              tone="ok"
+              icon={Lock}
+              title="No freeze events"
+              description="Capital has not hit the 25% DD freeze path. Manual freezes also land here."
+              className="!py-6"
+            />
           ) : (
             <div className="space-y-1.5 max-h-40 overflow-y-auto">
               {freezeAudit.map((a, i) => (
@@ -847,13 +931,14 @@ export function CapitalPlanPanel() {
           Recent secure transfers
         </div>
         {transfers.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-white/[0.08] bg-black/20 px-6 py-10 text-center">
-            <Percent className="h-6 w-6 text-muted-foreground/40 mx-auto mb-2" />
-            <p className="text-sm text-muted-foreground">
-              No secure transfers yet. Variant A: soft skim (15% above ref×1.25) or hard
-              (30% above ref×1.50) moves surplus to non-risked secure.
-            </p>
-          </div>
+          <EmptyState
+            compact
+            tone="neutral"
+            icon={Percent}
+            title="No secure transfers yet"
+            description="Variant A skims surplus above ref×1.25 (soft 15%) or ref×1.50 (hard 30%) into non-risked secure. Empty is normal early."
+            className="!py-8"
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -925,6 +1010,61 @@ function RoomCell({ label, value }: { label: string; value: string }) {
         {label}
       </div>
       <div className="mt-1 font-mono font-semibold tabular-nums text-sm">{value}</div>
+    </div>
+  );
+}
+
+/** Day/week snapshot cell with realized trend or honest “snapshot only”. */
+function SnapshotCard({
+  title,
+  idLabel,
+  liquidStart,
+  realizedPl,
+  currentLiquid,
+}: {
+  title: string;
+  idLabel: string;
+  liquidStart: number | null;
+  realizedPl: number | null;
+  currentLiquid: number;
+}) {
+  const hasStart = liquidStart != null && Number.isFinite(liquidStart);
+  const hasRealized = realizedPl != null && Number.isFinite(realizedPl);
+  const liquidDelta =
+    hasStart && Number.isFinite(currentLiquid)
+      ? currentLiquid - (liquidStart as number)
+      : null;
+
+  let trendLine = "Snapshot only — no realized P/L yet";
+  let trendTone = "text-muted-foreground";
+  if (hasRealized) {
+    const pl = realizedPl as number;
+    const sign = pl > 0 ? "+" : "";
+    trendLine = `Realized ${sign}${pl.toFixed(2)} NOK`;
+    trendTone =
+      pl > 0.005 ? "text-profit" : pl < -0.005 ? "text-loss" : "text-muted-foreground";
+  } else if (liquidDelta != null && Math.abs(liquidDelta) > 0.5) {
+    const sign = liquidDelta > 0 ? "+" : "";
+    trendLine = `Liquid vs start ${sign}${formatNokPlain(liquidDelta)}`;
+    trendTone =
+      liquidDelta > 0
+        ? "text-profit"
+        : liquidDelta < 0
+          ? "text-loss"
+          : "text-muted-foreground";
+  }
+
+  return (
+    <div className="rounded-xl border border-white/[0.06] bg-black/25 p-3.5">
+      <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
+        {title}
+      </div>
+      <div className="font-mono text-xs mt-1.5">{idLabel}</div>
+      <div className="mt-3 text-[11px] text-muted-foreground">Liquid start</div>
+      <div className="font-mono font-semibold text-base">
+        {hasStart ? formatNokPlain(liquidStart as number) : "—"}
+      </div>
+      <div className={cn("mt-1.5 text-[11px] font-medium", trendTone)}>{trendLine}</div>
     </div>
   );
 }

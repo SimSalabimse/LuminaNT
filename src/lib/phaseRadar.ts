@@ -1,5 +1,6 @@
 /**
  * PhaseState multi-factor bars + size_mode reason helpers for DeskStrip / CapitalPlan.
+ * rawLabel is humanized at source (display SSOT) — never dump engine chip jargon.
  */
 import type { PhaseState, RiskState, ControlSignal } from "@/types";
 
@@ -8,8 +9,15 @@ export type PhaseRadarDim = {
   label: string;
   /** 0–100, higher = healthier */
   score: number;
+  /** Operator-facing status line (humanized) */
   rawLabel: string;
   tone: "ok" | "warn" | "loss" | "neutral";
+  /** Engine field / formula for MetricLabel tooltip */
+  tip: string;
+  /** Extra empty/low-score context (Plan surface) */
+  emptyNote?: string;
+  /** True when calibration score ≤ 50 — Plan may warn-chip */
+  lowCalibration?: boolean;
 };
 
 function toneFor(score: number): PhaseRadarDim["tone"] {
@@ -22,54 +30,87 @@ function toneFor(score: number): PhaseRadarDim["tone"] {
 /** Build 5 health bars from phase.phase_state (higher = better). */
 export function phaseRadarDims(phase?: PhaseState | null): PhaseRadarDim[] {
   const ps = (phase?.phase_state || {}) as Record<string, number | undefined>;
-  const equity = Number(ps.equity_score ?? 0) * 100;
-  const dd = Number(ps.dd_score ?? 0.5) * 100;
+  const equityScore = Number(ps.equity_score ?? 0);
+  const equity = equityScore * 100;
+  const ddScore = Number(ps.dd_score ?? 0.5);
+  const dd = ddScore * 100;
   // process_error_rate high = unhealthy → invert
   const peRate = Number(ps.process_error_rate_14d ?? 0);
   const process =
     ps.process_health_score != null
       ? Number(ps.process_health_score) * 100
       : Math.max(0, 100 - peRate * 200);
-  const cal = Number(ps.calibration_score ?? 0.5) * 100;
+  const calScore = Number(ps.calibration_score ?? 0.5);
+  const cal = calScore * 100;
   // concentration high = unhealthy → invert
   const conc = Number(ps.open_risk_concentration ?? 0);
   const concHealth = Math.max(0, 100 - conc * 100);
+
+  const equityPct = Math.round(clamp(equity));
+  const ddPct = Math.round(clamp(dd));
+  const errPct = Math.round(peRate * 100);
+  const topSportPct = Math.round(conc * 100);
+  const calPct = Math.round(clamp(cal));
+  const lowCal = calPct <= 50;
 
   const dims: PhaseRadarDim[] = [
     {
       id: "equity",
       label: "Equity",
       score: clamp(equity),
-      rawLabel: `${(Number(ps.equity_score ?? 0) * 100).toFixed(0)}% path`,
+      rawLabel: `${equityPct}% equity path`,
       tone: toneFor(equity),
+      tip: "phase_state.equity_score — how far equity sits on the phase path (engine).",
+      emptyNote:
+        equityPct <= 0
+          ? "Equity path at 0% — early book or no path progress scored yet."
+          : undefined,
     },
     {
       id: "dd",
       label: "DD health",
       score: clamp(dd),
-      rawLabel: `score ${(Number(ps.dd_score ?? 0) * 100).toFixed(0)}`,
+      rawLabel: `DD health ${ddPct}`,
       tone: toneFor(dd),
+      tip: "phase_state.dd_score — drawdown health (higher = farther from freeze).",
     },
     {
       id: "process",
       label: "Process",
       score: clamp(process),
-      rawLabel: `err ${(peRate * 100).toFixed(0)}% 14d`,
+      rawLabel: `Process error ${errPct}% · 14d`,
       tone: toneFor(process),
+      tip: "process_error_rate_14d — share of recent settles tagged process/research miss (lower % is healthier).",
+      emptyNote:
+        errPct === 0
+          ? "No process errors in the last 14 days (or no tagged settles yet)."
+          : undefined,
     },
     {
       id: "conc",
       label: "Diversify",
       score: clamp(concHealth),
-      rawLabel: `top sport ${(conc * 100).toFixed(0)}% open`,
+      rawLabel: `Top sport ${topSportPct}% of open risk`,
       tone: toneFor(concHealth),
+      tip: "open_risk_concentration — largest single-sport share of open risk (lower % is healthier diversification).",
+      emptyNote:
+        topSportPct <= 0
+          ? "No open risk concentration — book is flat or empty."
+          : topSportPct >= 60
+            ? "One sport holds most open risk — diversify or free seats."
+            : undefined,
     },
     {
       id: "cal",
       label: "Calib",
       score: clamp(cal),
-      rawLabel: `score ${(Number(ps.calibration_score ?? 0.5) * 100).toFixed(0)}`,
-      tone: toneFor(cal),
+      rawLabel: `Calibration ${calPct}`,
+      tone: lowCal ? "warn" : toneFor(cal),
+      tip: "calibration_score — model vs realized hit rate health (engine).",
+      lowCalibration: lowCal,
+      emptyNote: lowCal
+        ? "Calibration ≤50 — treat sizing and model p with caution until sample improves."
+        : undefined,
     },
   ];
   return dims;

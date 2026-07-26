@@ -1,5 +1,5 @@
 /**
- * Smart settlement desk — batch settle with rich fields + auto-fetch assists.
+ * Settlement desk — batch settle with score, retro fields, and auto-fetch assists.
  */
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -22,53 +22,7 @@ import {
   settleErrorMessages,
 } from "@/lib/settleJson";
 import { cn, formatNokPlain } from "@/lib/utils";
-
-/**
- * One-shot flag: Open Settle navigates to workflow before SettleDesk may
- * mount. focusSettleDesk sets this; SettleDesk useEffect consumes on mount
- * so late mounts still scroll/focus after the short retry budget ends.
- */
-let pendingFocusSettleDesk = false;
-
-/** Focus [data-settle-desk] if present and a focus is still pending. */
-function applySettleDeskFocus(): boolean {
-  if (!pendingFocusSettleDesk) return true; // already applied — stop retries
-  const el = document.querySelector<HTMLElement>("[data-settle-desk]");
-  if (!el) return false;
-  el.scrollIntoView({ behavior: "smooth", block: "start" });
-  try {
-    el.focus({ preventScroll: true });
-  } catch {
-    el.focus();
-  }
-  pendingFocusSettleDesk = false;
-  return true;
-}
-
-/**
- * Scroll/focus the Ops settlement desk after navigating to workflow.
- * Sets a pending flag + retries so React can mount Ops + SettleDesk first.
- * SettleDesk also consumes the pending flag on mount (harder guarantee).
- */
-export function focusSettleDesk(): void {
-  pendingFocusSettleDesk = true;
-  if (applySettleDeskFocus()) return;
-  requestAnimationFrame(() => {
-    if (applySettleDeskFocus()) return;
-    const delays = [40, 120, 300, 600];
-    let i = 0;
-    const step = () => {
-      if (applySettleDeskFocus() || i >= delays.length) return;
-      window.setTimeout(step, delays[i++]);
-    };
-    step();
-  });
-}
-
-/** Called from SettleDesk mount — honors a pending focus request. */
-function consumePendingSettleDeskFocus(): void {
-  applySettleDeskFocus();
-}
+import { scrubDebugText } from "@/lib/presentation";
 
 export type SettleDraftRow = {
   bet_id: string;
@@ -195,14 +149,6 @@ export function SettleDesk() {
   );
   const [lastSettleErrors, setLastSettleErrors] = useState<string[]>([]);
   const [autoFetch, setAutoFetch] = useState(true);
-
-  // Honor Open Settle navigation focus after this component mounts.
-  useEffect(() => {
-    consumePendingSettleDeskFocus();
-    // Second tick: layout may not have painted data-settle-desk yet.
-    const t = window.setTimeout(() => consumePendingSettleDeskFocus(), 0);
-    return () => window.clearTimeout(t);
-  }, []);
 
   const loadDraft = useCallback(async () => {
     if (demo || !isTauri()) {
@@ -401,19 +347,18 @@ export function SettleDesk() {
   return (
     <div
       data-settle-desk
-      tabIndex={-1}
-      className="glass rounded-2xl p-4 holo-border space-y-3 outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+      className="glass rounded-2xl p-4 holo-border space-y-3"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold flex items-center gap-2">
             <Trophy className="h-4 w-4 text-primary" />
-            Smart settle
+            Settlement desk
           </h3>
           <p className="text-[11px] text-muted-foreground mt-0.5 max-w-xl">
-            Batch-settle with score, variance vs skill, and research retro.
-            Process-error / poor retro requires PostSettlementPacket (XI, script,
-            root cause). Engine fail-closed on incomplete packet or ambiguous match.
+            Settle open tickets with final score, skill-vs-luck tag, and research
+            quality. Misses and poor research need lineup / script / root-cause
+            fields before submit. Incomplete rows or ambiguous matches are blocked.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -516,7 +461,7 @@ export function SettleDesk() {
           )}
           <ul className="text-[11px] font-mono text-muted-foreground space-y-0.5 max-h-28 overflow-y-auto">
             {lastSettleErrors.map((m, i) => (
-              <li key={i}>{m}</li>
+              <li key={i}>{scrubDebugText(m)}</li>
             ))}
           </ul>
         </div>

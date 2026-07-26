@@ -3,8 +3,8 @@ import ReactMarkdown from "react-markdown";
 import {
   AlertTriangle,
   CheckCircle2,
-  ChevronDown,
   ClipboardCheck,
+  Copy,
   FileInput,
   FileOutput,
   Flag,
@@ -13,9 +13,11 @@ import {
   Play,
   Radar,
   Rocket,
+  Search,
   Target,
   Terminal,
   Trash2,
+  XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +30,9 @@ import { writeInboxFile, isTauri } from "@/lib/tauri";
 import { parsePhasesFromConfig, progressToNextPhase } from "@/lib/plan";
 import { parsePlaceTheseMd } from "@/lib/capital";
 import { cn, formatNokPlain, formatPct } from "@/lib/utils";
+import { scrubDebugText } from "@/lib/presentation";
+import { CollapsibleSection } from "@/components/layout/CollapsibleSection";
+import { EmptyState } from "@/components/layout/EmptyState";
 import { SettleDesk } from "@/components/ops/SettleDesk";
 import {
   evaluateBoardFreshness,
@@ -36,45 +41,50 @@ import {
   type BoardSticky,
 } from "@/lib/boardFreshness";
 
-/** Board-first desk order (PR5). Aux commands stay available below. */
+/** Default odds path used when sticky is missing (real expected pattern). */
+const DEFAULT_ODDS_PATH = "inbox/current_odds_01.txt";
+
+type CmdGroup = "core" | "place" | "aux";
+
+/** Board-first hierarchy: core path → place lifecycle → aux diagnostics. */
 const COMMANDS: {
   id: string;
   label: string;
   hint: string;
   primary?: boolean;
-  group: "board" | "aux";
+  group: CmdGroup;
 }[] = [
   {
     id: "board",
     label: "Board",
     hint: "research board · shortlist + coverage",
     primary: true,
-    group: "board",
+    group: "core",
   },
   {
     id: "ready",
     label: "Ready",
-    hint: "research ready · gate before recommend",
-    group: "board",
+    hint: "gate check before recommend",
+    group: "core",
   },
   {
     id: "recommend",
     label: "Recommend",
     hint: "Build place slip (dry-run default)",
     primary: true,
-    group: "board",
+    group: "core",
   },
   {
     id: "place-ack",
     label: "Place-ack",
     hint: "Pending → ConfirmedPlaced",
-    group: "board",
+    group: "place",
   },
   {
     id: "abandon",
     label: "Abandon",
     hint: "Free open risk · P/L 0",
-    group: "board",
+    group: "place",
   },
   { id: "status", label: "Status", hint: "Equity · phase · cap", group: "aux" },
   {
@@ -87,6 +97,47 @@ const COMMANDS: {
   { id: "learn", label: "Learn", hint: "Sport/market mults", group: "aux" },
   { id: "settle", label: "Settle", hint: "Apply results file", group: "aux" },
 ];
+
+type LastRun = {
+  ok: boolean;
+  at: number;
+  summary: string;
+};
+
+function planMdSummary(md: string | null | undefined, emptyLabel: string): string {
+  if (!md?.trim()) return emptyLabel;
+  const lines = md
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("#") && !l.startsWith("---"));
+  const first = lines[0]?.replace(/^[-*]\s+/, "").slice(0, 90);
+  return first || `${md.trim().slice(0, 80)}…`;
+}
+
+function collapseLogLines(lines: string[]): { text: string; count: number }[] {
+  const out: { text: string; count: number }[] = [];
+  for (const raw of lines) {
+    const text = scrubDebugText(raw);
+    const prev = out[out.length - 1];
+    if (prev && prev.text === text) {
+      prev.count += 1;
+    } else {
+      out.push({ text, count: 1 });
+    }
+  }
+  return out;
+}
+
+function inboxExt(name: string): string {
+  const i = name.lastIndexOf(".");
+  return i >= 0 ? name.slice(i + 1).toLowerCase() : "";
+}
+
+function inboxDayKey(modified?: string | null): string {
+  if (!modified) return "Unknown date";
+  const d = modified.slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : "Unknown date";
+}
 
 /**
  * Ops workspace — board-first CLI + phase management dock.
@@ -105,7 +156,7 @@ export function Ops() {
   const setView = useAppStore((s) => s.setView);
   const filterScope = useAppStore((s) => s.filterScope);
 
-  const [oddsPath, setOddsPath] = useState("inbox/current_odds_01.txt");
+  const [oddsPath, setOddsPath] = useState(DEFAULT_ODDS_PATH);
   const [resultsPath, setResultsPath] = useState("inbox/results_template.yaml");
   /** Dry-run default — live recommend only after operator unchecks. */
   const [dryRun, setDryRun] = useState(true);
@@ -119,12 +170,15 @@ export function Ops() {
   /** One-shot override when board is stale (live recommend only). */
   const [forceStaleBoard, setForceStaleBoard] = useState(false);
   const [lastOutput, setLastOutput] = useState("");
+  const [lastRuns, setLastRuns] = useState<Record<string, LastRun>>({});
   const [inboxName, setInboxName] = useState("");
   const [inboxContent, setInboxContent] = useState("");
   const [showComposer, setShowComposer] = useState(false);
-  const [showPlansMd, setShowPlansMd] = useState(false);
-  const [showLog, setShowLog] = useState(false);
   const [ioTab, setIoTab] = useState<"outbox" | "inbox">("outbox");
+  const [inboxQuery, setInboxQuery] = useState("");
+  const [inboxExtFilter, setInboxExtFilter] = useState<string>("all");
+  const [logQuery, setLogQuery] = useState("");
+  const [showLog, setShowLog] = useState(false);
 
   const phase = snapshot?.phase || {};
   const bankroll = snapshot?.bankroll || {};
@@ -152,15 +206,79 @@ export function Ops() {
     [oddsPath, inbox]
   );
 
-  const boardFreshness = useMemo(
-    () =>
-      evaluateBoardFreshness({
-        sticky: boardSticky,
-        oddsPath,
-        currentOddsMtimeMs,
-      }),
-    [boardSticky, oddsPath, currentOddsMtimeMs]
+  const boardFreshness = useMemo(() => {
+    const base = evaluateBoardFreshness({
+      sticky: boardSticky,
+      oddsPath,
+      currentOddsMtimeMs,
+    });
+    // Surface real expected odds path when sticky is missing (no debug pattern).
+    if (base.label === "missing") {
+      const expected = oddsPath.trim() || DEFAULT_ODDS_PATH;
+      return {
+        ...base,
+        reason: `No board sticky — run Board on ${expected} first (then Ready → Recommend).`,
+      };
+    }
+    return base;
+  }, [boardSticky, oddsPath, currentOddsMtimeMs]);
+
+  const inboxExtOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const f of inbox) {
+      if (f.is_dir) continue;
+      const ext = inboxExt(f.name);
+      if (ext) set.add(ext);
+    }
+    return Array.from(set).sort();
+  }, [inbox]);
+
+  const inboxGrouped = useMemo(() => {
+    const q = inboxQuery.trim().toLowerCase();
+    const filtered = inbox.filter((f) => {
+      if (f.is_dir) return false;
+      if (inboxExtFilter !== "all" && inboxExt(f.name) !== inboxExtFilter) {
+        return false;
+      }
+      if (q && !f.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const groups = new Map<string, typeof filtered>();
+    for (const f of filtered) {
+      const key = inboxDayKey(f.modified);
+      const arr = groups.get(key) || [];
+      arr.push(f);
+      groups.set(key, arr);
+    }
+    return Array.from(groups.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+  }, [inbox, inboxQuery, inboxExtFilter]);
+
+  const collapsedLog = useMemo(() => {
+    const q = logQuery.trim().toLowerCase();
+    const lines = q
+      ? commandLog.filter((l) => l.toLowerCase().includes(q))
+      : commandLog;
+    return collapseLogLines(lines);
+  }, [commandLog, logQuery]);
+
+  const phasePlanSummary = useMemo(
+    () => planMdSummary(snapshot?.phase_plan_md, "PHASE_PLAN.md not found"),
+    [snapshot?.phase_plan_md]
   );
+  const bankrollPlanSummary = useMemo(
+    () =>
+      planMdSummary(snapshot?.bankroll_plan_md, "BANKROLL_PLAN.md not found"),
+    [snapshot?.bankroll_plan_md]
+  );
+
+  const copyText = async (label: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setToast(`Copied ${label}`);
+    } catch {
+      setToast(`Could not copy ${label}`);
+    }
+  };
 
   const run = async (id: string) => {
     let args: string[] = [];
@@ -221,9 +339,20 @@ export function Ops() {
     }
 
     const res = await runNt(args);
-    setLastOutput(
-      [`$ ${res.command}`, res.stdout, res.stderr].filter(Boolean).join("\n\n")
-    );
+    const rawOut = [`$ ${res.command}`, res.stdout, res.stderr]
+      .filter(Boolean)
+      .join("\n\n");
+    setLastOutput(scrubDebugText(rawOut));
+    const summary = scrubDebugText(
+      (res.ok ? res.stdout || "ok" : res.stderr || res.stdout || "failed")
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .find(Boolean) || (res.ok ? "ok" : "failed")
+    ).slice(0, 80);
+    setLastRuns((prev) => ({
+      ...prev,
+      [id]: { ok: Boolean(res.ok), at: Date.now(), summary },
+    }));
 
     // D14: stamp sticky only after successful board for this odds path.
     if (id === "board" && res.ok) {
@@ -242,6 +371,159 @@ export function Ops() {
     if (id === "recommend" && res.ok && !dryRun) {
       setForceStaleBoard(false);
     }
+  };
+
+  const renderCmdCard = (c: (typeof COMMANDS)[number]) => {
+    const last = lastRuns[c.id];
+    return (
+      <div
+        key={c.id}
+        className={cn(
+          "glass rounded-xl p-3 flex flex-col gap-2.5 holo-border relative overflow-hidden",
+          c.primary && "ring-1 ring-primary/25"
+        )}
+      >
+        {c.primary && (
+          <div className="absolute top-0 left-[10%] right-[10%] h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
+        )}
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="font-semibold text-sm flex items-center gap-1.5">
+              <Terminal
+                className={cn(
+                  "h-3.5 w-3.5",
+                  c.primary ? "text-primary" : "text-muted-foreground"
+                )}
+              />
+              nt {c.label}
+            </h3>
+            <p className="text-[11px] text-muted-foreground mt-0.5">{c.hint}</p>
+          </div>
+          {last && (
+            <Badge
+              variant="outline"
+              className={cn(
+                "shrink-0 text-[9px] px-1.5 py-0 h-5 gap-1",
+                last.ok
+                  ? "border-profit/35 text-profit"
+                  : "border-loss/35 text-loss"
+              )}
+              title={last.summary}
+            >
+              {last.ok ? (
+                <CheckCircle2 className="h-2.5 w-2.5" />
+              ) : (
+                <XCircle className="h-2.5 w-2.5" />
+              )}
+              {last.ok ? "ok" : "err"}
+            </Badge>
+          )}
+        </div>
+
+        {c.id === "board" && (
+          <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={writeScaffolds}
+              onChange={(e) => setWriteScaffolds(e.target.checked)}
+            />
+            --write-scaffolds
+          </label>
+        )}
+
+        {c.id === "recommend" && (
+          <div className="space-y-1.5">
+            <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={dryRun}
+                onChange={(e) => setDryRun(e.target.checked)}
+              />
+              --dry-run (default)
+            </label>
+            <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={allowLowCoverage}
+                onChange={(e) => setAllowLowCoverage(e.target.checked)}
+              />
+              --allow-low-coverage
+              <span className="text-pending">(confirm)</span>
+            </label>
+            {!boardFreshness.fresh && (
+              <label className="flex items-start gap-2 text-[11px] text-pending">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={forceStaleBoard}
+                  onChange={(e) => setForceStaleBoard(e.target.checked)}
+                />
+                Force live recommend without fresh board (D14 override)
+              </label>
+            )}
+          </div>
+        )}
+
+        {(c.id === "place-ack" || c.id === "abandon") && (
+          <div className="space-y-1.5">
+            <Label className="text-[10px] uppercase text-muted-foreground">
+              Bet IDs
+            </Label>
+            <Input
+              className="h-7 font-mono text-[11px]"
+              placeholder="id1,id2"
+              value={betIds}
+              onChange={(e) => setBetIds(e.target.value)}
+            />
+            {c.id === "abandon" && (
+              <>
+                <Label className="text-[10px] uppercase text-muted-foreground">
+                  Reason
+                </Label>
+                <Input
+                  className="h-7 font-mono text-[11px]"
+                  value={abandonReason}
+                  onChange={(e) => setAbandonReason(e.target.value)}
+                />
+              </>
+            )}
+          </div>
+        )}
+
+        {c.id === "settle" && (
+          <div className="space-y-1.5">
+            <Label className="text-[10px] uppercase text-muted-foreground">
+              Results file
+            </Label>
+            <Input
+              className="h-7 font-mono text-[11px]"
+              value={resultsPath}
+              onChange={(e) => setResultsPath(e.target.value)}
+              list="ops-inbox-files"
+            />
+          </div>
+        )}
+
+        <Button
+          size="sm"
+          variant={c.primary ? "default" : "outline"}
+          disabled={demo || refreshing}
+          onClick={() => run(c.id)}
+          className="mt-auto h-8"
+        >
+          {refreshing ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : c.id === "place-ack" ? (
+            <ClipboardCheck className="h-3.5 w-3.5" />
+          ) : c.id === "abandon" ? (
+            <Trash2 className="h-3.5 w-3.5" />
+          ) : (
+            <Play className="h-3.5 w-3.5" />
+          )}
+          Run
+        </Button>
+      </div>
+    );
   };
 
   const saveInbox = async () => {
@@ -277,7 +559,10 @@ export function Ops() {
           <p className="page-subtitle">
             Board-first · ready · recommend · place-ack · settle
             {filterScope === "filtered" && (
-              <span className="text-primary"> · filtered scope active</span>
+              <span className="text-primary">
+                {" "}
+                · Ledger filters active — CLI still runs on full tracker
+              </span>
             )}
           </p>
         </div>
@@ -356,179 +641,26 @@ export function Ops() {
         <div className="lg:col-span-7 flex flex-col gap-3 min-w-0">
           <div className="section-label flex items-center gap-1.5">
             <Layers className="h-3.5 w-3.5 text-primary" />
-            Board-first desk
+            Core path · Board → Ready → Recommend
           </div>
-          {/* Command grid — board path first */}
           <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
-            {COMMANDS.filter((c) => c.group === "board").map((c) => (
-              <div
-                key={c.id}
-                className={cn(
-                  "glass rounded-xl p-3 flex flex-col gap-2.5 holo-border relative overflow-hidden",
-                  c.primary && "ring-1 ring-primary/25"
-                )}
-              >
-                {c.primary && (
-                  <div className="absolute top-0 left-[10%] right-[10%] h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
-                )}
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-semibold text-sm flex items-center gap-1.5">
-                      <Terminal className="h-3.5 w-3.5 text-primary" />
-                      nt {c.label}
-                    </h3>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      {c.hint}
-                    </p>
-                  </div>
-                </div>
+            {COMMANDS.filter((c) => c.group === "core").map(renderCmdCard)}
+          </div>
 
-                {c.id === "board" && (
-                  <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                    <input
-                      type="checkbox"
-                      checked={writeScaffolds}
-                      onChange={(e) => setWriteScaffolds(e.target.checked)}
-                    />
-                    --write-scaffolds
-                  </label>
-                )}
-
-                {c.id === "recommend" && (
-                  <div className="space-y-1.5">
-                    <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                      <input
-                        type="checkbox"
-                        checked={dryRun}
-                        onChange={(e) => setDryRun(e.target.checked)}
-                      />
-                      --dry-run (default)
-                    </label>
-                    <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                      <input
-                        type="checkbox"
-                        checked={allowLowCoverage}
-                        onChange={(e) => setAllowLowCoverage(e.target.checked)}
-                      />
-                      --allow-low-coverage
-                      <span className="text-pending">(confirm)</span>
-                    </label>
-                    {!boardFreshness.fresh && (
-                      <label className="flex items-start gap-2 text-[11px] text-pending">
-                        <input
-                          type="checkbox"
-                          className="mt-0.5"
-                          checked={forceStaleBoard}
-                          onChange={(e) =>
-                            setForceStaleBoard(e.target.checked)
-                          }
-                        />
-                        Force live recommend without fresh board (D14 override)
-                      </label>
-                    )}
-                  </div>
-                )}
-
-                {(c.id === "place-ack" || c.id === "abandon") && (
-                  <div className="space-y-1.5">
-                    <Label className="text-[10px] uppercase text-muted-foreground">
-                      Bet IDs
-                    </Label>
-                    <Input
-                      className="h-7 font-mono text-[11px]"
-                      placeholder="id1,id2"
-                      value={betIds}
-                      onChange={(e) => setBetIds(e.target.value)}
-                    />
-                    {c.id === "abandon" && (
-                      <>
-                        <Label className="text-[10px] uppercase text-muted-foreground">
-                          Reason
-                        </Label>
-                        <Input
-                          className="h-7 font-mono text-[11px]"
-                          value={abandonReason}
-                          onChange={(e) => setAbandonReason(e.target.value)}
-                        />
-                      </>
-                    )}
-                  </div>
-                )}
-
-                <Button
-                  size="sm"
-                  variant={c.primary ? "default" : "outline"}
-                  disabled={demo || refreshing}
-                  onClick={() => run(c.id)}
-                  className="mt-auto h-8"
-                >
-                  {refreshing ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : c.id === "place-ack" ? (
-                    <ClipboardCheck className="h-3.5 w-3.5" />
-                  ) : c.id === "abandon" ? (
-                    <Trash2 className="h-3.5 w-3.5" />
-                  ) : (
-                    <Play className="h-3.5 w-3.5" />
-                  )}
-                  Run
-                </Button>
-              </div>
-            ))}
+          <div className="section-label flex items-center gap-1.5 mt-1">
+            <ClipboardCheck className="h-3.5 w-3.5 text-muted-foreground" />
+            Place lifecycle
+          </div>
+          <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
+            {COMMANDS.filter((c) => c.group === "place").map(renderCmdCard)}
           </div>
 
           <div className="section-label flex items-center gap-1.5 mt-1">
             <Terminal className="h-3.5 w-3.5 text-muted-foreground" />
-            Aux
+            Aux · diagnostics and settle file
           </div>
           <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
-            {COMMANDS.filter((c) => c.group === "aux").map((c) => (
-              <div
-                key={c.id}
-                className="glass rounded-xl p-3 flex flex-col gap-2.5 holo-border relative overflow-hidden"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-semibold text-sm flex items-center gap-1.5">
-                      <Terminal className="h-3.5 w-3.5 text-muted-foreground" />
-                      nt {c.label}
-                    </h3>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      {c.hint}
-                    </p>
-                  </div>
-                </div>
-
-                {c.id === "settle" && (
-                  <div className="space-y-1.5">
-                    <Label className="text-[10px] uppercase text-muted-foreground">
-                      Results file
-                    </Label>
-                    <Input
-                      className="h-7 font-mono text-[11px]"
-                      value={resultsPath}
-                      onChange={(e) => setResultsPath(e.target.value)}
-                      list="ops-inbox-files"
-                    />
-                  </div>
-                )}
-
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={demo || refreshing}
-                  onClick={() => run(c.id)}
-                  className="mt-auto h-8"
-                >
-                  {refreshing ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Play className="h-3.5 w-3.5" />
-                  )}
-                  Run
-                </Button>
-              </div>
-            ))}
+            {COMMANDS.filter((c) => c.group === "aux").map(renderCmdCard)}
           </div>
 
           <datalist id="ops-inbox-files">
@@ -593,10 +725,25 @@ export function Ops() {
 
             {ioTab === "outbox" && (
               <div className="space-y-2 min-h-0 flex-1 flex flex-col">
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-1.5 items-center">
                   <Badge className="bg-primary/15 text-primary border-primary/30 font-mono text-[10px]">
                     PLACE_THESE.md
                   </Badge>
+                  {placeThese ? (
+                    <Badge
+                      variant="outline"
+                      className="border-profit/40 text-profit text-[10px]"
+                    >
+                      Active place slip
+                    </Badge>
+                  ) : (
+                    <Badge
+                      variant="secondary"
+                      className="text-[10px] text-muted-foreground"
+                    >
+                      No active slip
+                    </Badge>
+                  )}
                   {outbox
                     .filter((f) => !f.is_dir && f.name !== "PLACE_THESE.md")
                     .slice(0, 8)
@@ -614,11 +761,14 @@ export function Ops() {
                   {placeThese ? (
                     <PlaceSlipPreview md={placeThese} />
                   ) : (
-                    <p className="text-sm text-muted-foreground py-6 text-center">
-                      No place slip yet — board-first:{" "}
-                      <strong className="text-foreground">Board</strong> → Ready
-                      → <strong className="text-foreground">Recommend</strong>.
-                    </p>
+                    <EmptyState
+                      compact
+                      tone="neutral"
+                      icon={FileOutput}
+                      title="No place slip yet"
+                      description="Board-first: Board → Ready → Recommend writes PLACE_THESE.md here."
+                      className="!py-6 !border-0 !bg-transparent"
+                    />
                   )}
                 </div>
                 {placeThese && (
@@ -643,44 +793,91 @@ export function Ops() {
             )}
 
             {ioTab === "inbox" && (
-              <div className="grid sm:grid-cols-2 gap-2 max-h-[360px] overflow-y-auto">
-                {inbox.length === 0 && (
-                  <p className="text-sm text-muted-foreground col-span-full py-4">
-                    Inbox is empty.
-                  </p>
-                )}
-                {inbox.map((f) => (
-                  <div
-                    key={f.path}
-                    className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2"
-                  >
-                    <div className="font-mono text-xs font-medium truncate">
-                      {f.name}
-                    </div>
-                    <div className="text-[10px] text-muted-foreground mt-0.5">
-                      {(f.size / 1024).toFixed(1)} KB ·{" "}
-                      {f.modified?.slice(0, 19) || "—"}
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 mt-1 px-2 text-xs"
-                      onClick={() => {
-                        if (
-                          f.name.endsWith(".yaml") ||
-                          f.name.endsWith(".yml")
-                        ) {
-                          setResultsPath(`inbox/${f.name}`);
-                        } else {
-                          setOddsPath(`inbox/${f.name}`);
-                        }
-                        setToast(`Selected inbox/${f.name}`);
-                      }}
-                    >
-                      Use path
-                    </Button>
+              <div className="space-y-2 min-h-0 flex-1 flex flex-col">
+                <div className="flex flex-wrap gap-2 items-center">
+                  <div className="relative flex-1 min-w-[140px]">
+                    <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                    <Input
+                      className="h-8 pl-7 text-xs"
+                      placeholder="Search inbox files…"
+                      value={inboxQuery}
+                      onChange={(e) => setInboxQuery(e.target.value)}
+                    />
                   </div>
-                ))}
+                  <select
+                    className="h-8 rounded-md border border-white/[0.1] bg-black/30 px-2 text-[11px] text-muted-foreground"
+                    value={inboxExtFilter}
+                    onChange={(e) => setInboxExtFilter(e.target.value)}
+                  >
+                    <option value="all">All types</option>
+                    {inboxExtOptions.map((ext) => (
+                      <option key={ext} value={ext}>
+                        .{ext}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="max-h-[360px] overflow-y-auto space-y-3">
+                  {inbox.length === 0 && (
+                    <EmptyState
+                      compact
+                      tone="neutral"
+                      icon={FileInput}
+                      title="Inbox is empty"
+                      description="Drop odds CSV or results YAML into inbox/ (Compose below)."
+                      className="!py-6"
+                    />
+                  )}
+                  {inbox.length > 0 && inboxGrouped.length === 0 && (
+                    <p className="text-sm text-muted-foreground py-4 text-center">
+                      No files match this search/filter.
+                    </p>
+                  )}
+                  {inboxGrouped.map(([day, files]) => (
+                    <div key={day} className="space-y-1.5">
+                      <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold px-0.5">
+                        {day}
+                        <span className="ml-1.5 font-mono normal-case tracking-normal opacity-70">
+                          {files.length}
+                        </span>
+                      </div>
+                      <div className="grid sm:grid-cols-2 gap-2">
+                        {files.map((f) => (
+                          <div
+                            key={f.path}
+                            className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2"
+                          >
+                            <div className="font-mono text-xs font-medium truncate">
+                              {f.name}
+                            </div>
+                            <div className="text-[10px] text-muted-foreground mt-0.5">
+                              {(f.size / 1024).toFixed(1)} KB ·{" "}
+                              {f.modified?.slice(0, 19) || "—"}
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 mt-1 px-2 text-xs"
+                              onClick={() => {
+                                if (
+                                  f.name.endsWith(".yaml") ||
+                                  f.name.endsWith(".yml")
+                                ) {
+                                  setResultsPath(`inbox/${f.name}`);
+                                } else {
+                                  setOddsPath(`inbox/${f.name}`);
+                                }
+                                setToast(`Selected inbox/${f.name}`);
+                              }}
+                            >
+                              Use path
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -709,45 +906,68 @@ export function Ops() {
             )}
           </div>
 
-          {/* Command log accordion */}
-          <div className="glass rounded-xl overflow-hidden holo-border">
-            <button
-              type="button"
-              onClick={() => setShowLog((v) => !v)}
-              className="w-full flex items-center justify-between px-3 py-2.5 text-left hover:bg-white/[0.02]"
-            >
-              <span className="text-sm font-medium">Command log</span>
-              <ChevronDown
-                className={cn(
-                  "h-4 w-4 text-muted-foreground transition-transform",
-                  showLog && "rotate-180"
-                )}
-              />
-            </button>
-            {showLog && (
-              <div className="px-3 pb-3 border-t border-white/[0.05]">
-                <div className="flex justify-end py-2">
-                  <Button size="sm" variant="ghost" onClick={clearLog}>
-                    Clear
-                  </Button>
-                </div>
-                <div className="space-y-1 max-h-40 overflow-y-auto font-mono text-[11px] text-muted-foreground">
-                  {commandLog.length === 0 && <p>No commands yet.</p>}
-                  {commandLog.map((line, i) => (
-                    <div
-                      key={i}
-                      className={cn(
-                        "border-b border-border/30 py-1",
-                        line.includes("ERROR") && "text-loss"
-                      )}
-                    >
-                      {line}
-                    </div>
-                  ))}
-                </div>
+          {/* Command log */}
+          <CollapsibleSection
+            title="Command log"
+            preview={
+              commandLog.length === 0
+                ? "No commands yet"
+                : `${commandLog.length} line${commandLog.length === 1 ? "" : "s"} · identical runs collapsed`
+            }
+            open={showLog}
+            onOpenChange={setShowLog}
+            actions={
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 text-xs"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  clearLog();
+                }}
+              >
+                Clear
+              </Button>
+            }
+          >
+            <div className="space-y-2">
+              <div className="relative">
+                <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                <Input
+                  className="h-8 pl-7 text-xs"
+                  placeholder="Filter log…"
+                  value={logQuery}
+                  onChange={(e) => setLogQuery(e.target.value)}
+                />
               </div>
-            )}
-          </div>
+              <div className="space-y-1 max-h-48 overflow-y-auto font-mono text-[11px] text-muted-foreground">
+                {collapsedLog.length === 0 && (
+                  <p>{logQuery ? "No matching lines." : "No commands yet."}</p>
+                )}
+                {collapsedLog.map((row, i) => (
+                  <div
+                    key={i}
+                    className={cn(
+                      "border-b border-border/30 py-1 flex gap-2",
+                      /error|failed|err\b/i.test(row.text) && "text-loss"
+                    )}
+                  >
+                    <span className="min-w-0 flex-1 whitespace-pre-wrap break-all">
+                      {row.text}
+                    </span>
+                    {row.count > 1 && (
+                      <Badge
+                        variant="secondary"
+                        className="shrink-0 h-4 text-[9px] px-1"
+                      >
+                        ×{row.count}
+                      </Badge>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </CollapsibleSection>
         </div>
 
         {/* ── Right: Phase dock ── */}
@@ -874,7 +1094,7 @@ export function Ops() {
                       key={i}
                       className="text-[11px] font-mono text-muted-foreground border-l-2 border-primary/40 pl-2"
                     >
-                      {r}
+                      {scrubDebugText(r)}
                     </li>
                   ))}
                 </ul>
@@ -911,16 +1131,19 @@ export function Ops() {
                       <tr
                         key={p.id}
                         className={cn(
-                          "border-b border-white/[0.04]",
-                          active && "bg-primary/10"
+                          "border-b border-white/[0.04] transition-colors",
+                          active &&
+                            "bg-primary/15 ring-1 ring-inset ring-primary/45 shadow-[inset_3px_0_0_0_hsl(var(--primary))]"
                         )}
                       >
                         <td className="px-2 py-1.5 font-semibold">
                           {p.id}
                           {active && (
-                            <span className="ml-1 text-[9px] text-primary">
-                              you
-                            </span>
+                            <Badge
+                              className="ml-1.5 align-middle bg-primary/20 text-primary border-0 text-[9px] px-1 py-0 h-4"
+                            >
+                              current
+                            </Badge>
                           )}
                         </td>
                         <td className="px-2 py-1.5 text-right font-mono tabular-nums">
@@ -950,47 +1173,81 @@ export function Ops() {
             </div>
           </div>
 
-          {/* Collapsed plan markdown */}
-          <div className="glass rounded-xl overflow-hidden holo-border">
-            <button
-              type="button"
-              onClick={() => setShowPlansMd((v) => !v)}
-              className="w-full flex items-center justify-between px-3 py-2.5 text-left hover:bg-white/[0.02]"
+          {/* Plan markdown — progressive disclosure + copy */}
+          <div className="space-y-2">
+            <CollapsibleSection
+              title="PHASE_PLAN"
+              preview={phasePlanSummary}
+              defaultOpen={false}
+              actions={
+                snapshot?.phase_plan_md ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 px-2 text-xs gap-1"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void copyText(
+                        "PHASE_PLAN",
+                        String(snapshot.phase_plan_md)
+                      );
+                    }}
+                  >
+                    <Copy className="h-3 w-3" />
+                    Copy
+                  </Button>
+                ) : null
+              }
             >
-              <span className="text-sm font-medium">
-                PHASE_PLAN / BANKROLL_PLAN
-              </span>
-              <ChevronDown
-                className={cn(
-                  "h-4 w-4 text-muted-foreground transition-transform",
-                  showPlansMd && "rotate-180"
+              <div className="prose-invert-soft text-xs max-h-56 overflow-y-auto">
+                {snapshot?.phase_plan_md ? (
+                  <ReactMarkdown>
+                    {scrubDebugText(snapshot.phase_plan_md)}
+                  </ReactMarkdown>
+                ) : (
+                  <p className="text-muted-foreground">
+                    PHASE_PLAN.md not found in tracker.
+                  </p>
                 )}
-              />
-            </button>
-            {showPlansMd && (
-              <div className="px-3 pb-3 border-t border-white/[0.05] space-y-3 max-h-64 overflow-y-auto">
-                <div>
-                  <div className="section-label mt-2 mb-1">PHASE_PLAN</div>
-                  <div className="prose-invert-soft text-xs">
-                    {snapshot?.phase_plan_md ? (
-                      <ReactMarkdown>{snapshot.phase_plan_md}</ReactMarkdown>
-                    ) : (
-                      <p className="text-muted-foreground">Not found.</p>
-                    )}
-                  </div>
-                </div>
-                <div>
-                  <div className="section-label mb-1">BANKROLL_PLAN</div>
-                  <div className="prose-invert-soft text-xs">
-                    {snapshot?.bankroll_plan_md ? (
-                      <ReactMarkdown>{snapshot.bankroll_plan_md}</ReactMarkdown>
-                    ) : (
-                      <p className="text-muted-foreground">Not found.</p>
-                    )}
-                  </div>
-                </div>
               </div>
-            )}
+            </CollapsibleSection>
+
+            <CollapsibleSection
+              title="BANKROLL_PLAN"
+              preview={bankrollPlanSummary}
+              defaultOpen={false}
+              actions={
+                snapshot?.bankroll_plan_md ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 px-2 text-xs gap-1"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void copyText(
+                        "BANKROLL_PLAN",
+                        String(snapshot.bankroll_plan_md)
+                      );
+                    }}
+                  >
+                    <Copy className="h-3 w-3" />
+                    Copy
+                  </Button>
+                ) : null
+              }
+            >
+              <div className="prose-invert-soft text-xs max-h-56 overflow-y-auto">
+                {snapshot?.bankroll_plan_md ? (
+                  <ReactMarkdown>
+                    {scrubDebugText(snapshot.bankroll_plan_md)}
+                  </ReactMarkdown>
+                ) : (
+                  <p className="text-muted-foreground">
+                    BANKROLL_PLAN.md not found in tracker.
+                  </p>
+                )}
+              </div>
+            </CollapsibleSection>
           </div>
         </div>
       </div>
