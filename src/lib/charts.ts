@@ -1052,16 +1052,17 @@ export function equityChartOption(
           ]
         : []),
     ],
-    // Legend centered under panel title area — never top-right (collides with Baseline + DD%)
+    // Legend centered under panel title — click series to toggle (helps when HWM/Equity/DD overlap)
     legend: {
       data: showDd ? ["Equity", "HWM", "DD %"] : ["Equity", "HWM"],
       top: 2,
       left: "center",
       orient: "horizontal" as const,
-      itemGap: 16,
-      textStyle: { color: chartText.muted, fontSize: 11 },
-      itemWidth: 14,
-      itemHeight: 2,
+      itemGap: 18,
+      textStyle: { color: chartText.strong, fontSize: 11, fontWeight: 600 },
+      itemWidth: 16,
+      itemHeight: 3,
+      selectedMode: true,
       // Keep legend from overlapping plot or right axis
       z: 10,
     },
@@ -1076,9 +1077,9 @@ export function equityChartOption(
         showSymbol: false,
         smooth: false,
         lineStyle: {
-          width: 1,
+          width: 1.5,
           type: "dashed" as const,
-          color: "rgba(168,182,202,0.55)",
+          color: "rgba(168,182,202,0.72)",
         },
         z: 1,
       },
@@ -1093,12 +1094,13 @@ export function equityChartOption(
               showSymbol: false,
               smooth: 0.1,
               lineStyle: {
-                width: 1.25,
+                width: 1.15,
                 color: chartColors.loss,
-                opacity: 0.85,
+                opacity: 0.55,
               },
+              // Soft band — lower opacity so Equity stays readable when stacked
               areaStyle: {
-                color: "rgba(255,107,122,0.10)",
+                color: "rgba(255,107,122,0.06)",
               },
               z: 1,
             },
@@ -1114,7 +1116,7 @@ export function equityChartOption(
         symbolSize: sparseAx.symbolSize,
         data: eqData,
         lineStyle: {
-          width: 1.75,
+          width: 2.25,
           color: chartColors.profit,
         },
         itemStyle: {
@@ -1130,7 +1132,7 @@ export function equityChartOption(
             x2: 0,
             y2: 1,
             colorStops: [
-              { offset: 0, color: "rgba(201,162,39,0.07)" },
+              { offset: 0, color: "rgba(201,162,39,0.10)" },
               { offset: 1, color: "rgba(7,12,22,0)" },
             ],
           },
@@ -1166,6 +1168,21 @@ export function equityChartOption(
   };
 }
 
+/** Minimum absolute P/L span on the daily chart so tiny bars stay readable. */
+export const DAILY_PL_MIN_SPAN = 10;
+
+/**
+ * Symmetric Y bounds for daily P/L bars.
+ * Early-era ±0.80 NOK days would otherwise collapse into a hairline against auto-scale.
+ */
+export function dailyPlAxisBounds(pls: number[]): { min: number; max: number } {
+  const maxAbs = Math.max(0, ...pls.map((v) => Math.abs(Number(v) || 0)));
+  const half = Math.max(maxAbs * 1.15, DAILY_PL_MIN_SPAN / 2);
+  // Nice round to 1 NOK
+  const hi = Math.ceil(half);
+  return { min: -hi, max: hi };
+}
+
 export function dailyPlChartOption(
   rows: { date: string; pl: number }[]
 ): EChartsOption {
@@ -1183,6 +1200,7 @@ export function dailyPlChartOption(
     rows.map((r) => r.date),
     { forBar: true }
   );
+  const yBounds = dailyPlAxisBounds(rows.map((r) => r.pl));
   const barItems = rows.map((r) => ({
     value: +Number(r.pl).toFixed(2),
     itemStyle: {
@@ -1261,6 +1279,9 @@ export function dailyPlChartOption(
     },
     yAxis: {
       type: "value",
+      min: yBounds.min,
+      max: yBounds.max,
+      scale: false,
       axisLabel: { ...axisLabel, formatter: (v: number) => fmt2(v) },
       splitLine,
     },
@@ -1270,6 +1291,8 @@ export function dailyPlChartOption(
         type: "bar",
         data: paddedBars,
         barMaxWidth: sparseAx.barMaxWidth,
+        // Tiny non-zero bars still get a few pixels of height
+        barMinHeight: 3,
       },
     ],
   };
@@ -1548,16 +1571,81 @@ export function histogramOption(
   };
 }
 
+export type TrendLineStyle = {
+  /** Line + symbol color */
+  color?: string;
+  /** solid (default) or dashed — use to distinguish WR vs ROI panels */
+  lineType?: "solid" | "dashed";
+  /** Soft area fill under the line (default true) */
+  area?: boolean;
+  /** Area fill top-stop rgba when area is on */
+  areaColor?: string;
+};
+
+/**
+ * Rolling / trend line chart.
+ * Prefer feeding points that already start after the rolling window is full
+ * (see Performance rolling filters) so the x-axis does not begin at n=1.
+ */
 export function trendLineOption(
   points: { date: string; value: number }[],
   name: string,
-  asPct = false
+  asPct = false,
+  style?: TrendLineStyle
 ): EChartsOption {
+  if (!points.length) {
+    return {
+      title: {
+        text: "Not enough settled bets yet",
+        left: "center",
+        top: "middle",
+        textStyle: { color: chartText.empty, fontSize: 13 },
+      },
+    };
+  }
+
+  const color = style?.color || chartColors.cyan;
+  const lineType = style?.lineType || "solid";
+  const showArea = style?.area !== false;
+  const areaTop =
+    style?.areaColor ||
+    (color.startsWith("#")
+      ? withAlpha(color, 0.28)
+      : "rgba(224,184,58,0.25)");
+
   const sparseAx = sparseCategoryAxis(points.map((p) => p.date));
   const values = points.map((p) =>
     asPct ? +p.value.toFixed(4) : +Number(p.value).toFixed(2)
   );
   const padded = sparseAx.padSeries(values, null as unknown as number);
+
+  // Y scale: win-rate-like (0–1, non-negative) vs free-range (ROI can go negative / >100%)
+  const nums = values.filter((v) => v != null && !Number.isNaN(Number(v)));
+  let yMin: number | undefined;
+  let yMax: number | undefined;
+  if (nums.length) {
+    const lo = Math.min(...nums);
+    const hi = Math.max(...nums);
+    const looksLikeRate = asPct && lo >= 0 && hi <= 1.05;
+    if (looksLikeRate) {
+      // Win rate: pad slightly, stay inside [0, 1]
+      yMin = Math.max(0, Math.min(lo - 0.05, 0.35));
+      yMax = Math.min(1, Math.max(hi + 0.05, 0.65));
+      if (yMax - yMin < 0.2) {
+        const mid = (yMin + yMax) / 2;
+        yMin = Math.max(0, mid - 0.1);
+        yMax = Math.min(1, mid + 0.1);
+      }
+    } else {
+      // ROI / free range — pad around data; include 0 when nearby
+      const span = Math.max(hi - lo, asPct ? 0.08 : 0.05);
+      const pad = Math.max(span * 0.2, asPct ? 0.03 : 1);
+      yMin = lo - pad;
+      yMax = hi + pad;
+      if (lo >= 0 && lo < pad * 1.5) yMin = Math.min(0, yMin);
+      if (hi <= 0 && hi > -pad * 1.5) yMax = Math.max(0, yMax);
+    }
+  }
 
   return {
     animationDuration: 700,
@@ -1596,6 +1684,10 @@ export function trendLineOption(
     },
     yAxis: {
       type: "value",
+      min: yMin,
+      max: yMax,
+      // Fixed bounds when we set min/max; otherwise let ECharts scale
+      scale: yMin == null && yMax == null,
       axisLabel: {
         ...axisLabel,
         formatter: asPct
@@ -1614,20 +1706,29 @@ export function trendLineOption(
         showSymbol: sparseAx.showSymbol,
         symbolSize: sparseAx.symbolSize,
         data: padded,
-        lineStyle: { width: 2, color: chartColors.cyan },
-        areaStyle: {
-          color: {
-            type: "linear",
-            x: 0,
-            y: 0,
-            x2: 0,
-            y2: 1,
-            colorStops: [
-              { offset: 0, color: "rgba(224,184,58,0.25)" },
-              { offset: 1, color: "rgba(224,184,58,0.01)" },
-            ],
-          },
+        lineStyle: {
+          width: lineType === "dashed" ? 2.25 : 2,
+          color,
+          type: lineType,
         },
+        itemStyle: { color },
+        ...(showArea
+          ? {
+              areaStyle: {
+                color: {
+                  type: "linear" as const,
+                  x: 0,
+                  y: 0,
+                  x2: 0,
+                  y2: 1,
+                  colorStops: [
+                    { offset: 0, color: areaTop },
+                    { offset: 1, color: withAlpha(color, 0.02) },
+                  ],
+                },
+              },
+            }
+          : {}),
       },
     ],
   };
@@ -1638,12 +1739,28 @@ export function calendarHeatOption(
 ): EChartsOption {
   if (!cells.length) {
     return {
-      title: {
-        text: "No settled bets",
-        left: "center",
-        top: "middle",
-        textStyle: { color: chartText.empty, fontSize: 13 },
-      },
+      title: [
+        {
+          text: "No settled days yet",
+          left: "center",
+          top: "42%",
+          textStyle: {
+            color: chartText.strong,
+            fontSize: 14,
+            fontWeight: 600,
+          },
+        },
+        {
+          text: "Settle tickets to populate the performance calendar",
+          left: "center",
+          top: "54%",
+          textStyle: {
+            color: chartText.empty,
+            fontSize: 12,
+            fontWeight: 400,
+          },
+        },
+      ],
     };
   }
   const years = Array.from(new Set(cells.map((c) => c.date.slice(0, 4)))).sort();
@@ -1652,7 +1769,10 @@ export function calendarHeatOption(
     .filter((c) => c.date.startsWith(year))
     .map((c) => [c.date, +Number(c.pl).toFixed(2)]);
 
-  const maxAbs = Math.max(1, ...cells.map((c) => Math.abs(c.pl)));
+  // Floor scale so tiny early-era days still show as soft tint, not invisible
+  const maxAbs = Math.max(5, ...cells.map((c) => Math.abs(c.pl)));
+  const scaleLabel = (n: number) =>
+    Math.abs(n) >= 10 ? `${Math.round(n)}` : n.toFixed(1);
 
   return {
     animationDuration: 800,
@@ -1665,7 +1785,8 @@ export function calendarHeatOption(
         const d = p?.data;
         if (!d) return "";
         const cell = cells.find((c) => c.date === d[0]);
-        return `<b>${d[0]}</b><br/>P/L: ${fmt2(Number(d[1]))} NOK<br/>Bets: ${cell?.count ?? "—"}`;
+        const pl = Number(d[1]);
+        return `<b>${d[0]}</b><br/>P/L: <b style="color:${pl >= 0 ? chartColors.profit : chartColors.loss}">${pl >= 0 ? "+" : ""}${fmt2(pl)} NOK</b><br/>Bets: ${cell?.count ?? "—"}<br/><span style="font-size:11px;color:${chartText.muted}">Click day → tickets</span>`;
       },
     },
     visualMap: {
@@ -1676,13 +1797,12 @@ export function calendarHeatOption(
       left: "center",
       bottom: 2,
       itemWidth: 14,
-      itemHeight: 120,
-      // Explicit ends so -50 / 0 / +50 stay readable on dark glass
-      // High-contrast ends (readable on dark glass)
-      text: [`+${Math.round(maxAbs)}`, `−${Math.round(maxAbs)}`],
+      itemHeight: 140,
+      // Loss (coral) → zero (slate) → profit (teal) — readable on dark glass
+      text: [`+${scaleLabel(maxAbs)} NOK`, `−${scaleLabel(maxAbs)} NOK`],
       textGap: 10,
       inRange: {
-        color: ["#fb7185", "#1e293b", "#2dd4bf"],
+        color: ["#FF6B7A", "#334155", "#2DD4BF"],
       },
       textStyle: {
         color: chartText.strong,
@@ -1698,10 +1818,16 @@ export function calendarHeatOption(
       bottom: 56,
       cellSize: ["auto", 15],
       range: year,
-      itemStyle: { borderWidth: 2.5, borderColor: "#060a12", borderRadius: 3 },
+      itemStyle: {
+        borderWidth: 2.5,
+        borderColor: "#060a12",
+        borderRadius: 3,
+        color: "#0f172a",
+      },
       yearLabel: { show: false },
       dayLabel: { color: chartText.muted, fontSize: 11, fontWeight: 500 },
       monthLabel: { color: chartText.strong, fontSize: 12, fontWeight: 600 },
+      splitLine: { show: false },
     },
     series: [
       {
@@ -1745,10 +1871,27 @@ export function reliabilityChartOption(
     };
   }
 
+  const totalN = pts.reduce((s, p) => s + p.n, 0);
+  const thin = totalN < 10;
+
   return {
     animationDuration: 700,
     backgroundColor: "transparent",
-    grid: { left: 52, right: 24, top: 28, bottom: 44 },
+    // Caption: sample size so small-n bubbles are not over-read
+    title: {
+      text: thin
+        ? `n=${totalN} · low sample — treat positions as directional only`
+        : `n=${totalN} settled with p_model`,
+      left: 8,
+      top: 0,
+      textStyle: {
+        color: thin ? chartColors.pending : chartText.muted,
+        fontSize: 11,
+        fontWeight: thin ? 600 : 500,
+        fontFamily: "Inter, system-ui, sans-serif",
+      },
+    },
+    grid: { left: 52, right: 24, top: 36, bottom: 44 },
     tooltip: {
       ...tooltipBase,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1761,11 +1904,12 @@ export function reliabilityChartOption(
         const emp = Number(val[1]);
         const n = Number(val[2] ?? d.n ?? 0);
         const gap = meanP - emp;
-        return `<b>Bin ${d.name || ""}</b><br/>
+        const small = n < 10;
+        return `<b>Bin ${d.name || ""}</b>${small ? ` <span style="color:${chartColors.pending}">· n=${n} thin</span>` : ""}<br/>
           Mean p: <b>${(meanP * 100).toFixed(1)}%</b><br/>
           Empirical: <b>${(emp * 100).toFixed(1)}%</b><br/>
           Gap: <b style="color:${Math.abs(gap) > 0.1 ? chartColors.loss : chartColors.profit}">${gap >= 0 ? "+" : ""}${(gap * 100).toFixed(1)}pp</b><br/>
-          n=${n}<br/>
+          n=${n}${n === 1 ? " · single bet — not decision-grade" : ""}<br/>
           <span style="font-size:11px;color:${chartText.muted}">Click → tickets in bin</span>`;
       },
     },
@@ -1818,22 +1962,32 @@ export function reliabilityChartOption(
         name: "Observed",
         type: "scatter",
         // value: [mean_p, emp_rate, n]
+        // Cap bubble growth when sample is thin so one n=1 bubble cannot dominate
         symbolSize: (val: number[]) => {
           const n = Array.isArray(val) ? Number(val[2] || 4) : 4;
+          if (n <= 1) return 12;
+          if (n < 5) return Math.max(12, Math.min(20, 10 + Math.sqrt(n) * 2.5));
           return Math.max(14, Math.min(34, 10 + Math.sqrt(n) * 3.4));
         },
         data: pts.map((p) => {
           const gap = Math.abs(p.x - p.y);
-          const hot = gap > 0.12;
+          // Only flag hot gaps when n is large enough to be meaningful
+          const hot = gap > 0.12 && p.n >= 5;
+          const thinBin = p.n < 10;
           return {
             value: [p.x, p.y, p.n],
             name: p.name,
             n: p.n,
             itemStyle: {
-              color: hot ? chartColors.loss : chartColors.accent,
+              color: hot
+                ? chartColors.loss
+                : thinBin
+                  ? chartColors.pending
+                  : chartColors.accent,
               borderColor: "#060a12",
               borderWidth: 1.5,
-              shadowBlur: 14,
+              opacity: thinBin ? 0.75 : 1,
+              shadowBlur: thinBin ? 6 : 14,
               shadowColor: hot
                 ? "rgba(251,113,133,0.45)"
                 : "rgba(201,162,39,0.5)",

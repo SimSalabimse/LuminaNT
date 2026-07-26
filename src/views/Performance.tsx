@@ -38,8 +38,12 @@ import {
   cn,
   isSettled,
 } from "@/lib/utils";
-import { ChevronDown, FileDown } from "lucide-react";
+import { FileDown } from "lucide-react";
 import type { Bet } from "@/types";
+import { MetricLabel } from "@/components/layout/MetricLabel";
+import { CollapsibleSection } from "@/components/layout/CollapsibleSection";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { useAppStore } from "@/stores/app-store";
 
 type BreakdownKey =
   | "phase"
@@ -68,6 +72,21 @@ const DIM_LABELS: Record<BreakdownKey, string> = {
   source: "Source",
 };
 
+const ROLLING_WINDOW = 20;
+/** Prefer full window; fall back so short books still show a stable-ish series. */
+const ROLLING_MIN_N = 5;
+
+/** Drop partial warm-up points so the x-axis does not start at n=1. */
+function afterRollingReady<T extends { n: number }>(
+  points: T[],
+  window: number
+): T[] {
+  const full = points.filter((p) => p.n >= window);
+  if (full.length) return full;
+  const floor = Math.min(window, Math.max(ROLLING_MIN_N, 1));
+  return points.filter((p) => p.n >= floor);
+}
+
 /** @deprecated Use Analyze workspace — kept for router fallback */
 export function Performance() {
   return <PerformancePanel />;
@@ -81,6 +100,7 @@ export function PerformancePanel() {
   const snapshot = useDataStore((s) => s.snapshot);
   const drillForensic = useDataStore((s) => s.drillForensic);
   const metrics = useScopeMetrics();
+  const filterScope = useAppStore((s) => s.filterScope);
   const [dim, setDim] = useState<BreakdownKey>("sport");
   const [showCompare, setShowCompare] = useState(true);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -157,6 +177,16 @@ export function PerformancePanel() {
         : byDim;
 
     const eq = equityCurve(bets, baseline, dateMode);
+    const wrPts = afterRollingReady(
+      rollingWinRate(bets, ROLLING_WINDOW, dateMode),
+      ROLLING_WINDOW
+    );
+    const roiPts = afterRollingReady(
+      rollingRoi(bets, ROLLING_WINDOW, dateMode),
+      ROLLING_WINDOW
+    );
+    const calCells = calendarHeatmap(bets, dateMode);
+
     return {
       equity: equityChartOption(eq, {
         baseline,
@@ -187,23 +217,36 @@ export function PerformancePanel() {
         ),
         chartColors.accent
       ),
+      // WR: solid gold; ROI: dashed indigo — visually distinct side-by-side
       wr: trendLineOption(
-        rollingWinRate(bets, 20, dateMode).map((p) => ({
+        wrPts.map((p) => ({
           date: p.date,
           value: p.winRate,
         })),
-        "Win rate (20)",
-        true
+        `Win rate (${ROLLING_WINDOW})`,
+        true,
+        {
+          color: chartColors.profit,
+          lineType: "solid",
+          areaColor: "rgba(201,162,39,0.22)",
+        }
       ),
       roi: trendLineOption(
-        rollingRoi(bets, 20, dateMode).map((p) => ({
+        roiPts.map((p) => ({
           date: p.date,
           value: p.roi,
         })),
-        "ROI (20)",
-        true
+        `ROI (${ROLLING_WINDOW})`,
+        true,
+        {
+          color: chartColors.violet,
+          lineType: "dashed",
+          area: true,
+          areaColor: "rgba(139,149,255,0.20)",
+        }
       ),
-      cal: calendarHeatOption(calendarHeatmap(bets, dateMode)),
+      cal: calendarHeatOption(calCells),
+      calEmpty: calCells.length === 0,
       sport: breakdownBarOption(breakdownBy(settled, "sport"), "pl"),
       phase: breakdownBarOption(breakdownBy(settled, "phase"), "roi"),
       grade: breakdownBarOption(breakdownBy(settled, "research_grade"), "pl"),
@@ -265,7 +308,7 @@ export function PerformancePanel() {
       `# LuminaNT Performance Report\n\n` +
         `- Equity: ${metrics.equity.toFixed(2)} NOK\n` +
         `- P/L: ${metrics.totalPl.toFixed(2)} NOK\n` +
-        `- Win rate: ${(metrics.winRate * 100).toFixed(1)}%\n` +
+        `- Win rate (settled): ${(metrics.winRate * 100).toFixed(1)}%\n` +
         `- ROI: ${(metrics.roi * 100).toFixed(1)}%\n` +
         `- Settled: ${metrics.settledCount} · Pending: ${metrics.pendingCount}\n`
     );
@@ -281,13 +324,20 @@ export function PerformancePanel() {
     "source",
   ];
 
+  const wrDisplay = `${(metrics.winRate * 100).toFixed(1)}%`;
+  const scopeNote =
+    filterScope === "full" ? "Full book" : "Filtered scope";
+
   return (
     <div className="space-y-4">
       {/* Actions + period compare control */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
-          Click bars, slices, or calendar days → forensic Ledger with{" "}
-          <code className="text-primary font-mono text-[11px]">bet_ids</code>
+          KPIs from <strong className="text-foreground/80">{scopeNote}</strong>
+          {" · "}
+          {metrics.settledCount} settled · {metrics.pendingCount} open
+          {" · "}
+          click bars, slices, or calendar days → forensic Ledger
         </p>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -304,33 +354,56 @@ export function PerformancePanel() {
         </div>
       </div>
 
-      {/* KPI strip */}
+      {/* KPI strip — same useScopeMetrics as Analyze header */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         {[
           {
-            label: "Total P/L",
+            label: (
+              <MetricLabel
+                label="Total P/L"
+                tooltip="Sum of settled ticket P/L in the current scope (open tickets excluded)."
+              />
+            ),
             value: `${metrics.totalPl >= 0 ? "+" : ""}${formatNokPlain(metrics.totalPl)}`,
             tone: metrics.totalPl >= 0 ? "profit" : "loss",
+            hint: `${metrics.settledCount} settled`,
           },
           {
-            label: "ROI",
+            label: (
+              <MetricLabel
+                label="ROI"
+                tooltip="Settled P/L ÷ settled stake. Open risk is not included."
+              />
+            ),
             value: `${metrics.roi >= 0 ? "+" : ""}${(metrics.roi * 100).toFixed(1)}%`,
             tone: metrics.roi >= 0 ? "profit" : "loss",
+            hint: `Stake ${formatNokPlain(metrics.totalStaked)}`,
           },
           {
-            label: "Win rate",
-            value: formatPct(metrics.winRate),
+            label: (
+              <MetricLabel
+                label="Win rate (settled W/L)"
+                tooltip="Wins ÷ settled decided tickets (W+L). Pending/void excluded — not mixed with open risk."
+              />
+            ),
+            value: wrDisplay,
             tone: "gold",
+            hint: `${metrics.wins}W / ${metrics.losses}L · ${metrics.pendingCount} open`,
           },
           {
-            label: "Settled",
+            label: (
+              <MetricLabel
+                label="Settled"
+                tooltip="Finished tickets in scope. Header ticket count includes open risk; this card is settled only."
+              />
+            ),
             value: String(metrics.settledCount),
             tone: "neutral",
-            hint: `${metrics.wins}W / ${metrics.losses}L`,
+            hint: `${metrics.pendingCount} still open`,
           },
         ].map((m, i) => (
           <motion.div
-            key={m.label}
+            key={i}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: i * 0.03 }}
@@ -371,7 +444,7 @@ export function PerformancePanel() {
                 ROI {formatPct(compare.ma.roi)}
               </span>
               <span className="tabular-nums text-foreground/90">
-                WR {formatPct(compare.ma.winRate)}
+                WR {(compare.ma.winRate * 100).toFixed(1)}%
               </span>
             </div>
           </div>
@@ -387,7 +460,7 @@ export function PerformancePanel() {
                 ROI {formatPct(compare.mb.roi)}
               </span>
               <span className="tabular-nums text-foreground/90">
-                WR {formatPct(compare.mb.winRate)}
+                WR {(compare.mb.winRate * 100).toFixed(1)}%
               </span>
             </div>
             <div className="text-[12px] text-muted-foreground mt-2">
@@ -440,11 +513,12 @@ export function PerformancePanel() {
           Default <strong className="text-foreground/80">settlement day</strong>{" "}
           uses <code className="text-[10px]">updated_at → Europe/Oslo</code> so
           chart “today” matches risk.today_realized_pl. Match date is optional.
+          Equity legend: click series to hide/show when lines overlap.
         </p>
         <div className="chart-grid lg:grid-cols-2">
           <ChartPanel
             title="Cumulative equity"
-            subtitle={`HWM · DD% · ${dateMode === "settlement" ? "settlement day" : "match date"}`}
+            subtitle={`HWM · DD% · ${dateMode === "settlement" ? "settlement day" : "match date"} · click legend to toggle`}
             option={charts.equity}
             height={320}
             accent="teal"
@@ -472,18 +546,23 @@ export function PerformancePanel() {
       {/* Rolling form */}
       <section className="page-section">
         <div className="page-section-title">Rolling form</div>
+        <p className="text-[11px] text-muted-foreground mb-3">
+          Series starts after the {ROLLING_WINDOW}-bet window fills (or after{" "}
+          {ROLLING_MIN_N} when the book is still short). Win rate is solid gold;
+          ROI is dashed indigo.
+        </p>
         <div className="chart-grid lg:grid-cols-2">
           <ChartPanel
-            title="Rolling win rate (20 bets)"
+            title={`Rolling win rate (${ROLLING_WINDOW} bets)`}
             option={charts.wr}
             height={240}
-            accent="cyan"
+            accent="teal"
           />
           <ChartPanel
-            title="Rolling ROI (20 bets)"
+            title={`Rolling ROI (${ROLLING_WINDOW} bets)`}
             option={charts.roi}
             height={240}
-            accent="teal"
+            accent="violet"
           />
         </div>
       </section>
@@ -534,144 +613,136 @@ export function PerformancePanel() {
       {/* Calendar — always visible */}
       <section className="page-section">
         <div className="page-section-title">Calendar</div>
-        <ChartPanel
-          title="Performance calendar"
-          subtitle={`Click a day → tickets (${dateMode === "settlement" ? "settlement day" : "match date"})`}
-          option={charts.cal}
-          height={260}
-          accent="cyan"
-          onEvents={{
-            click: (params: unknown) => {
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const p = params as any;
-              const raw = (p?.data?.[0] || p?.value?.[0] || p?.name) as
-                | string
-                | undefined;
-              if (raw && /^\d{4}-\d{2}-\d{2}/.test(String(raw))) {
-                drill("date", String(raw).slice(0, 10));
-              }
-            },
-          }}
-        />
+        {charts.calEmpty ? (
+          <EmptyState
+            title="No settled days yet"
+            description="Settle tickets to populate the performance calendar. Colour scale runs coral (loss) → slate (flat) → teal (profit)."
+            tone="neutral"
+            compact
+          />
+        ) : (
+          <ChartPanel
+            title="Performance calendar"
+            subtitle={`Click a day → tickets (${dateMode === "settlement" ? "settlement day" : "match date"}) · coral loss / teal profit`}
+            option={charts.cal}
+            height={260}
+            accent="cyan"
+            onEvents={{
+              click: (params: unknown) => {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const p = params as any;
+                const raw = (p?.data?.[0] || p?.value?.[0] || p?.name) as
+                  | string
+                  | undefined;
+                if (raw && /^\d{4}-\d{2}-\d{2}/.test(String(raw))) {
+                  drill("date", String(raw).slice(0, 10));
+                }
+              },
+            }}
+          />
+        )}
       </section>
 
-      {/* Accordion: more distributions & segments */}
-      <div className="glass rounded-2xl overflow-hidden holo-border">
-        <button
-          type="button"
-          onClick={() => setMoreOpen((v) => !v)}
-          className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-white/[0.02] transition-colors"
-        >
-          <div>
-            <div className="text-sm font-semibold">
-              More distributions &amp; segments
-            </div>
-            <p className="text-[11px] text-muted-foreground mt-0.5">
-              Histograms · sport · market · phase · grade · high-odds
-            </p>
+      {/* More distributions — CollapsibleSection with preview when collapsed */}
+      <CollapsibleSection
+        title="More distributions & segments"
+        preview="Histograms · sport · market · phase · grade · high-odds split"
+        open={moreOpen}
+        onOpenChange={setMoreOpen}
+        className="glass holo-border !bg-transparent"
+      >
+        <div className="space-y-4">
+          <div className="chart-grid lg:grid-cols-3">
+            <ChartPanel
+              title="Odds distribution"
+              option={charts.oddsHist}
+              height={220}
+              accent="violet"
+            />
+            <ChartPanel
+              title="Stake distribution"
+              option={charts.stakeHist}
+              height={220}
+              accent="cyan"
+            />
+            <ChartPanel
+              title="P/L distribution"
+              option={charts.plHist}
+              height={220}
+              accent="teal"
+            />
           </div>
-          <ChevronDown
-            className={cn(
-              "h-4 w-4 text-muted-foreground transition-transform shrink-0",
-              moreOpen && "rotate-180"
-            )}
-          />
-        </button>
-
-        {moreOpen && (
-          <div className="px-3 pb-4 border-t border-white/[0.05] space-y-4 pt-4">
-            <div className="chart-grid lg:grid-cols-3">
-              <ChartPanel
-                title="Odds distribution"
-                option={charts.oddsHist}
-                height={220}
-                accent="violet"
-              />
-              <ChartPanel
-                title="Stake distribution"
-                option={charts.stakeHist}
-                height={220}
-                accent="cyan"
-              />
-              <ChartPanel
-                title="P/L distribution"
-                option={charts.plHist}
-                height={220}
-                accent="teal"
-              />
-            </div>
-            <div className="chart-grid lg:grid-cols-2">
-              <ChartPanel
-                title="P/L by sport"
-                subtitle="Click → forensic"
-                option={charts.sport}
-                height={260}
-                accent="cyan"
-                onEvents={{
-                  click: (params: unknown) => {
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    const name = (params as any)?.name as string | undefined;
-                    if (name) drill("sport", name, `Sport: ${name}`);
-                  },
-                }}
-              />
-              <ChartPanel
-                title="P/L by market family"
-                subtitle="Click → forensic"
-                option={charts.market}
-                height={260}
-                accent="teal"
-                onEvents={{
-                  click: (params: unknown) => {
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    const name = (params as any)?.name as string | undefined;
-                    if (name) drill("market_family", name, `Market: ${name}`);
-                  },
-                }}
-              />
-              <ChartPanel
-                title="ROI by phase"
-                option={charts.phase}
-                height={240}
-                accent="violet"
-                onEvents={{
-                  click: (params: unknown) => {
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    const name = (params as any)?.name as string | undefined;
-                    if (name) drill("phase", name, `Phase: ${name}`);
-                  },
-                }}
-              />
-              <ChartPanel
-                title="P/L by research grade"
-                option={charts.grade}
-                height={240}
-                accent="cyan"
-                onEvents={{
-                  click: (params: unknown) => {
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    const name = (params as any)?.name as string | undefined;
-                    if (name) drill("research_grade", name, `Grade: ${name}`);
-                  },
-                }}
-              />
-              <ChartPanel
-                title="High-odds vs normal"
-                option={charts.highOdds}
-                height={240}
-                accent="teal"
-                onEvents={{
-                  click: (params: unknown) => {
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    const name = (params as any)?.name as string | undefined;
-                    if (name) drill("high_odds", name, name);
-                  },
-                }}
-              />
-            </div>
+          <div className="chart-grid lg:grid-cols-2">
+            <ChartPanel
+              title="P/L by sport"
+              subtitle="Click → forensic"
+              option={charts.sport}
+              height={260}
+              accent="cyan"
+              onEvents={{
+                click: (params: unknown) => {
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  const name = (params as any)?.name as string | undefined;
+                  if (name) drill("sport", name, `Sport: ${name}`);
+                },
+              }}
+            />
+            <ChartPanel
+              title="P/L by market family"
+              subtitle="Click → forensic"
+              option={charts.market}
+              height={260}
+              accent="teal"
+              onEvents={{
+                click: (params: unknown) => {
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  const name = (params as any)?.name as string | undefined;
+                  if (name) drill("market_family", name, `Market: ${name}`);
+                },
+              }}
+            />
+            <ChartPanel
+              title="ROI by phase"
+              option={charts.phase}
+              height={240}
+              accent="violet"
+              onEvents={{
+                click: (params: unknown) => {
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  const name = (params as any)?.name as string | undefined;
+                  if (name) drill("phase", name, `Phase: ${name}`);
+                },
+              }}
+            />
+            <ChartPanel
+              title="P/L by research grade"
+              option={charts.grade}
+              height={240}
+              accent="cyan"
+              onEvents={{
+                click: (params: unknown) => {
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  const name = (params as any)?.name as string | undefined;
+                  if (name) drill("research_grade", name, `Grade: ${name}`);
+                },
+              }}
+            />
+            <ChartPanel
+              title="High-odds vs normal"
+              option={charts.highOdds}
+              height={240}
+              accent="teal"
+              onEvents={{
+                click: (params: unknown) => {
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  const name = (params as any)?.name as string | undefined;
+                  if (name) drill("high_odds", name, name);
+                },
+              }}
+            />
           </div>
-        )}
-      </div>
+        </div>
+      </CollapsibleSection>
     </div>
   );
 }

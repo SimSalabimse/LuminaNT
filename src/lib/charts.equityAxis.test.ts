@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  DAILY_PL_MIN_SPAN,
+  dailyPlAxisBounds,
   drawdownAxisMax,
   equityAxisBounds,
   isSparseCategoryCount,
@@ -35,6 +37,21 @@ describe("drawdownAxisMax", () => {
     expect(drawdownAxisMax([2.1])).toBe(5);
     expect(drawdownAxisMax([4.2])).toBe(10);
     expect(drawdownAxisMax([11])).toBeGreaterThanOrEqual(12);
+  });
+});
+
+describe("dailyPlAxisBounds", () => {
+  it("floors tiny early-era bars so ±0.80 NOK is not a hairline", () => {
+    const b = dailyPlAxisBounds([0.8, -0.5]);
+    expect(b.max - b.min).toBeGreaterThanOrEqual(DAILY_PL_MIN_SPAN);
+    expect(b.min).toBeLessThan(0);
+    expect(b.max).toBeGreaterThan(0);
+  });
+
+  it("expands for large day P/L", () => {
+    const b = dailyPlAxisBounds([40, -25]);
+    expect(b.max).toBeGreaterThanOrEqual(40);
+    expect(b.min).toBeLessThanOrEqual(-25);
   });
 });
 

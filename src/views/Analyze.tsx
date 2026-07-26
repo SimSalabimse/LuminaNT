@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { BarChart3, Crosshair, X } from "lucide-react";
 import { useAppStore } from "@/stores/app-store";
-import { useScopeBets } from "@/hooks/use-tracker-data";
+import { useScopeBets, useScopeMetrics } from "@/hooks/use-tracker-data";
 import { useDataStore } from "@/stores/data-store";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -21,6 +21,7 @@ export function Analyze() {
   const setFilterScope = useAppStore((s) => s.setFilterScope);
   const setToast = useAppStore((s) => s.setToast);
   const scoped = useScopeBets();
+  const metrics = useScopeMetrics();
   const allBets = useDataStore((s) => s.bets);
   const filters = useDataStore((s) => s.filters);
   const clearForensic = useDataStore((s) => s.clearForensic);
@@ -32,14 +33,18 @@ export function Analyze() {
     (filters.betIds?.length || 0) > 0 ||
     (filters.forensicTrail?.length || 0) > 0;
 
-  const trailLabel =
-    (filters.forensicTrail || []).map((t) => t.label).join(" › ") ||
-    (filters.betIds?.length
-      ? `${filters.betIds.length} tickets`
-      : "");
+  const trailSteps =
+    (filters.forensicTrail || []).map((t) => t.label).filter(Boolean) || [];
+  const trailLabel = trailSteps.join(" › ");
+  const forensicTicketCount =
+    filters.betIds?.length ||
+    (forensicActive ? scoped.length : 0);
 
   /** Forensic is “live” for charts only when Filtered is selected */
   const chartsNarrowed = forensicActive && filterScope === "filtered";
+
+  const scopeLabel = filterScope === "full" ? "Full book" : "Filtered";
+  const scopeCounts = `${metrics.settledCount} settled · ${metrics.pendingCount} open`;
 
   return (
     <div className="page-shell !max-w-[1720px] !space-y-4">
@@ -49,7 +54,17 @@ export function Analyze() {
           <p className="page-subtitle">
             Performance &amp; calibration · forensic drill to Ledger
             {" · "}
-            <span className="text-foreground/90">{scoped.length} bets in scope</span>
+            <span
+              className={
+                filterScope === "full" ? "text-primary" : "text-foreground/90"
+              }
+            >
+              {scopeLabel}
+            </span>
+            {" · "}
+            <span className="text-foreground/90">
+              {scoped.length} ticket{scoped.length === 1 ? "" : "s"}
+            </span>
             {allBets.length !== scoped.length && (
               <span className="text-muted-foreground">
                 {" "}
@@ -57,9 +72,7 @@ export function Analyze() {
               </span>
             )}
             {" · "}
-            <span className={filterScope === "full" ? "text-primary" : "text-muted-foreground"}>
-              {filterScope === "full" ? "Full book" : "Filtered"}
-            </span>
+            <span className="text-muted-foreground">{scopeCounts}</span>
           </p>
         </div>
 
@@ -90,22 +103,30 @@ export function Analyze() {
           )}
         >
           <span className="font-semibold shrink-0">
-            {chartsNarrowed ? "Charts narrowed by forensic" : "Forensic trail stored"}
+            {chartsNarrowed
+              ? "Charts narrowed to forensic selection"
+              : "Forensic selection stored (not applied)"}
           </span>
-          {trailLabel && (
-            <span className="font-medium truncate max-w-[min(100%,420px)]">
-              {trailLabel}
+          {trailLabel ? (
+            <span className="font-medium truncate max-w-[min(100%,480px)]">
+              Path: {trailLabel}
             </span>
-          )}
-          {filters.betIds && filters.betIds.length > 0 && (
-            <span className="font-mono opacity-80">
-              {filters.betIds.length} bet_ids
+          ) : filters.betIds && filters.betIds.length > 0 ? (
+            <span className="font-medium">
+              {filters.betIds.length} selected ticket
+              {filters.betIds.length === 1 ? "" : "s"}
+            </span>
+          ) : null}
+          {forensicTicketCount > 0 && trailLabel && (
+            <span className="opacity-80">
+              · {forensicTicketCount} ticket
+              {forensicTicketCount === 1 ? "" : "s"}
             </span>
           )}
           {forensicActive && filterScope === "full" && (
             <span className="text-muted-foreground">
-              Full book is on — charts show entire ledger. Switch to Filtered to
-              apply forensic grain.
+              Full book is on — charts show the entire ledger. Switch to Filtered
+              to apply this selection.
             </span>
           )}
           <div className="flex flex-wrap gap-1.5 ml-auto">

@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { BookOpen, Crosshair, HelpCircle, MousePointerClick } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { AlertTriangle, BookOpen, Crosshair, HelpCircle, MousePointerClick } from "lucide-react";
 import { useDataStore } from "@/stores/data-store";
 import { useAppStore } from "@/stores/app-store";
 import { analyzeCalibration, type GroupMetrics } from "@/lib/calibration";
@@ -10,12 +10,17 @@ import type { CalRow } from "@/lib/calibration";
 import { ChartPanel } from "@/components/charts/ChartPanel";
 import { reliabilityChartOption } from "@/lib/charts";
 import { EmptyState } from "@/components/layout/EmptyState";
+import { SmallNBadge } from "@/components/layout/SmallNBadge";
+import { MetricLabel } from "@/components/layout/MetricLabel";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { isTauri } from "@/lib/tauri";
+
+/** Bankroll phases we expect to see eventually — show “no data yet” when missing. */
+const EXPECTED_PHASES = ["Exploration", "Survival", "Normal", "1A", "1B", "2", "3", "4", "5"];
 
 function ForceProcessReviewButton({
   defaultSport,
@@ -164,12 +169,14 @@ function Metric({
   sub,
   tone,
   tip,
+  badge,
 }: {
   label: string;
   value: string;
   sub?: string;
   tone?: "good" | "bad" | "neutral";
   tip?: string;
+  badge?: ReactNode;
 }) {
   const color =
     tone === "good"
@@ -179,9 +186,9 @@ function Metric({
         : "text-foreground";
   return (
     <div className="rounded-lg border border-white/[0.08] bg-card/60 px-3 py-2.5 min-w-0">
-      <div className="section-label flex items-center gap-1.5">
-        {label}
-        {tip && <InfoTip text={tip} />}
+      <div className="section-label flex items-center gap-1.5 flex-wrap">
+        {tip ? <MetricLabel label={label} tooltip={tip} /> : label}
+        {badge}
       </div>
       <div
         className={cn(
@@ -203,22 +210,55 @@ function GroupTable({
   data,
   onDrill,
   titleTip,
+  emptyHint,
+  expectedKeys,
 }: {
   title: string;
   data: Record<string, GroupMetrics>;
   onDrill: (label: string, ids: string[]) => void;
   titleTip?: string;
+  /** Shown when no groups at all */
+  emptyHint?: string;
+  /** Keys that should appear even when empty (“no data yet”) */
+  expectedKeys?: string[];
 }) {
   const rows = Object.entries(data).sort((a, b) => b[1].n - a[1].n);
+  const presentLower = new Set(
+    Object.keys(data).map((k) => k.trim().toLowerCase())
+  );
+  const missing = (expectedKeys || []).filter(
+    (k) => !presentLower.has(k.trim().toLowerCase())
+  );
+
   if (!rows.length) {
     return (
       <div className="rounded-xl border border-white/[0.08] bg-card/50 p-4">
-        <h3 className="text-sm font-semibold mb-2">{title}</h3>
+        <h3 className="text-sm font-semibold mb-2 flex items-center gap-2">
+          {title}
+          {titleTip && <InfoTip text={titleTip} />}
+        </h3>
         <EmptyState
           compact
-          title="No rows"
-          description="No calibrated bets in this group yet."
+          tone="neutral"
+          title="No data yet"
+          description={
+            emptyHint ||
+            "No calibrated bets in this group yet. Settle researched tickets with p_model."
+          }
         />
+        {missing.length > 0 && (
+          <ul className="mt-2 space-y-1">
+            {missing.slice(0, 6).map((k) => (
+              <li
+                key={k}
+                className="text-[11px] text-muted-foreground flex items-center gap-2"
+              >
+                <span className="font-medium text-foreground/80">{k}</span>
+                <span className="opacity-70">— no data yet</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     );
   }
@@ -233,6 +273,7 @@ function GroupTable({
       </h3>
       <p className="text-[10px] text-muted-foreground mb-2">
         Residual: Bias = mean(p_model) − win rate. Positive = overconfident.
+        Small-n rows are flagged — do not treat extreme % as decision-grade.
       </p>
       <table className="data-table">
         <thead>
@@ -246,40 +287,101 @@ function GroupTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map(([name, s]) => (
-            <tr
-              key={name}
-              className="cursor-pointer hover:bg-white/[0.03]"
-              onClick={() => onDrill(`${title}: ${name}`, s.betIds)}
-            >
-              <td className="font-medium">{name}</td>
-              <td className="text-right font-mono tabular-nums">{s.n}</td>
-              <td className="text-right font-mono tabular-nums">
-                {s.brier.toFixed(3)}
-              </td>
-              <td
+          {rows.map(([name, s]) => {
+            const thin = s.n < 10;
+            const single = s.n === 1;
+            return (
+              <tr
+                key={name}
                 className={cn(
-                  "text-right font-mono tabular-nums",
-                  s.bias > 0.05
-                    ? "text-loss"
-                    : s.bias < -0.05
-                      ? "text-profit"
-                      : ""
+                  "cursor-pointer hover:bg-white/[0.03]",
+                  single && "opacity-80"
                 )}
+                onClick={() => onDrill(`${title}: ${name}`, s.betIds)}
               >
-                {s.bias > 0 ? "+" : ""}
-                {s.bias.toFixed(3)}
-              </td>
-              <td className="text-right font-mono tabular-nums">
-                {(s.mean_p * 100).toFixed(1)}%
-              </td>
-              <td className="text-right font-mono tabular-nums">
-                {(s.winrate * 100).toFixed(1)}%
-              </td>
-            </tr>
-          ))}
+                <td className="font-medium">
+                  <span className="inline-flex items-center gap-1.5 flex-wrap">
+                    {name}
+                    {single && (
+                      <Badge
+                        variant="warning"
+                        className="font-mono text-[9px] font-semibold"
+                        title="n=1 — single observation, not decision-grade"
+                      >
+                        n=1
+                      </Badge>
+                    )}
+                    {!single && <SmallNBadge n={s.n} threshold={10} />}
+                  </span>
+                </td>
+                <td
+                  className={cn(
+                    "text-right font-mono tabular-nums",
+                    thin && "text-pending"
+                  )}
+                >
+                  {s.n}
+                </td>
+                <td
+                  className={cn(
+                    "text-right font-mono tabular-nums",
+                    thin && "text-muted-foreground"
+                  )}
+                >
+                  {s.brier.toFixed(3)}
+                </td>
+                <td
+                  className={cn(
+                    "text-right font-mono tabular-nums",
+                    !thin &&
+                      (s.bias > 0.05
+                        ? "text-loss"
+                        : s.bias < -0.05
+                          ? "text-profit"
+                          : ""),
+                    thin && "text-muted-foreground"
+                  )}
+                >
+                  {s.bias > 0 ? "+" : ""}
+                  {s.bias.toFixed(3)}
+                </td>
+                <td
+                  className={cn(
+                    "text-right font-mono tabular-nums",
+                    thin && "text-muted-foreground"
+                  )}
+                >
+                  {(s.mean_p * 100).toFixed(1)}%
+                </td>
+                <td
+                  className={cn(
+                    "text-right font-mono tabular-nums",
+                    thin && "text-muted-foreground"
+                  )}
+                >
+                  {(s.winrate * 100).toFixed(1)}%
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
+      {missing.length > 0 && (
+        <div className="mt-3 pt-2 border-t border-white/[0.06]">
+          <div className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">
+            Missing in sample
+          </div>
+          <ul className="space-y-0.5">
+            {missing.slice(0, 8).map((k) => (
+              <li key={k} className="text-[11px] text-muted-foreground">
+                <span className="font-medium text-foreground/75">{k}</span>
+                {" — "}
+                no data yet
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }
@@ -303,6 +405,18 @@ export function CalibrationPanel() {
     () => reliabilityChartOption(report.reliability_bins),
     [report.reliability_bins]
   );
+
+  const emptyBins = useMemo(
+    () => report.reliability_bins.filter((b) => b.n === 0),
+    [report.reliability_bins]
+  );
+  const filledBins = useMemo(
+    () => report.reliability_bins.filter((b) => b.n > 0),
+    [report.reliability_bins]
+  );
+
+  const unstable = report.n > 0 && report.n < 20;
+  const veryThin = report.n > 0 && report.n < 10;
 
   const drill = (label: string, betIds: string[]) => {
     if (!betIds.length) return;
@@ -410,16 +524,46 @@ export function CalibrationPanel() {
         />
       ) : (
         <>
-          {report.n > 0 && report.n < 20 && (
+          {/* Prominent unstable / small-n warning */}
+          {unstable && (
             <div
-              role="status"
-              className="rounded-xl border border-pending/35 bg-pending/10 px-4 py-2.5 text-[12px] text-pending font-medium leading-relaxed"
+              role="alert"
+              className={cn(
+                "rounded-xl border px-4 py-3 flex gap-3 items-start",
+                veryThin
+                  ? "border-pending/50 bg-pending/15 shadow-[0_0_24px_-8px_hsl(var(--pending)/0.45)]"
+                  : "border-pending/35 bg-pending/10"
+              )}
             >
-              Caution — usable sample n={report.n} is under 20. Treat Brier /
-              bias as directional only until the set grows; do not over-react on
-              single-bucket noise.
+              <AlertTriangle
+                className={cn(
+                  "h-5 w-5 shrink-0 mt-0.5",
+                  veryThin ? "text-pending" : "text-pending/90"
+                )}
+              />
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-semibold text-pending tracking-tight">
+                    {veryThin
+                      ? "Unstable sample — do not change process yet"
+                      : "Thin sample — treat scores as directional only"}
+                  </span>
+                  <SmallNBadge
+                    n={report.n}
+                    threshold={20}
+                    label={`n=${report.n} · low sample`}
+                  />
+                </div>
+                <p className="text-[12px] text-pending/95 leading-relaxed">
+                  Usable calibration n={report.n}
+                  {report.n < 20 ? " is under 20" : ""}. Brier, bias, and
+                  single-bin gaps are noisy until n≥30–50. Do not raise stakes or
+                  over-react on one bucket.
+                </p>
+              </div>
             </div>
           )}
+
           {/* Key metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
             <Metric
@@ -432,6 +576,7 @@ export function CalibrationPanel() {
               }
               tip="How many finished bets are in this set. Small n → don't over-react."
               tone={report.n < 20 ? "neutral" : "good"}
+              badge={<SmallNBadge n={report.n} threshold={20} />}
             />
             <Metric
               label="Brier"
@@ -439,11 +584,13 @@ export function CalibrationPanel() {
               sub="lower = better"
               tip="Average squared prediction error. 0 perfect; ~0.25 weak at 50/50."
               tone={
-                report.brier != null && report.brier < 0.22
-                  ? "good"
-                  : report.brier != null && report.brier > 0.28
-                    ? "bad"
-                    : "neutral"
+                unstable
+                  ? "neutral"
+                  : report.brier != null && report.brier < 0.22
+                    ? "good"
+                    : report.brier != null && report.brier > 0.28
+                      ? "bad"
+                      : "neutral"
               }
             />
             <Metric
@@ -468,7 +615,7 @@ export function CalibrationPanel() {
                   ? `${(report.base_rate_wins * 100).toFixed(1)}%`
                   : "—"
               }
-              tip="What fraction of these bets actually won."
+              tip="What fraction of these bets actually won (settled with p_model only)."
             />
             <Metric
               label="Bias"
@@ -478,15 +625,17 @@ export function CalibrationPanel() {
                   : "—"
               }
               sub={
-                report.bias_p_minus_y != null &&
-                Math.abs(report.bias_p_minus_y) < 0.05
-                  ? "roughly well calibrated"
-                  : report.bias_p_minus_y != null && report.bias_p_minus_y > 0
-                    ? "overconfident"
-                    : "underconfident / variance"
+                unstable
+                  ? "unstable at this n"
+                  : report.bias_p_minus_y != null &&
+                      Math.abs(report.bias_p_minus_y) < 0.05
+                    ? "roughly well calibrated"
+                    : report.bias_p_minus_y != null && report.bias_p_minus_y > 0
+                      ? "overconfident"
+                      : "underconfident / variance"
               }
               tip="Average (predicted − actual). Positive ≈ overconfident."
-              tone={biasTone}
+              tone={unstable ? "neutral" : biasTone}
             />
           </div>
 
@@ -506,7 +655,7 @@ export function CalibrationPanel() {
                 </p>
                 <ul className="space-y-1">
                   {report.force_review.slice(0, 6).map((f) => (
-                    <li key={`${f.dim}-${f.key}`}>
+                    <li key={`${f.dim}-${f.key}`} className="flex items-center gap-2 flex-wrap">
                       <button
                         type="button"
                         className="text-[12px] text-left text-foreground hover:text-primary underline-offset-2 hover:underline"
@@ -515,6 +664,7 @@ export function CalibrationPanel() {
                       >
                         {f.label}
                       </button>
+                      <SmallNBadge n={f.n} threshold={10} />
                     </li>
                   ))}
                 </ul>
@@ -538,7 +688,7 @@ export function CalibrationPanel() {
           <div className="grid lg:grid-cols-2 gap-3">
             <ChartPanel
               title="Reliability diagram"
-              subtitle="X = predicted · Y = actual · diagonal = perfect · click bubble → tickets"
+              subtitle="X = predicted · Y = actual · diagonal = perfect · thin bins muted · click bubble → tickets"
               option={relOption}
               height={320}
               accent="violet"
@@ -560,46 +710,105 @@ export function CalibrationPanel() {
               </h3>
               <p className="text-[11px] text-muted-foreground mb-2">
                 Gap = predicted − actual. Large positive → too optimistic.
+                {emptyBins.length > 0 && (
+                  <>
+                    {" "}
+                    <span className="text-muted-foreground/90">
+                      {emptyBins.length} empty bin
+                      {emptyBins.length === 1 ? "" : "s"} (no bets in range).
+                    </span>
+                  </>
+                )}
               </p>
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Predicted range</th>
-                    <th className="!text-right">n</th>
-                    <th className="!text-right">Avg predicted</th>
-                    <th className="!text-right">Actual wins</th>
-                    <th className="!text-right">Gap</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {report.reliability_bins.map((b) => (
-                    <tr
-                      key={b.bin}
-                      className={cn(b.n > 0 && "cursor-pointer")}
-                      onClick={() => b.n > 0 && drill(`Bin ${b.bin}`, b.betIds)}
-                    >
-                      <td className="font-mono">{b.bin}</td>
-                      <td className="text-right font-mono">{b.n}</td>
-                      <td className="text-right font-mono">
-                        {b.mean_p != null ? formatPct(b.mean_p) : "—"}
-                      </td>
-                      <td className="text-right font-mono">
-                        {b.emp_rate != null ? formatPct(b.emp_rate) : "—"}
-                      </td>
-                      <td
-                        className={cn(
-                          "text-right font-mono",
-                          b.gap != null && Math.abs(b.gap) > 0.1 ? "text-loss" : ""
-                        )}
-                      >
-                        {b.gap != null
-                          ? `${b.gap > 0 ? "+" : ""}${b.gap.toFixed(3)}`
-                          : "—"}
-                      </td>
+              {filledBins.length === 0 ? (
+                <EmptyState
+                  compact
+                  tone="neutral"
+                  title="No filled probability bins"
+                  description="Settled bets with p_model will land in bins by predicted probability."
+                />
+              ) : (
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Predicted range</th>
+                      <th className="!text-right">n</th>
+                      <th className="!text-right">Avg predicted</th>
+                      <th className="!text-right">Actual wins</th>
+                      <th className="!text-right">Gap</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {report.reliability_bins.map((b) => {
+                      const empty = b.n === 0;
+                      const single = b.n === 1;
+                      const thin = b.n > 0 && b.n < 10;
+                      return (
+                        <tr
+                          key={b.bin}
+                          className={cn(
+                            b.n > 0 && "cursor-pointer",
+                            empty && "opacity-50"
+                          )}
+                          onClick={() =>
+                            b.n > 0 && drill(`Bin ${b.bin}`, b.betIds)
+                          }
+                        >
+                          <td className="font-mono">
+                            <span className="inline-flex items-center gap-1.5 flex-wrap">
+                              {b.bin}
+                              {empty && (
+                                <span className="text-[10px] text-muted-foreground font-sans">
+                                  empty
+                                </span>
+                              )}
+                              {single && (
+                                <Badge
+                                  variant="warning"
+                                  className="font-mono text-[9px]"
+                                >
+                                  n=1
+                                </Badge>
+                              )}
+                              {!single && thin && (
+                                <SmallNBadge n={b.n} threshold={10} />
+                              )}
+                            </span>
+                          </td>
+                          <td
+                            className={cn(
+                              "text-right font-mono",
+                              thin && "text-pending"
+                            )}
+                          >
+                            {empty ? "—" : b.n}
+                          </td>
+                          <td className="text-right font-mono">
+                            {b.mean_p != null ? formatPct(b.mean_p) : "—"}
+                          </td>
+                          <td className="text-right font-mono">
+                            {b.emp_rate != null ? formatPct(b.emp_rate) : "—"}
+                          </td>
+                          <td
+                            className={cn(
+                              "text-right font-mono",
+                              b.gap != null &&
+                                Math.abs(b.gap) > 0.1 &&
+                                b.n >= 5
+                                ? "text-loss"
+                                : ""
+                            )}
+                          >
+                            {b.gap != null
+                              ? `${b.gap > 0 ? "+" : ""}${b.gap.toFixed(3)}`
+                              : "—"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
             </div>
           </div>
 
@@ -629,12 +838,16 @@ export function CalibrationPanel() {
               data={report.by_phase}
               onDrill={drill}
               titleTip="Bankroll phase when the bet was placed."
+              emptyHint="No phase tags on calibrated rows yet."
+              expectedKeys={EXPECTED_PHASES}
             />
             <GroupTable
               title="By research grade"
               data={report.by_grade}
               onDrill={drill}
               titleTip="Research quality grade (A/B/…)."
+              emptyHint="No research grades on calibrated rows yet."
+              expectedKeys={["A", "B", "C"]}
             />
           </div>
 
