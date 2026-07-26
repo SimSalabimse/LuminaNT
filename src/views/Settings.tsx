@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FolderOpen,
   Save,
@@ -8,7 +8,6 @@ import {
   Loader2,
   FileCode2,
   FlaskConical,
-  ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,6 +35,7 @@ import {
   pickFolder,
   pickFile,
   setPythonCmd,
+  getPythonCmd,
   runNtCommand,
   validateRepo,
 } from "@/lib/tauri";
@@ -115,6 +115,31 @@ export function Settings() {
     () => settingsFingerprint(local) !== settingsFingerprint(settings),
     [local, settings]
   );
+
+  // Keep a ref so unmount / beforeunload see the latest dirty flag
+  const isDirtyRef = useRef(isDirty);
+  isDirtyRef.current = isDirty;
+
+  // Issue 3: warn on leave with unsaved draft (tab close + in-app unmount)
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!isDirtyRef.current) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      if (isDirtyRef.current) {
+        // View unmounted (sidebar/workspace) — draft discarded with local state
+        queueMicrotask(() => {
+          useAppStore
+            .getState()
+            .setToast("Left Settings — unsaved changes discarded");
+        });
+      }
+    };
+  }, []);
 
   const intervalMs = local.watchIntervalMs || 4000;
   const intervalSec = (intervalMs / 1000).toFixed(intervalMs % 1000 === 0 ? 0 : 1);
@@ -200,21 +225,33 @@ export function Settings() {
       setToast("Python test requires the desktop app");
       return;
     }
+    const root = local.repoPath || settings.repoPath;
+    if (!root) {
+      // Do not touch runtime python — draft only until Save
+      setPythonStatus(
+        "Draft only — connect a tracker to probe, then Save to apply"
+      );
+      setToast("Connect a tracker to verify Python; Save to apply path");
+      return;
+    }
+
     setTestingPython(true);
     setPythonStatus(null);
+    // Issue 2: stash runtime python and always restore — Test must not leave
+    // AppState diverged from persisted settings.pythonCmd until Save.
+    let priorCmd = settings.pythonCmd || "python";
     try {
-      await setPythonCmd(cmd);
-      const root = local.repoPath || settings.repoPath;
-      if (!root) {
-        setPythonStatus("Path stored — connect a tracker to verify CLI");
-        setToast("Python path set — connect tracker to fully verify");
-        return;
+      try {
+        priorCmd = (await getPythonCmd()) || priorCmd;
+      } catch {
+        /* fall back to settings */
       }
+      await setPythonCmd(cmd);
       // Spawning the CLI proves the executable exists; exit code may be non-zero.
       const res = await runNtCommand(["status"]);
       if (res.ok) {
-        setPythonStatus(`OK · ${cmd}`);
-        setToast(`Python OK · ${cmd}`);
+        setPythonStatus(`OK · ${cmd} (Save to apply)`);
+        setToast(`Python OK · ${cmd} — Save to apply`);
       } else if (
         /not found|no such file|cannot find|is not recognized|failed to run/i.test(
           `${res.stderr} ${res.stdout} ${res.command}`
@@ -227,19 +264,27 @@ export function Settings() {
         setError(msg);
       } else {
         // Python launched; CLI returned a non-zero status (tracker/config).
-        setPythonStatus(`Runnable · CLI exit ${res.exit_code}`);
-        setToast(`Python runnable · CLI exit ${res.exit_code}`);
+        setPythonStatus(`Runnable · CLI exit ${res.exit_code} (Save to apply)`);
+        setToast(`Python runnable · CLI exit ${res.exit_code} — Save to apply`);
       }
     } catch (e) {
       const msg = formatError(e);
       if (/no repo folder/i.test(msg)) {
-        setPythonStatus("Path stored — connect a tracker to verify CLI");
-        setToast("Python path set — connect tracker to fully verify");
+        setPythonStatus(
+          "Draft only — connect a tracker to probe, then Save to apply"
+        );
+        setToast("Connect a tracker to verify Python; Save to apply path");
       } else {
         setPythonStatus(msg);
         setError(msg);
       }
     } finally {
+      // Always restore prior runtime binding (Save is the only apply path)
+      try {
+        await setPythonCmd(priorCmd);
+      } catch {
+        /* ignore restore failure */
+      }
       setTestingPython(false);
     }
   };
@@ -266,7 +311,9 @@ export function Settings() {
 
   const connectNow = async () => {
     if (!local.repoPath) return;
-    patchSettings({ ...local, demoMode: false });
+    const toConnect = { ...local, demoMode: false as const };
+    patchSettings(toConnect);
+    setLocal((s) => ({ ...s, demoMode: false }));
     try {
       if (isTauri()) {
         const ok = await validateRepo(local.repoPath);
@@ -355,7 +402,17 @@ export function Settings() {
           <Button size="sm" onClick={connectNow}>
             Connect now
           </Button>
-          <Button size="sm" variant="outline" onClick={() => loadDemo()}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={async () => {
+              // Issue 1: loadDemo patches store demoMode:true — sync local draft
+              // so dirty badge / Save cannot wipe demoMode back to false.
+              await loadDemo();
+              setLocal((s) => ({ ...s, demoMode: true }));
+              setRepoValid(null);
+            }}
+          >
             Load demo data
           </Button>
         </div>
@@ -411,7 +468,7 @@ export function Settings() {
           {pythonStatus && (
             <p
               className={`text-xs ${
-                /OK|Runnable|stored/i.test(pythonStatus)
+                /OK|Runnable/i.test(pythonStatus)
                   ? "text-profit"
                   : "text-muted-foreground"
               }`}
@@ -693,15 +750,13 @@ export function Settings() {
               type="button"
               variant="ghost"
               size="sm"
-              className="h-8 gap-1 text-muted-foreground"
+              className="h-8 text-muted-foreground"
               onClick={() => {
-                // In-app docs path (basename for operators); opens help as fallback
+                // Issue 4: honest Help control (not an external/doc file open)
                 useAppStore.getState().setHelpOpen(true);
-                setToast("See Help · Learn & chain for phase / risk docs");
               }}
             >
-              <ExternalLink className="h-3.5 w-3.5" />
-              Docs
+              Help · Learn &amp; chain
             </Button>
           </div>
         </div>
