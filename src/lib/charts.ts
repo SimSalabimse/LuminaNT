@@ -602,7 +602,15 @@ export function edgeDecayOption(
   }
   return {
     backgroundColor: "transparent",
-    grid: { left: 48, right: 16, top: 24, bottom: 28 },
+    grid: { left: 56, right: 20, top: 36, bottom: 40 },
+    legend: {
+      data: ["ROI"],
+      top: 4,
+      right: 8,
+      textStyle: { color: chartText.muted, fontSize: 11 },
+      itemWidth: 14,
+      itemHeight: 8,
+    },
     tooltip: {
       trigger: "axis",
       ...tooltipBase,
@@ -612,16 +620,28 @@ export function edgeDecayOption(
         const i = p?.dataIndex ?? 0;
         const r = rows[i];
         if (!r) return "";
-        return `<b>${r.bucket}</b><br/>ROI ${(r.roi * 100).toFixed(1)}% · n=${r.n} · P/L ${fmt2(r.pl)}`;
+        const plSign = r.pl >= 0 ? "+" : "";
+        return (
+          `<b>${r.bucket}</b> days place → settle` +
+          `<br/>ROI <b>${(r.roi * 100).toFixed(1)}%</b>` +
+          `<br/>n=${r.n} settled` +
+          `<br/>P/L ${plSign}${fmt2(r.pl)} NOK`
+        );
       },
     },
     xAxis: {
       type: "category",
       data: rows.map((r) => r.bucket),
+      name: "Days to settle",
+      nameLocation: "middle",
+      nameGap: 28,
+      nameTextStyle: { color: chartText.muted, fontSize: 11 },
       axisLabel,
     },
     yAxis: {
       type: "value",
+      name: "ROI",
+      nameTextStyle: { color: chartText.muted, fontSize: 11 },
       axisLabel: {
         ...axisLabel,
         formatter: (v: number) => `${(v * 100).toFixed(0)}%`,
@@ -630,6 +650,7 @@ export function edgeDecayOption(
     },
     series: [
       {
+        name: "ROI",
         type: "line",
         data: rows.map((r) => r.roi),
         smooth: true,
@@ -665,10 +686,19 @@ export function sportBreakdownOption(
   const values = top.map((r) =>
     metric === "pl" ? +r.pl.toFixed(2) : r.count
   );
+  const seriesName = metric === "pl" ? "P/L (NOK)" : "Tickets";
   return {
     animationDuration: 700,
     backgroundColor: "transparent",
-    grid: { left: 8, right: 40, top: 8, bottom: 8, containLabel: true },
+    grid: { left: 8, right: 48, top: 28, bottom: 8, containLabel: true },
+    legend: {
+      data: [seriesName],
+      top: 0,
+      right: 4,
+      textStyle: { color: chartText.muted, fontSize: 11 },
+      itemWidth: 12,
+      itemHeight: 8,
+    },
     tooltip: {
       ...tooltipBase,
       trigger: "axis",
@@ -678,17 +708,31 @@ export function sportBreakdownOption(
         const i = params?.[0]?.dataIndex;
         const r = top[i];
         if (!r) return "";
-        return `<b>${r.key}</b><br/>n=${r.count} · P/L ${r.pl >= 0 ? "+" : ""}${fmt2(r.pl)} · ROI ${(r.roi * 100).toFixed(1)}%`;
+        return (
+          `<b>${r.key}</b>` +
+          `<br/>n=${r.count} settled` +
+          `<br/>P/L ${r.pl >= 0 ? "+" : ""}${fmt2(r.pl)} NOK` +
+          `<br/>ROI ${(r.roi * 100).toFixed(1)}%`
+        );
       },
     },
     xAxis: {
       type: "value",
-      axisLabel: { show: false },
-      splitLine: { show: false },
+      name: metric === "pl" ? "P/L (NOK)" : "n",
+      nameLocation: "end",
+      nameTextStyle: { color: chartText.muted, fontSize: 11, padding: [0, 0, 0, 4] },
+      axisLabel: {
+        ...axisLabel,
+        fontSize: 11,
+        formatter: (v: number) => (metric === "pl" ? fmt2(v) : String(v)),
+      },
+      splitLine,
       axisLine: { show: false },
     },
     yAxis: {
       type: "category",
+      name: "Sport",
+      nameTextStyle: { color: chartText.muted, fontSize: 11 },
       data: top.map((r) => r.key),
       axisLabel: {
         color: chartText.label,
@@ -702,6 +746,7 @@ export function sportBreakdownOption(
     },
     series: [
       {
+        name: seriesName,
         type: "bar",
         data: values.map((v, i) => {
           const sport = top[i]?.key ?? "";

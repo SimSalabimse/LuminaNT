@@ -53,6 +53,7 @@ export function DeskStrip() {
   const setToast = useAppStore((s) => s.setToast);
   const demo = useAppStore((s) => s.settings.demoMode);
   const setView = useAppStore((s) => s.setView);
+  const view = useAppStore((s) => s.view);
   const [secondaryOpen, setSecondaryOpen] = useState(false);
 
   /** Optional RC chip: top recommended shortlist card with a reasoning chain */
@@ -497,7 +498,10 @@ export function DeskStrip() {
             {status.betLabel}
           </span>
           {stranded.stranded && (
-            <span className="text-[8px] text-pending mt-0.5 font-semibold uppercase tracking-wide">
+            <span
+              className="text-[8px] text-pending mt-0.5 font-semibold uppercase tracking-wide"
+              title="Room left under min seat — settle or abandon to free risk (not a freeze)"
+            >
               stranded
             </span>
           )}
@@ -536,17 +540,23 @@ export function DeskStrip() {
         </Button>
       </div>
 
-      {/* Reason when blocked and NORMAL (no mode banner); stranded one-liner under Can Bet */}
-      {((!status.canBet && !modeNotNormal) || stranded.stranded) && (
+      {/*
+        Reason when blocked and NORMAL (no mode banner).
+        Stranded full copy lives on Desk hero only (design §4.1) — strip keeps
+        the chip under Can bet. Off-Desk: one short room-under-min-seat line.
+      */}
+      {((!status.canBet && !modeNotNormal) ||
+        (stranded.stranded && view !== "dashboard")) && (
         <div className="px-4 pb-2.5 -mt-1 space-y-1">
           {!status.canBet && !modeNotNormal && (
             <p className="text-[12px] text-muted-foreground leading-snug max-w-3xl">
               {status.reason}
             </p>
           )}
-          {stranded.stranded && (
+          {stranded.stranded && view !== "dashboard" && (
             <p className="text-[12px] text-pending leading-snug max-w-3xl font-medium">
-              {stranded.label} · min seat 10 NOK · not a freeze
+              Room left under min seat · {formatNokPlain(stranded.amount)} NOK
+              stranded
             </p>
           )}
         </div>

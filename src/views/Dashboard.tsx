@@ -3,7 +3,6 @@ import ReactECharts from "echarts-for-react";
 import {
   ChevronDown,
   Flame,
-  Percent,
   Shield,
   TrendingUp,
   Trophy,
@@ -15,6 +14,8 @@ import {
 import { ChartPanel } from "@/components/charts/ChartPanel";
 import { FluidPlChart } from "@/components/charts/FluidPlChart";
 import { OpenRiskConcentration } from "@/components/dashboard/OpenRiskConcentration";
+import { focusSettleDesk } from "@/components/ops/SettleDesk";
+import { MetricLabel } from "@/components/layout/MetricLabel";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useMemo, useState } from "react";
@@ -42,6 +43,7 @@ import {
   isOpenRisk,
   isSettled,
   resultDisplayLabel,
+  resultBadgeClass,
 } from "@/lib/utils";
 import { isTauri } from "@/lib/tauri";
 import {
@@ -340,10 +342,42 @@ export function Dashboard() {
             <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
               {next.detail}
             </p>
-            {stranded.stranded && (
-              <div className="mt-2 rounded-lg border border-pending/35 bg-pending/10 px-3 py-2 text-[12px] text-pending font-medium">
-                {stranded.label} — cannot fund another NT ticket until settle
-                frees risk. Min seat 10 NOK · not a freeze.
+            {/* Full stranded / wait-for-room callout once on Desk (strip keeps chip only) */}
+            {(stranded.stranded || status.gate === "NO_ROOM") && (
+              <div className="mt-2 rounded-lg border border-pending/35 bg-pending/10 px-3 py-2.5 space-y-2">
+                {stranded.stranded ? (
+                  <p className="text-[12px] text-pending font-medium leading-snug">
+                    {stranded.label} — room left under min seat. Settle or
+                    abandon open tickets to free room. Not a freeze.
+                  </p>
+                ) : (
+                  <p className="text-[12px] text-pending font-medium leading-snug">
+                    Wait for room — settle or abandon open tickets to free room.
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="default"
+                    className="h-8 gap-1.5 text-xs"
+                    onClick={() => {
+                      setView("workflow");
+                      focusSettleDesk();
+                    }}
+                  >
+                    <Trophy className="h-3.5 w-3.5" />
+                    Open Settle
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 gap-1.5 text-xs"
+                    onClick={() => setView("shortlist")}
+                  >
+                    <ListChecks className="h-3.5 w-3.5" />
+                    Free risk
+                  </Button>
+                </div>
               </div>
             )}
             {next.showUnfreeze && (
@@ -357,7 +391,10 @@ export function Dashboard() {
                 Unfreeze now
               </Button>
             )}
-            {!next.showUnfreeze && status.canBet && (
+            {!next.showUnfreeze &&
+              status.canBet &&
+              !stranded.stranded &&
+              status.gate !== "NO_ROOM" && (
               <Button
                 size="sm"
                 variant="ghost"
@@ -371,7 +408,7 @@ export function Dashboard() {
         </div>
       </div>
 
-      {/* Performance KPIs */}
+      {/* Performance KPIs — MetricLabel tooltips only; no Bottles feature */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <KpiCell
           label="Total P/L"
@@ -390,7 +427,7 @@ export function Dashboard() {
         <KpiCell
           label="Win rate"
           value={`${wrPct}%`}
-          hint={`${metrics.wins}W / ${metrics.losses}L`}
+          hint={`${metrics.wins}W/${metrics.losses}L settled · ${pending.length} open`}
           tone="gold"
           onClick={() => setView("bets")}
         />
@@ -445,10 +482,11 @@ export function Dashboard() {
             <div>
               <h3 className="text-sm font-semibold flex items-center gap-2">
                 <span className="inline-block h-2 w-2 rounded-full bg-pending" />
-                Open risk blotter
+                Open tickets by match
               </h3>
               <p className="text-[12px] text-muted-foreground mt-0.5">
-                Pending + ConfirmedPlaced · stakes until settle/abandon
+                Open risk blotter · Pending vs Confirmed · stakes until
+                settle/abandon
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -529,8 +567,15 @@ export function Dashboard() {
                       >
                         {b.selection}
                       </td>
-                      <td className="px-2 py-2.5 text-[11px] text-pending whitespace-nowrap">
-                        {resultDisplayLabel(b.result)}
+                      <td className="px-2 py-2.5 whitespace-nowrap">
+                        <span
+                          className={cn(
+                            "inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold",
+                            resultBadgeClass(b.result)
+                          )}
+                        >
+                          {resultDisplayLabel(b.result)}
+                        </span>
                       </td>
                       <td className="px-2 py-2.5 text-right tabular-nums font-mono text-xs">
                         {Number(b.decimal_odds).toFixed(2)}
@@ -602,8 +647,8 @@ export function Dashboard() {
           </motion.div>
 
           <ChartPanel
-            title="By sport"
-            subtitle="Click bar → forensic · Analyze"
+            title="P/L by sport"
+            subtitle="Settled · click bar → forensic"
             option={sportBreakdownOption(bySport, "pl")}
             height={200}
             accent="teal"
@@ -618,24 +663,21 @@ export function Dashboard() {
         </div>
       </div>
 
-      {/* Secondary signals — progressive disclosure */}
+      {/* Secondary signals — progressive disclosure, low density */}
       <div className="rounded-2xl border border-white/[0.08] bg-card overflow-hidden">
         <button
           type="button"
           onClick={() => setShowFluid((v) => !v)}
-          className="w-full flex items-center justify-between px-5 py-3.5 text-left hover:bg-white/[0.02] transition-colors min-h-[48px]"
+          className="w-full flex items-center justify-between px-5 py-3 text-left hover:bg-white/[0.02] transition-colors min-h-[44px]"
         >
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="text-sm font-semibold">More signals</span>
-            <span className="text-[12px] text-muted-foreground font-mono">
-              Streak{" "}
+            <span className="text-[11px] text-muted-foreground">
               {metrics.currentStreak.type === "—"
-                ? "—"
+                ? "No streak"
                 : `${metrics.currentStreak.count}${metrics.currentStreak.type}`}
               {" · "}
-              Gate {status.betLabel}
-              {" · "}
-              Mode {status.sizeMode}
+              {status.betLabel}
             </span>
           </div>
           <ChevronDown
@@ -646,72 +688,77 @@ export function Dashboard() {
           />
         </button>
         {showFluid && (
-          <div className="border-t border-white/[0.06] px-4 pb-5 pt-4 space-y-4">
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              <div className="rounded-xl border border-white/[0.07] bg-black/25 p-4">
-                <div className="section-label flex items-center gap-1.5">
-                  <Flame className="h-3.5 w-3.5 text-pending" />
-                  Streak
-                </div>
-                <div className="mt-2 text-2xl font-bold tabular-nums">
+          <div className="border-t border-white/[0.06] px-4 pb-4 pt-3 space-y-3">
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
+                <MetricLabel
+                  label={
+                    <span className="inline-flex items-center gap-1.5">
+                      <Flame className="h-3.5 w-3.5 text-pending" />
+                      Streak
+                    </span>
+                  }
+                  tooltip="Current win/loss run from settled results only."
+                />
+                <div className="mt-1.5 text-xl font-bold tabular-nums">
                   {metrics.currentStreak.type === "—"
                     ? "—"
                     : `${metrics.currentStreak.count}${metrics.currentStreak.type}`}
                 </div>
-                <p className="text-[12px] text-muted-foreground mt-1">
+                <p className="text-[11px] text-muted-foreground mt-1">
                   {metrics.bestDay
                     ? `Best ${metrics.bestDay.date}: ${metrics.bestDay.pl >= 0 ? "+" : ""}${metrics.bestDay.pl.toFixed(1)}`
                     : "No settled days yet"}
                 </p>
               </div>
-              <div className="rounded-xl border border-white/[0.07] bg-black/25 p-4">
-                <div className="section-label flex items-center gap-1.5">
-                  <Shield className="h-3.5 w-3.5 text-primary" />
-                  Risk gate
-                </div>
+              <div className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
+                <MetricLabel
+                  label={
+                    <span className="inline-flex items-center gap-1.5">
+                      <Shield className="h-3.5 w-3.5 text-primary" />
+                      Risk gate
+                    </span>
+                  }
+                  tooltip="Engine can-bet gate. Details live in the capital strip and Plan."
+                />
                 <div
                   className={cn(
-                    "mt-2 text-2xl font-bold",
+                    "mt-1.5 text-xl font-bold",
                     status.canBet ? "text-profit" : "text-loss"
                   )}
                 >
                   {status.betLabel}
                 </div>
-                <p className="text-[12px] text-muted-foreground mt-1 leading-snug">
+                <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2 leading-snug">
                   {status.reason}
                 </p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  <span className="chip !text-[10px]">
-                    <Trophy className="h-3 w-3" /> {metrics.wins}W
-                  </span>
-                  <span className="chip !text-[10px]">
-                    <Percent className="h-3 w-3" /> {wrPct}%
-                  </span>
-                  <button
-                    type="button"
-                    className="chip !text-[10px]"
-                    onClick={() => setView("capital")}
-                  >
-                    Plan
-                  </button>
-                </div>
-              </div>
-              <div className="rounded-xl border border-white/[0.07] bg-black/25 p-4 sm:col-span-2 lg:col-span-1">
-                <div className="section-label flex items-center gap-1.5 mb-2">
-                  <TrendingUp className="h-3.5 w-3.5" />
-                  Heatmap · 28d
-                </div>
-                <ChartPanel
-                  title=""
-                  option={heatmapSparkOption(heat)}
-                  height={100}
-                  className="!border-0 !shadow-none !bg-transparent !p-0 !backdrop-blur-none"
-                />
               </div>
             </div>
+            <div className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
+              <MetricLabel
+                label={
+                  <span className="inline-flex items-center gap-1.5">
+                    <TrendingUp className="h-3.5 w-3.5" />
+                    Heatmap · 28d
+                  </span>
+                }
+                tooltip="Daily settled P/L spark for the last 28 calendar days."
+                className="mb-1.5"
+              />
+              <ChartPanel
+                title=""
+                option={heatmapSparkOption(heat)}
+                height={88}
+                className="!border-0 !shadow-none !bg-transparent !p-0 !backdrop-blur-none"
+              />
+            </div>
             <div>
-              <div className="section-label mb-2">Fluid P/L trajectory</div>
-              <FluidPlChart points={equityPts} height={280} className="rounded-xl" />
+              <MetricLabel
+                label="Fluid P/L trajectory"
+                tooltip="Cumulative equity path for the current date mode."
+                className="mb-1.5"
+              />
+              <FluidPlChart points={equityPts} height={220} className="rounded-xl" />
             </div>
           </div>
         )}

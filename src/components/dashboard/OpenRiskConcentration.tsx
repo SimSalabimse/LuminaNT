@@ -7,10 +7,22 @@ import {
   preferOpenRiskBars,
   riskHeatmapOption,
 } from "@/lib/charts";
-import { formatNokPlain, resultDisplayLabel, isOpenRisk } from "@/lib/utils";
+import {
+  formatNokPlain,
+  resultDisplayLabel,
+  resultBadgeClass,
+  isOpenRisk,
+  cn,
+} from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+
+/**
+ * Presentation-only concentration threshold (design §4.1 / Resolved #2).
+ * Badge when a sport's share of open stake exceeds this fraction.
+ * Not an engine gate — label must say "UI hint", never "limit breached".
+ */
+export const UI_OPEN_RISK_SPORT_SHARE_WARN = 0.4;
 
 /**
  * Open-risk concentration — always visible on Desk.
@@ -61,6 +73,17 @@ export function OpenRiskConcentration() {
     const rows = Math.max(1, matrix.sports.length);
     return Math.min(280, Math.max(120, rows * 48 + 48));
   }, [mode, conc.bySport.length, matrix.sports.length]);
+
+  /** Sports over the UI-hint share of total open stake. */
+  const highConcSports = useMemo(() => {
+    if (conc.totalStake <= 0) return [] as { sport: string; share: number }[];
+    return conc.bySport
+      .map((r) => ({
+        sport: r.sport,
+        share: r.stake / conc.totalStake,
+      }))
+      .filter((r) => r.share > UI_OPEN_RISK_SPORT_SHARE_WARN);
+  }, [conc.bySport, conc.totalStake]);
 
   const onSportClick = (sport: string, status?: string) => {
     const ids = allBets
@@ -121,7 +144,8 @@ export function OpenRiskConcentration() {
             Open-risk concentration
           </h3>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            Pending + Confirmed · stake by sport
+            Total open risk {formatNokPlain(conc.totalStake)} NOK · {conc.n}{" "}
+            ticket{conc.n === 1 ? "" : "s"} · Pending + Confirmed
             {forensicActive && (
               <span className="text-primary"> · forensic grain active</span>
             )}
@@ -184,6 +208,19 @@ export function OpenRiskConcentration() {
           <Badge className="bg-pending/15 text-pending border-pending/30 tabular-nums text-[11px] font-mono px-2">
             {formatNokPlain(conc.totalStake)} NOK
           </Badge>
+          {highConcSports.map((h) => (
+            <Badge
+              key={h.sport}
+              variant="outline"
+              className="border-pending/45 text-pending bg-pending/10 text-[10px] font-medium px-2 max-w-[220px]"
+              title={`${h.sport}: ${(h.share * 100).toFixed(0)}% of open stake — presentation-only UI hint, not an engine gate`}
+            >
+              High concentration (UI hint)
+              <span className="ml-1 font-mono opacity-80">
+                {h.sport} {(h.share * 100).toFixed(0)}%
+              </span>
+            </Badge>
+          ))}
         </div>
       </div>
 
@@ -236,6 +273,14 @@ export function OpenRiskConcentration() {
 
         {/* Match table — primary readable detail */}
         <div className="lg:col-span-7 p-0 min-h-0">
+          <div className="px-3 py-2 border-b border-white/[0.06]">
+            <div className="text-[11px] font-semibold tracking-tight">
+              Open tickets by match
+            </div>
+            <p className="text-[10px] text-muted-foreground mt-0.5">
+              Stake ladder · Pending vs Confirmed
+            </p>
+          </div>
           <div className="overflow-auto max-h-[min(320px,50vh)]">
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-card/95 backdrop-blur z-[1]">
@@ -274,8 +319,20 @@ export function OpenRiskConcentration() {
                       <td className="px-2 py-2.5 text-muted-foreground capitalize">
                         {row.sport}
                       </td>
-                      <td className="px-2 py-2.5 text-pending whitespace-nowrap text-[12px] font-medium">
-                        {row.statuses.map(resultDisplayLabel).join(" · ")}
+                      <td className="px-2 py-2.5">
+                        <div className="flex flex-wrap gap-1">
+                          {row.statuses.map((st) => (
+                            <span
+                              key={st}
+                              className={cn(
+                                "inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap",
+                                resultBadgeClass(st)
+                              )}
+                            >
+                              {resultDisplayLabel(st)}
+                            </span>
+                          ))}
+                        </div>
                       </td>
                       <td className="px-2 py-2.5 text-right font-mono tabular-nums text-[13px]">
                         {row.n}
