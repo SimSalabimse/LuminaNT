@@ -280,6 +280,85 @@ export function sortOddsLines(
   return sorted;
 }
 
+/** Board presentation mode: one row per match (default) or flat lines. Session-only. */
+export type OddsBoardMode = "matches" | "lines";
+
+/** One match row for match-grouped odds board (primary line + siblings). */
+export type OddsMatchRow = {
+  event_id: string;
+  match: string;
+  home: string;
+  away: string;
+  sport: string;
+  league: string;
+  kickoff: string;
+  kickoff_iso: string;
+  /** Primary line used for odds column + default selection */
+  primary: OddsLine;
+  /** All lines for this event (after global filter), sorted by market then odds */
+  lines: OddsLine[];
+  marketCount: number;
+  lineCount: number;
+};
+
+/** Prefer match-winner style markets as the board primary line. */
+const PRIMARY_MARKET_RE = /vinner|1x2|match\s*winner|match result/i;
+
+/**
+ * Group filtered/sorted lines by event into match rows with a primary line.
+ * Primary: first line whose market matches winner-style regex, else first in group order.
+ * Match rows sorted by primary kickoff, then match name.
+ */
+export function groupOddsByMatch(lines: OddsLine[]): OddsMatchRow[] {
+  if (!lines.length) return [];
+
+  const groups = new Map<string, OddsLine[]>();
+  for (const line of lines) {
+    const key =
+      (line.event_id || "").trim() ||
+      slugPart(line.match) ||
+      "evt";
+    const list = groups.get(key);
+    if (list) list.push(line);
+    else groups.set(key, [line]);
+  }
+
+  const rows: OddsMatchRow[] = [];
+  for (const [eventId, groupLines] of groups) {
+    const sortedLines = [...groupLines].sort((a, b) => {
+      const m = a.market.localeCompare(b.market);
+      if (m !== 0) return m;
+      return a.decimal_odds - b.decimal_odds;
+    });
+    const primary =
+      groupLines.find((l) => PRIMARY_MARKET_RE.test(l.market || "")) ??
+      groupLines[0];
+    const markets = new Set(sortedLines.map((l) => l.market));
+    rows.push({
+      event_id: eventId,
+      match: primary.match,
+      home: primary.home,
+      away: primary.away,
+      sport: primary.sport,
+      league: primary.league,
+      kickoff: primary.kickoff,
+      kickoff_iso: primary.kickoff_iso,
+      primary,
+      lines: sortedLines,
+      marketCount: markets.size,
+      lineCount: sortedLines.length,
+    });
+  }
+
+  rows.sort((a, b) => {
+    const am = parseKickoffMs(a.primary) ?? 0;
+    const bm = parseKickoffMs(b.primary) ?? 0;
+    if (am !== bm) return am - bm;
+    return a.match.localeCompare(b.match);
+  });
+  return rows;
+}
+
 /** Markdown note for research shortlist / agent handoff */
 export function researchHandoffNote(line: OddsLine): string {
   return [

@@ -20,8 +20,10 @@ import { useDataStore } from "@/stores/data-store";
 import {
   filterOddsLines,
   formatKickoffDisplay,
+  groupOddsByMatch,
   sortOddsLines,
   uniqueOddsField,
+  type OddsBoardMode,
 } from "@/lib/odds";
 import type { OddsLine, OddsTimeWindow } from "@/types";
 import { cn, formatPctPoints, truncate } from "@/lib/utils";
@@ -126,6 +128,11 @@ function OddsDetailPanel({
   onSend: () => void;
   onSelectSibling: (id: string) => void;
 }) {
+  const ko = formatKickoffDisplay(line);
+  const kickoffLabel = ko.secondary
+    ? `${ko.primary} · ${ko.secondary}`
+    : ko.primary;
+
   return (
     <div className="glass-strong rounded-2xl border border-white/[0.08] h-full min-h-0 flex flex-col overflow-hidden">
       <div className="flex items-start justify-between gap-2 p-4 border-b border-white/[0.06]">
@@ -157,9 +164,7 @@ function OddsDetailPanel({
             <div className="text-[10px] uppercase text-muted-foreground">
               Kick-off
             </div>
-            <div className="font-mono mt-0.5">
-              {line.kickoff_iso || line.kickoff || "—"}
-            </div>
+            <div className="font-mono mt-0.5">{kickoffLabel}</div>
           </div>
           <div className="rounded-xl bg-black/25 border border-white/[0.05] p-3">
             <div className="text-[10px] uppercase text-muted-foreground">
@@ -225,7 +230,7 @@ function OddsDetailPanel({
           Send to Research
         </Button>
         <p className="text-[11px] text-muted-foreground text-center">
-          Adds to shortlist · opens Evidence workspace
+          Adds to Research shortlist
         </p>
       </div>
     </div>
@@ -248,6 +253,7 @@ export function Odds() {
   const snapshot = useDataStore((s) => s.snapshot);
 
   const [showFilters, setShowFilters] = useState(true);
+  const [boardMode, setBoardMode] = useState<OddsBoardMode>("matches");
   const [sorting, setSorting] = useState({ id: "kickoff", desc: false });
   const parentRef = useRef<HTMLDivElement>(null);
 
@@ -260,10 +266,15 @@ export function Odds() {
     [odds.lines]
   );
 
-  const rows = useMemo(() => {
+  const filteredLines = useMemo(() => {
     const filtered = filterOddsLines(odds.lines, filters);
     return sortOddsLines(filtered, sorting.id, sorting.desc);
   }, [odds.lines, filters, sorting]);
+
+  const matchRows = useMemo(
+    () => groupOddsByMatch(filteredLines),
+    [filteredLines]
+  );
 
   const selected = useMemo(
     () => odds.lines.find((l) => l.id === selectedId) || null,
@@ -277,13 +288,12 @@ export function Odds() {
       .sort((a, b) => a.decimal_odds - b.decimal_odds);
   }, [odds.lines, selected]);
 
-  const nMatches = useMemo(() => {
-    const set = new Set(rows.map((r) => r.event_id));
-    return set.size;
-  }, [rows]);
+  const nMatches = matchRows.length;
+  const nFilteredLines = filteredLines.length;
+  const rowCount = boardMode === "matches" ? nMatches : nFilteredLines;
 
   const virtualizer = useVirtualizer({
-    count: rows.length,
+    count: rowCount,
     getScrollElement: () => parentRef.current,
     estimateSize: () => 40,
     overscan: 18,
@@ -291,10 +301,10 @@ export function Odds() {
 
   useEffect(() => {
     // Prefer first row selected when opening empty selection with data
-    if (!selectedId && rows.length && !selected) {
+    if (!selectedId && nFilteredLines && !selected) {
       /* leave unselected until click — cleaner scan */
     }
-  }, [selectedId, rows.length, selected]);
+  }, [selectedId, nFilteredLines, selected]);
 
   const onSort = (id: string) => {
     setSorting((s) =>
@@ -331,7 +341,7 @@ export function Odds() {
               {hasFilters && (
                 <span className="text-primary">
                   {" "}
-                  · showing {nMatches} / {rows.length} lines
+                  · showing {nMatches} matches / {nFilteredLines} lines
                 </span>
               )}
             </span>
@@ -356,6 +366,28 @@ export function Odds() {
               Shortlist {shortlist.length}
             </Badge>
           )}
+          <div className="inline-flex items-center rounded-md border border-border p-0.5">
+            {(
+              [
+                { id: "matches" as const, label: "Matches" },
+                { id: "lines" as const, label: "Lines" },
+              ] as const
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setBoardMode(m.id)}
+                className={cn(
+                  "text-[11px] rounded px-2.5 py-1 transition-colors",
+                  boardMode === m.id
+                    ? "bg-primary/20 text-primary font-medium"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
           <Button
             variant="outline"
             size="sm"
@@ -501,7 +533,7 @@ export function Odds() {
             <span />
           </div>
 
-          {rows.length === 0 ? (
+          {rowCount === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
               <p className="text-sm text-muted-foreground max-w-sm">
                 {odds.n_lines === 0
@@ -525,7 +557,86 @@ export function Odds() {
                 style={{ height: virtualizer.getTotalSize(), position: "relative" }}
               >
                 {virtualizer.getVirtualItems().map((vr) => {
-                  const line = rows[vr.index];
+                  if (boardMode === "matches") {
+                    const row = matchRows[vr.index];
+                    const line = row.primary;
+                    const ko = formatKickoffDisplay(line);
+                    const active = line.id === selectedId;
+                    const onShortlist = shortlist.some((s) => s.id === line.id);
+                    const extra =
+                      row.lineCount > 1 ? `+${row.lineCount - 1}` : "";
+                    return (
+                      <button
+                        key={row.event_id}
+                        type="button"
+                        onClick={() => setSelectedId(line.id)}
+                        className={cn(
+                          "absolute left-0 w-full grid grid-cols-[72px_minmax(100px,0.9fr)_minmax(140px,1.3fr)_minmax(140px,1.4fr)_56px_52px_28px] gap-2 px-3 items-center text-left text-[13px] border-b border-white/[0.03] transition-colors",
+                          active
+                            ? "bg-primary/[0.12]"
+                            : "hover:bg-white/[0.03]",
+                          onShortlist && "ring-1 ring-inset ring-cyan-500/20"
+                        )}
+                        style={{
+                          height: vr.size,
+                          transform: `translateY(${vr.start}px)`,
+                        }}
+                      >
+                        <div className="min-w-0">
+                          <div className="font-mono tabular-nums text-xs">
+                            {ko.primary}
+                          </div>
+                          {ko.secondary && (
+                            <div className="text-[10px] text-muted-foreground leading-none">
+                              {ko.secondary}
+                            </div>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="truncate font-medium text-xs">
+                            {row.sport}
+                          </div>
+                          <div className="truncate text-[10px] text-muted-foreground">
+                            {truncate(row.league, 36)}
+                          </div>
+                        </div>
+                        <div className="truncate font-medium" title={row.match}>
+                          {row.match}
+                        </div>
+                        <div className="min-w-0 flex items-center gap-1.5">
+                          <span
+                            className="truncate text-muted-foreground"
+                            title={line.selection_label}
+                          >
+                            {line.selection_label}
+                          </span>
+                          {extra && (
+                            <Badge
+                              variant="outline"
+                              className="shrink-0 text-[10px] px-1 py-0 h-4 border-border text-muted-foreground font-normal"
+                              title={`${row.lineCount} lines · ${row.marketCount} markets`}
+                            >
+                              {extra}
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="font-mono tabular-nums text-right font-semibold text-primary">
+                          {line.decimal_odds.toFixed(2)}
+                        </div>
+                        <div className="font-mono tabular-nums text-right text-[11px] text-muted-foreground">
+                          {(line.implied_prob * 100).toFixed(0)}%
+                        </div>
+                        <ChevronRight
+                          className={cn(
+                            "h-3.5 w-3.5 text-muted-foreground/40 justify-self-end",
+                            active && "text-primary"
+                          )}
+                        />
+                      </button>
+                    );
+                  }
+
+                  const line = filteredLines[vr.index];
                   const ko = formatKickoffDisplay(line);
                   const active = line.id === selectedId;
                   const onShortlist = shortlist.some((s) => s.id === line.id);
