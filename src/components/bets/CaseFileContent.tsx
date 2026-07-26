@@ -20,7 +20,15 @@ import {
   parsePostSettlementPacket,
 } from "@/lib/phaseRadar";
 import { resolveReasoningChain } from "@/lib/resolveReasoningChain";
+import { humanizeTag, scrubDebugText } from "@/lib/presentation";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { FileLink } from "@/components/layout/FileLink";
 import { SimpleModeCard } from "@/components/reasoning/SimpleModeCard";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 function parseNotesMeta(notes: string) {
   const out: {
@@ -123,6 +131,29 @@ function StakeCell({
         {value}
       </div>
     </div>
+  );
+}
+
+/** Operator chip for engine tags (Explore, Model p %, thin, br_v2…). */
+function HumanTag({ raw }: { raw: string }) {
+  const h = humanizeTag(raw);
+  const chip = (
+    <span className="inline-flex items-center rounded-md border border-primary/25 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+      {h.label}
+    </span>
+  );
+  if (!h.detail || h.detail === h.label) return chip;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button type="button" className="cursor-help">
+          {chip}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top" className="max-w-xs text-[11px] font-mono">
+        {h.detail}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -310,6 +341,26 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
 
   const plDisplay = formatPlDisplay(bet.result, bet.p_l_nok);
 
+  /** Humanized dossier chips (Explore, Model p 56%, rules…) — no raw engine tokens. */
+  const dossierTags = useMemo(() => {
+    const tags: string[] = [];
+    if (dossier.explore) tags.push("EXPLORE");
+    if (dossier.p_model != null && Number.isFinite(dossier.p_model)) {
+      tags.push(`p_model=${dossier.p_model}`);
+    }
+    if (dossier.notesMeta.rules) tags.push(String(dossier.notesMeta.rules));
+    if (dossier.notesMeta.size_mode) {
+      const sm = String(dossier.notesMeta.size_mode);
+      if (sm && sm.toUpperCase() !== "LEGACY") tags.push(sm);
+    }
+    return tags;
+  }, [dossier.explore, dossier.p_model, dossier.notesMeta]);
+
+  const scrubbedNotes = useMemo(
+    () => (bet.notes ? scrubDebugText(bet.notes) : ""),
+    [bet.notes]
+  );
+
   return (
     <div className="space-y-3">
       <div className="space-y-1.5 pb-1">
@@ -320,16 +371,19 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
           <span className="text-muted-foreground">{bet.selection}</span>
           <span
             className={cn(
-              "text-xs border rounded-md px-1.5 py-0.5",
+              "text-xs border rounded-md px-1.5 py-0.5 font-medium",
               resultBadgeClass(bet.result)
             )}
           >
-            {bet.result}
+            {resultDisplayLabel(bet.result)}
           </span>
           <span className={cn("tabular-nums font-medium", plDisplay.className)}>
             {plDisplay.pending ? plDisplay.text : `${plDisplay.text} NOK`}
           </span>
           <Badge variant="secondary">{dossier.processLabel}</Badge>
+          {dossierTags.map((t) => (
+            <HumanTag key={t} raw={t} />
+          ))}
         </div>
       </div>
 
@@ -364,10 +418,10 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
       <Section title="2 · Decision / model">
         <div className="grid sm:grid-cols-2 gap-x-4">
           <Row
-            label="p_model"
+            label="Model p"
             value={
               dossier.p_model != null
-                ? `${(dossier.p_model * 100).toFixed(1)}%`
+                ? humanizeTag(`p_model=${dossier.p_model}`).label
                 : "— (missing)"
             }
           />
@@ -387,9 +441,12 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
                 : "—"
             }
           />
-          <Row label="Explore" value={dossier.explore ? "yes" : "no"} />
           <Row
-            label="p_model source"
+            label="Explore"
+            value={dossier.explore ? humanizeTag("EXPLORE").label : "No"}
+          />
+          <Row
+            label="Model p source"
             value={String(
               dossier.dec.p_model_source ||
                 (dossier.p_model != null ? "notes/engine" : "—")
@@ -406,7 +463,10 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
         </div>
         {Array.isArray(dossier.dec.reasons) && dossier.dec.reasons.length > 0 && (
           <p className="text-xs text-muted-foreground mt-1">
-            {(dossier.dec.reasons as string[]).slice(0, 6).join(" · ")}
+            {(dossier.dec.reasons as string[])
+              .slice(0, 6)
+              .map((r) => scrubDebugText(String(r)))
+              .join(" · ")}
           </p>
         )}
       </Section>
@@ -464,7 +524,11 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
                   label="Room at place"
                   value={room != null ? `${formatNokPlain(room)} NOK` : "—"}
                 />
-                <StakeCell label="Rule version" value={rules || "—"} mono />
+                <StakeCell
+                  label="Rule version"
+                  value={rules ? humanizeTag(String(rules)).label : "—"}
+                  mono
+                />
               </div>
               {!hasMeta && (
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
@@ -522,9 +586,10 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
             Shortlist
           </Button>
           {dossier.evidenceFile && (
-            <span className="text-[11px] font-mono text-muted-foreground self-center max-w-[220px] truncate" title={String(dossier.evidenceFile)}>
-              {String(dossier.evidenceFile).split(/[/\\]/).pop()}
-            </span>
+            <FileLink
+              path={String(dossier.evidenceFile)}
+              className="self-center max-w-[220px]"
+            />
           )}
         </div>
       </Section>
@@ -647,11 +712,9 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
           label="Link"
           value={
             dossier.evidenceFile ? (
-              <span className="text-primary break-all">
-                {String(dossier.evidenceFile)}
-              </span>
+              <FileLink path={String(dossier.evidenceFile)} />
             ) : (
-              "No pack linked (honest empty)"
+              "No pack linked"
             )
           }
         />
@@ -663,12 +726,17 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
           <p className="text-xs text-muted-foreground">Loading pack…</p>
         )}
         {packError && (
-          <p className="text-xs text-loss/90">Could not load pack: {packError}</p>
+          <p className="text-xs text-loss/90">
+            Could not load pack: {scrubDebugText(packError)}
+          </p>
         )}
         {pack && (
           <div className="mt-2 space-y-2 rounded-md border border-border/50 bg-background/40 p-2 max-h-48 overflow-y-auto">
             {pack.p_model != null && (
-              <Row label="Pack p_model" value={String(pack.p_model)} />
+              <Row
+                label="Pack model p"
+                value={humanizeTag(`p_model=${pack.p_model}`).label}
+              />
             )}
             {pack.match != null && (
               <Row label="Pack match" value={String(pack.match)} />
@@ -682,7 +750,7 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
                   Summary
                 </div>
                 <p className="text-xs leading-relaxed whitespace-pre-wrap">
-                  {String(pack.summary)}
+                  {scrubDebugText(String(pack.summary))}
                 </p>
               </div>
             )}
@@ -692,13 +760,13 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
                   Thesis
                 </div>
                 <p className="text-xs leading-relaxed whitespace-pre-wrap">
-                  {String(pack.thesis)}
+                  {scrubDebugText(String(pack.thesis))}
                 </p>
               </div>
             )}
             {pack.raw != null && (
               <pre className="text-[10px] font-mono whitespace-pre-wrap text-muted-foreground">
-                {String(pack.raw)}
+                {scrubDebugText(String(pack.raw))}
               </pre>
             )}
           </div>
@@ -707,21 +775,34 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
 
       <Section title="4 · Edges / lessons">
         {dossier.edges.length === 0 ? (
-          <p className="text-xs text-muted-foreground">
-            No edges.jsonl rows for this bet
-          </p>
+          <EmptyState
+            compact
+            tone="neutral"
+            title="No edges for this bet"
+            description="No edges.jsonl rows linked to this ticket yet."
+            className="!py-6 !px-3"
+          />
         ) : (
           dossier.edges.slice(0, 5).map((e, i) => (
             <div key={i} className="text-xs border-b border-border/30 py-1">
-              <span className="font-mono">{e.result}</span>
+              <span
+                className={cn(
+                  "text-[10px] border rounded px-1.5 py-0.5",
+                  resultBadgeClass(String(e.result || ""))
+                )}
+              >
+                {resultDisplayLabel(String(e.result || ""))}
+              </span>
               {e.p_l != null && (
-                <span className={cn("ml-2", plColor(Number(e.p_l)))}>
+                <span className={cn("ml-2 tabular-nums", plColor(Number(e.p_l)))}>
                   {Number(e.p_l) > 0 ? "+" : ""}
                   {formatNokPlain(Number(e.p_l))}
                 </span>
               )}
               {e.note && (
-                <p className="text-muted-foreground mt-0.5">{String(e.note)}</p>
+                <p className="text-muted-foreground mt-0.5">
+                  {scrubDebugText(String(e.note))}
+                </p>
               )}
             </div>
           ))
@@ -731,15 +812,33 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
       <Section title="5 · Calibration">
         {dossier.cal ? (
           <div className="grid sm:grid-cols-2 gap-x-4">
-            <Row label="p_model" value={String(dossier.cal.p_model ?? "—")} />
+            <Row
+              label="Model p"
+              value={
+                dossier.cal.p_model != null
+                  ? humanizeTag(`p_model=${dossier.cal.p_model}`).label
+                  : "—"
+              }
+            />
             <Row label="y (1=win)" value={String(dossier.cal.y ?? "—")} />
             <Row label="Brier" value={String(dossier.cal.brier ?? "—")} />
-            <Row label="Result" value={String(dossier.cal.result ?? "—")} />
+            <Row
+              label="Result"
+              value={
+                dossier.cal.result != null
+                  ? resultDisplayLabel(String(dossier.cal.result))
+                  : "—"
+              }
+            />
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">
-            No calibration row (needs trustworthy p_model at settle)
-          </p>
+          <EmptyState
+            compact
+            tone="neutral"
+            title="No calibration row"
+            description="Needs trustworthy model probability at settle."
+            className="!py-6 !px-3"
+          />
         )}
       </Section>
 
@@ -765,7 +864,7 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
       <Section title="7 · Notes">
         <div className="rounded-md bg-background/50 border border-border/40 p-2 max-h-40 overflow-y-auto">
           <p className="text-sm whitespace-pre-wrap leading-relaxed">
-            {bet.notes || "(no notes)"}
+            {scrubbedNotes || "(no notes)"}
           </p>
         </div>
       </Section>
@@ -792,9 +891,13 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
 
           if (!hasPacket && !psp) {
             return (
-              <p className="text-xs text-muted-foreground">
-                No packet (settled before P0, non-strict settle, or tags not set)
-              </p>
+              <EmptyState
+                compact
+                tone="neutral"
+                title="No settlement packet"
+                description="Settled before packet tags, non-strict settle, or tags not set."
+                className="!py-6 !px-3"
+              />
             );
           }
 
@@ -808,29 +911,38 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
           const root =
             psp?.root ||
             String(review?.process_root_cause || "—");
+          const rootDisplay =
+            root && root !== "—" ? scrubDebugText(String(root)) : "—";
 
           return (
             <div className="space-y-2">
               <div className="grid sm:grid-cols-2 gap-x-4">
-                <Row label="actual_score" value={score} />
-                <Row label="actual_lineup_status" value={xi} />
-                <Row label="xi_delta" value={xiDelta} />
-                <Row label="script_realized" value={script} />
-                <Row label="process_root_cause" value={root} />
+                <Row label="Score" value={score} />
+                <Row label="Lineup status" value={xi} />
+                <Row label="XI delta" value={xiDelta} />
+                <Row label="Script realized" value={script} />
+                <Row label="Process root cause" value={rootDisplay} />
                 <Row
-                  label="variance_class"
+                  label="Variance class"
                   value={String(review?.variance_class || "—")}
                 />
                 <Row
-                  label="research_retro"
-                  value={String(review?.research_quality_retro || "—")}
+                  label="Research retro"
+                  value={
+                    review?.research_quality_retro
+                      ? scrubDebugText(String(review.research_quality_retro))
+                      : "—"
+                  }
                 />
               </div>
               {signals.length > 0 && (
                 <p className="text-[11px] text-pending">
-                  Linked ControlSignal: {signals[0].sport}
+                  Linked signal: {signals[0].sport}
                   {signals[0].market ? ` / ${signals[0].market}` : ""} · +
-                  {signals[0].min_ev_raise} EV · src={signals[0].source}
+                  {signals[0].min_ev_raise} EV
+                  {signals[0].source
+                    ? ` · ${humanizeTag(String(signals[0].source)).label}`
+                    : ""}
                 </p>
               )}
               <div className="flex flex-wrap gap-2 pt-1">

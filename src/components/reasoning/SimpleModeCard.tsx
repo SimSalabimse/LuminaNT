@@ -21,6 +21,12 @@ import {
   whyThisText,
 } from "@/lib/resolveReasoningChain";
 import { cn, formatNokPlain } from "@/lib/utils";
+import { humanizeTag } from "@/lib/presentation";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { ReasoningChainView } from "@/components/reasoning/ReasoningChainView";
 
 function fmtPct(v: number | null | undefined, digits = 1): string {
@@ -63,7 +69,7 @@ function controlSignalChips(
     | { explore?: boolean; size_mode?: string }
     | null
     | undefined;
-  if (controls?.explore) out.push("Explore");
+  if (controls?.explore) out.push("EXPLORE");
   if (controls?.size_mode && String(controls.size_mode).toUpperCase() !== "LEGACY") {
     out.push(String(controls.size_mode).toUpperCase());
   }
@@ -93,6 +99,30 @@ function controlSignalChips(
   }
   // Dedupe preserve order
   return [...new Set(out)].slice(0, 6);
+}
+
+/** Collapsed one-line chain verdict for progressive disclosure (§4.4). */
+function chainCollapsedPreview(
+  chain: ReasoningChain,
+  grade: string | null,
+  displayEv: number | null,
+  pModel: number | null
+): string {
+  const parts: string[] = [];
+  if (grade) parts.push(`Grade ${grade}`);
+  if (displayEv != null) {
+    parts.push(
+      `EV ${displayEv >= 0 ? "+" : ""}${fmtPct(displayEv)}`
+    );
+  }
+  if (pModel != null) {
+    parts.push(humanizeTag(`p_model=${pModel}`).label);
+  }
+  const decision = String(chain.decision || "").trim();
+  if (decision) parts.push(decision);
+  const steps = Array.isArray(chain.steps) ? chain.steps.length : 0;
+  if (steps > 0) parts.push(`${steps} steps`);
+  return parts.length ? parts.join(" · ") : "Full chain available";
 }
 
 export function SimpleModeCard({
@@ -256,14 +286,32 @@ export function SimpleModeCard({
           label="Unit"
           value={unit != null ? formatNokPlain(unit) : "—"}
         />
-        {signalChips.map((chip) => (
-          <span
-            key={chip}
-            className="inline-flex items-center rounded-md border border-primary/25 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
-          >
-            {chip}
-          </span>
-        ))}
+        {signalChips.map((chip) => {
+          const h = humanizeTag(chip);
+          const el = (
+            <span className="inline-flex items-center rounded-md border border-primary/25 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+              {h.label}
+            </span>
+          );
+          if (!h.detail || h.detail === h.label) {
+            return <span key={chip}>{el}</span>;
+          }
+          return (
+            <Tooltip key={chip}>
+              <TooltipTrigger asChild>
+                <button type="button" className="cursor-help">
+                  {el}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent
+                side="top"
+                className="max-w-xs text-[11px] font-mono"
+              >
+                {h.detail}
+              </TooltipContent>
+            </Tooltip>
+          );
+        })}
       </div>
 
       {simpleMode ? (
@@ -280,6 +328,11 @@ export function SimpleModeCard({
             )}
             {openFull ? "Hide full chain" : "Full reasoning chain"}
           </button>
+          {!openFull && (
+            <p className="mt-1 text-[11px] text-muted-foreground/90 leading-snug truncate">
+              {chainCollapsedPreview(chain, grade, displayEv, pModel)}
+            </p>
+          )}
           {openFull && (
             <div className="mt-2">
               <ReasoningChainView chain={chain} activeSignals={activeSignals} />

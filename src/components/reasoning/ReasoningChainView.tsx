@@ -11,6 +11,8 @@ import {
   unitNokOf,
 } from "@/lib/resolveReasoningChain";
 import { cn, formatNokPlain } from "@/lib/utils";
+import { humanizeTag, scrubDebugText } from "@/lib/presentation";
+import { FileLink } from "@/components/layout/FileLink";
 
 function fmtPct(v: number | null | undefined, digits = 1): string {
   if (v == null || Number.isNaN(Number(v))) return "—";
@@ -21,19 +23,12 @@ function fmtPct(v: number | null | undefined, digits = 1): string {
 
 function blobText(v: unknown): string {
   if (v == null) return "";
-  if (typeof v === "string") return v.trim();
+  if (typeof v === "string") return scrubDebugText(v.trim());
   try {
-    return JSON.stringify(v, null, 2);
+    return scrubDebugText(JSON.stringify(v, null, 2));
   } catch {
-    return String(v);
+    return scrubDebugText(String(v));
   }
-}
-
-function basename(path: string | null | undefined): string {
-  const p = String(path || "").trim();
-  if (!p) return "";
-  const parts = p.split(/[/\\]/);
-  return parts[parts.length - 1] || p;
 }
 
 function Section({
@@ -83,7 +78,7 @@ export function ReasoningChainView({
   const lightText = blobText(chain.light);
   const promoText = blobText(chain.promo);
   const sources = Array.isArray(chain.sources) ? chain.sources : [];
-  const evidenceName = basename(chain.evidence_path);
+  const evidencePath = String(chain.evidence_path || "").trim();
   const signals = Array.isArray(chain.control_signals)
     ? chain.control_signals
     : [];
@@ -106,7 +101,10 @@ export function ReasoningChainView({
       ? Number(chain.haircut)
       : null;
 
-  const notesBlob = `${chain.notes || ""} ${blobText(chain.light)}`;
+  // Flag detection uses raw notes (not scrubbed) so tokens still match.
+  const notesBlob = `${chain.notes || ""} ${
+    typeof chain.light === "string" ? chain.light : ""
+  }`;
   const hasTempEvRelax =
     /temp_ev_relax|ev.?relax/i.test(notesBlob) ||
     signals.some(
@@ -192,19 +190,26 @@ export function ReasoningChainView({
           <ul className="list-disc pl-4 space-y-0.5">
             {sources.map((s, i) => (
               <li key={i} className="break-words">
-                {typeof s === "string" ? s : blobText(s)}
+                {typeof s === "string" ? scrubDebugText(s) : blobText(s)}
               </li>
             ))}
           </ul>
-        ) : evidenceName ? (
-          <p className="font-mono text-[11px]">{evidenceName}</p>
+        ) : evidencePath ? (
+          <FileLink path={evidencePath} />
         ) : (
           <p>—</p>
         )}
       </Section>
 
-      <Section title="p_model">
-        <Kv label="p_model" value={fmtPct(chain.p_model ?? null)} />
+      <Section title="Model p">
+        <Kv
+          label="Model p"
+          value={
+            chain.p_model != null
+              ? humanizeTag(`p_model=${chain.p_model}`).label
+              : "—"
+          }
+        />
       </Section>
 
       <Section title="Haircut EV">
@@ -251,47 +256,58 @@ export function ReasoningChainView({
             label="Explore"
             value={
               controls?.explore === true
-                ? "yes"
+                ? humanizeTag("EXPLORE").label
                 : controls?.explore === false
-                  ? "no"
+                  ? "No"
                   : "—"
             }
           />
           <Kv
-            label="temp_ev_relax"
-            value={hasTempEvRelax ? "flagged" : "—"}
+            label="EV relax"
+            value={hasTempEvRelax ? "Flagged" : "—"}
           />
           <Kv
-            label="process_gate"
-            value={hasProcessGate ? "flagged" : "—"}
+            label="Process gate"
+            value={hasProcessGate ? "Flagged" : "—"}
           />
         </div>
       </Section>
 
-      <Section title="Active ControlSignals">
+      <Section title="Active control signals">
         {signals.length === 0 && matchedActive.length === 0 ? (
           <p>—</p>
         ) : (
           <ul className="space-y-1">
-            {signals.map((sig, i) => (
-              <li
-                key={`c-${i}`}
-                className="rounded border border-white/[0.05] bg-black/20 px-2 py-1 font-mono text-[11px] break-all"
-              >
-                {typeof sig === "string" ? sig : blobText(sig)}
-              </li>
-            ))}
-            {matchedActive.map((sig, i) => (
-              <li
-                key={`a-${i}`}
-                className="rounded border border-primary/20 bg-primary/5 px-2 py-1 font-mono text-[11px] break-all"
-              >
-                {sig.kind || "signal"}
-                {sig.sport ? ` · ${sig.sport}` : ""}
-                {sig.min_ev_raise != null ? ` · +${sig.min_ev_raise}` : ""}
-                {sig.delta_ev != null ? ` · Δev ${sig.delta_ev}` : ""}
-              </li>
-            ))}
+            {signals.map((sig, i) => {
+              const raw =
+                typeof sig === "string"
+                  ? sig
+                  : String((sig as { kind?: string })?.kind || blobText(sig));
+              const h = humanizeTag(raw);
+              return (
+                <li
+                  key={`c-${i}`}
+                  className="rounded border border-white/[0.05] bg-black/20 px-2 py-1 text-[11px] break-all"
+                  title={h.detail || raw}
+                >
+                  {h.label}
+                </li>
+              );
+            })}
+            {matchedActive.map((sig, i) => {
+              const kindLabel = humanizeTag(String(sig.kind || "signal")).label;
+              return (
+                <li
+                  key={`a-${i}`}
+                  className="rounded border border-primary/20 bg-primary/5 px-2 py-1 text-[11px] break-all"
+                >
+                  {kindLabel}
+                  {sig.sport ? ` · ${sig.sport}` : ""}
+                  {sig.min_ev_raise != null ? ` · +${sig.min_ev_raise}` : ""}
+                  {sig.delta_ev != null ? ` · Δev ${sig.delta_ev}` : ""}
+                </li>
+              );
+            })}
           </ul>
         )}
       </Section>
@@ -302,7 +318,7 @@ export function ReasoningChainView({
             <ul className="list-disc pl-4 space-y-0.5 mb-2">
               {reasons.map((r, i) => (
                 <li key={i} className="break-words">
-                  {String(r)}
+                  {scrubDebugText(String(r))}
                 </li>
               ))}
             </ul>

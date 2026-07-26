@@ -47,11 +47,14 @@ function ChipMulti({
   options,
   selected,
   onChange,
+  /** When true, active chips use resultBadgeClass for stronger Win/Loss/Pending contrast. */
+  resultTones = false,
 }: {
   label: string;
   options: string[];
   selected: string[];
   onChange: (v: string[]) => void;
+  resultTones?: boolean;
 }) {
   if (!options.length) return null;
   return (
@@ -61,6 +64,10 @@ function ChipMulti({
       </span>
       {options.slice(0, 14).map((o) => {
         const on = selected.includes(o);
+        const activeTone =
+          resultTones && o
+            ? resultBadgeClass(o)
+            : "bg-primary/35 border-primary/55 text-primary font-semibold shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.2)]";
         return (
           <button
             key={o}
@@ -71,11 +78,12 @@ function ChipMulti({
             className={cn(
               "text-[11px] rounded-md border px-1.5 py-0.5 transition-colors",
               on
-                ? "bg-primary/20 border-primary/40 text-primary"
-                : "border-border text-muted-foreground hover:bg-secondary"
+                ? activeTone
+                : "border-border/70 bg-transparent text-muted-foreground/75 hover:bg-secondary hover:text-foreground"
             )}
+            aria-pressed={on}
           >
-            {o || "(empty)"}
+            {resultTones && o ? resultDisplayLabel(o) : o || "(empty)"}
           </button>
         );
       })}
@@ -85,9 +93,11 @@ function ChipMulti({
 
 /** Date filter input: nb-NO-style empty overlay; hides native empty text (WebKit + Gecko). */
 function FilterDateInput({
+  id,
   value,
   onChange,
 }: {
+  id?: string;
   value: string;
   onChange: (v: string) => void;
 }) {
@@ -106,6 +116,7 @@ function FilterDateInput({
         </span>
       )}
       <Input
+        id={id}
         type="date"
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -301,7 +312,8 @@ export function BetsExplorer() {
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 40,
+    /** Taller density for scan + selected ring legibility (§4.4). */
+    estimateSize: () => 48,
     overscan: 20,
   });
 
@@ -310,6 +322,11 @@ export function BetsExplorer() {
     allBets.find((b) => b.bet_id === selectedBetId) ||
     scoped.find((b) => b.bet_id === selectedBetId) ||
     null;
+
+  const openRiskCount = useMemo(
+    () => displayRows.filter((b) => isPending(b.result)).length,
+    [displayRows]
+  );
 
   const resultOpts = uniqueValues(allBets, "result");
   const sportOpts = uniqueValues(allBets, "sport").map((s) => s || "(empty)");
@@ -434,28 +451,40 @@ export function BetsExplorer() {
         <div className="rounded-xl border border-white/[0.08] bg-card p-4 space-y-3 shrink-0 mb-3">
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="space-y-1.5">
-              <label className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
+              <label
+                htmlFor="ledger-date-from"
+                className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold"
+              >
                 From
               </label>
               <FilterDateInput
+                id="ledger-date-from"
                 value={filters.dateFrom}
                 onChange={(dateFrom) => setFilters({ dateFrom })}
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
+              <label
+                htmlFor="ledger-date-to"
+                className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold"
+              >
                 To
               </label>
               <FilterDateInput
+                id="ledger-date-to"
                 value={filters.dateTo}
                 onChange={(dateTo) => setFilters({ dateTo })}
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
+              <label
+                htmlFor="ledger-odds-min"
+                className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold"
+              >
                 Odds min
               </label>
               <Input
+                id="ledger-odds-min"
                 type="number"
                 step="0.01"
                 value={filters.oddsMin}
@@ -464,10 +493,14 @@ export function BetsExplorer() {
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
+              <label
+                htmlFor="ledger-odds-max"
+                className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold"
+              >
                 Odds max
               </label>
               <Input
+                id="ledger-odds-max"
                 type="number"
                 step="0.01"
                 value={filters.oddsMax}
@@ -481,6 +514,7 @@ export function BetsExplorer() {
             options={resultOpts}
             selected={filters.results}
             onChange={(results) => setFilters({ results })}
+            resultTones
           />
           <ChipMulti
             label="Phase"
@@ -526,9 +560,23 @@ export function BetsExplorer() {
         <div
           className={cn(
             "glass rounded-2xl flex flex-col overflow-hidden holo-border min-h-0",
-            showDock ? "flex-[1.15] min-w-0" : "flex-1"
+            showDock ? "flex-[1.15] min-w-0" : "flex-1",
+            showDock &&
+              "ring-1 ring-primary/30 border-primary/20 shadow-[0_0_0_1px_hsl(var(--primary)/0.08)]"
           )}
         >
+          {/* Sticky “open risk first” sort cue (§4.4) */}
+          {openRiskCount > 0 && (
+            <div className="sticky top-0 z-[2] shrink-0 flex flex-wrap items-center gap-2 px-3 py-1.5 border-b border-pending/25 bg-pending/12 backdrop-blur-sm">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-pending/40 bg-pending/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-pending">
+                Open risk first
+              </span>
+              <span className="text-[11px] text-pending/90 tabular-nums">
+                {openRiskCount} open on top · then date sort
+              </span>
+            </div>
+          )}
+
           <div className="overflow-x-auto border-b border-white/[0.06] shrink-0">
             <div className="min-w-[900px]">
               <div className="flex bg-muted/40 text-[11px] uppercase tracking-wide text-muted-foreground">
@@ -537,7 +585,7 @@ export function BetsExplorer() {
                     <button
                       key={h.id}
                       type="button"
-                      className="px-2 py-2 text-left font-medium hover:text-foreground shrink-0"
+                      className="px-2.5 py-2.5 text-left font-medium hover:text-foreground shrink-0"
                       style={{ width: h.getSize() }}
                       onClick={h.column.getToggleSortingHandler()}
                     >
@@ -566,9 +614,12 @@ export function BetsExplorer() {
                     key={row.id}
                     role="button"
                     tabIndex={0}
+                    aria-selected={active}
                     className={cn(
-                      "absolute left-0 w-full flex items-center border-b border-white/[0.04] text-sm cursor-pointer hover:bg-primary/5 transition-colors",
-                      active && "bg-primary/12 ring-1 ring-inset ring-primary/25"
+                      "absolute left-0 w-full flex items-center border-b border-white/[0.04] text-sm cursor-pointer transition-colors",
+                      "hover:bg-primary/[0.07]",
+                      active &&
+                        "bg-primary/14 ring-2 ring-inset ring-primary/40 shadow-[inset_3px_0_0_0_hsl(var(--primary))]"
                     )}
                     style={{
                       height: vi.size,
@@ -585,7 +636,7 @@ export function BetsExplorer() {
                     {row.getVisibleCells().map((cell) => (
                       <div
                         key={cell.id}
-                        className="px-2 py-1 truncate shrink-0"
+                        className="px-2.5 py-2 truncate shrink-0"
                         style={{ width: cell.column.getSize() }}
                       >
                         {flexRender(
@@ -605,10 +656,17 @@ export function BetsExplorer() {
             )}
           </div>
 
-          <div className="px-3 py-2 border-t border-white/[0.06] text-xs text-muted-foreground flex items-center gap-2 shrink-0">
+          <div className="px-3 py-2 border-t border-white/[0.06] text-xs text-muted-foreground flex flex-wrap items-center gap-2 shrink-0">
             <Badge variant="secondary">{scoped.length} rows</Badge>
+            {openRiskCount > 0 && (
+              <Badge
+                variant="outline"
+                className="border-pending/35 text-pending bg-pending/10"
+              >
+                {openRiskCount} open risk
+              </Badge>
+            )}
             <span>
-              Pending on top ·{" "}
               {wide
                 ? "Case File docks on the right"
                 : "Case File opens as modal"}
@@ -616,10 +674,15 @@ export function BetsExplorer() {
           </div>
         </div>
 
-        {/* Case File dock ≥1440 */}
+        {/* Case File dock ≥1440 — ring matches selected blotter row */}
         {showDock && selected && (
-          <div className="flex-[0.95] min-w-[340px] max-w-[480px] glass rounded-2xl holo-border flex flex-col min-h-0 overflow-hidden">
-            <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-white/[0.06]">
+          <div
+            className={cn(
+              "flex-[0.95] min-w-[340px] max-w-[480px] glass rounded-2xl holo-border flex flex-col min-h-0 overflow-hidden",
+              "ring-2 ring-primary/40 border-primary/30 shadow-[0_0_0_1px_hsl(var(--primary)/0.12),inset_3px_0_0_0_hsl(var(--primary))]"
+            )}
+          >
+            <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-primary/15 bg-primary/[0.04]">
               <div className="section-label !tracking-[0.12em]">Case File</div>
               <Button
                 size="sm"
