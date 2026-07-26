@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { useAppStore } from "@/stores/app-store";
 import { useDataStore } from "@/stores/data-store";
 import { isTauri, pickFolder } from "@/lib/tauri";
+import { formatRepoPathLabel } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 import {
   Tooltip,
@@ -68,7 +69,7 @@ export function TopBar() {
   const pathLabel = settings.demoMode
     ? "Demo mode"
     : settings.repoPath
-      ? settings.repoPath.replace(/\\/g, "/").split("/").slice(-2).join("/")
+      ? formatRepoPathLabel(settings.repoPath)
       : "No folder selected";
 
   return (

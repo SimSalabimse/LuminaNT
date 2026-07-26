@@ -20,6 +20,7 @@ import {
 } from "@/lib/aiModels";
 import { isTauri, pickFolder, setPythonCmd } from "@/lib/tauri";
 import { ensureNotificationPermission } from "@/lib/osNotify";
+import { truncatePathMiddle } from "@/lib/paths";
 import type { AiProvider } from "@/types";
 
 export function Settings() {
@@ -35,9 +36,16 @@ export function Settings() {
     ...settings,
     aiModel: resolveAllowedModel(settings.aiProvider, settings.aiModel),
   }));
+  /** When true, path input shows full path for editing; otherwise middle-truncated display. */
+  const [pathFocused, setPathFocused] = useState(false);
 
   const modelOptions = modelsForProvider(local.aiProvider);
   const selectedModel = resolveAllowedModel(local.aiProvider, local.aiModel);
+  // Display-only truncation — store / local.repoPath always keep the full path
+  const pathInputValue =
+    pathFocused || !local.repoPath
+      ? local.repoPath
+      : truncatePathMiddle(local.repoPath, 56);
 
   const save = async () => {
     const toSave = {
@@ -91,7 +99,10 @@ export function Settings() {
           <div className="flex gap-2">
             <Input
               className="font-mono text-xs"
-              value={local.repoPath}
+              value={pathInputValue}
+              title={local.repoPath || undefined}
+              onFocus={() => setPathFocused(true)}
+              onBlur={() => setPathFocused(false)}
               onChange={(e) =>
                 setLocal((s) => ({ ...s, repoPath: e.target.value, demoMode: false }))
               }
