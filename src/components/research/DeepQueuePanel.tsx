@@ -88,8 +88,9 @@ function shareToBarWidth(share: number | null): number {
 }
 
 /**
- * Empty composition: engine reported n=0, or loaded payload with no lines and
- * no positive composition count (honest empty — not a broken chart).
+ * Empty composition: loaded payload with no lines (prefer queue truth),
+ * or explicit n=0 with empty line list, or empty queue + zero/null shares.
+ * Never hide a non-empty line list behind composition.n === 0.
  */
 function isEmptyDeepQueue(
   n: number | null,
@@ -97,8 +98,9 @@ function isEmptyDeepQueue(
   preferredShare: number | null,
   shortMainShare: number | null
 ): boolean {
-  if (n === 0) return true;
+  // Line list wins over inconsistent composition.n (defensive)
   if (queueLen > 0) return false;
+  if (n === 0) return true;
   // Queue array empty; treat as empty when no positive n and shares are absent or zero
   if (n != null && n > 0) return false;
   const pref = asFraction(preferredShare);
@@ -190,7 +192,7 @@ export function DeepQueuePanel({
           {loaded ? (
             emptyQueue ? (
               <Badge variant="secondary" className="h-7 px-2.5 font-mono">
-                n=0
+                {n != null ? `n=${n}` : "empty"}
               </Badge>
             ) : (
               <>
@@ -240,7 +242,11 @@ export function DeepQueuePanel({
             compact
             tone="neutral"
             icon={Layers}
-            title="Deep queue empty (n=0)"
+            title={
+              n != null
+                ? `Deep queue empty (n=${n})`
+                : "Deep queue empty"
+            }
             description="Run research board / deep packs — empty queue is not a broken chart. Composition shares stay unreported until the engine fills the queue."
             className="border-0 bg-transparent shadow-none"
           />

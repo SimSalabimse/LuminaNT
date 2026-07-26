@@ -189,13 +189,17 @@ function boardSummary(cards: ShortlistCard[]) {
   let losses = 0;
   let pending = 0;
   let abandoned = 0;
+  let refunded = 0;
+  let other = 0;
   for (const c of cards) {
     if (c.status === "win") wins += 1;
     else if (c.status === "loss") losses += 1;
     else if (c.status === "abandoned") abandoned += 1;
     else if (c.status === "open" || c.status === "planned") pending += 1;
+    else if (c.status === "refunded") refunded += 1;
+    else other += 1; // unknown
   }
-  return { wins, losses, pending, abandoned };
+  return { wins, losses, pending, abandoned, refunded, other };
 }
 
 /** Stake shared by every card that has a positive stake, else null. */
@@ -209,14 +213,28 @@ function uniformBoardStake(cards: ShortlistCard[]): number | null {
   return null;
 }
 
-/** Tooltip detail for Explore / Script gate chips (humanizeTag when available). */
-function gateChipTooltip(chipId: string): string | undefined {
+/**
+ * Tooltip detail for Explore / Script gate chips.
+ * Bare humanizeTag("EXPLORE") only echoes the raw token next to an Explore chip —
+ * use operator-facing copy instead (humanizeTag when detail differs from raw).
+ */
+function gateChipTooltip(chipId: string, rawHint?: string): string | undefined {
   if (chipId === "explore") {
-    const h = humanizeTag("EXPLORE");
-    return (
-      h.detail ||
-      "Explore ticket — weekly quota / virgin market sampling"
-    );
+    if (rawHint) {
+      const h = humanizeTag(rawHint);
+      const rawLower = rawHint.trim().toLowerCase();
+      if (
+        h.detail &&
+        h.detail.trim().toLowerCase() !== rawLower &&
+        h.detail.trim().toLowerCase() !== "explore"
+      ) {
+        return h.detail;
+      }
+      if (h.label && h.label !== "Explore" && /^Explore\b/i.test(h.label)) {
+        return h.label;
+      }
+    }
+    return "Explore ticket — weekly quota / virgin market sampling";
   }
   if (chipId === "script") {
     return "Script conflict or script note on this ticket — verify narrative before place";
@@ -386,7 +404,13 @@ export function ShortlistBoard() {
             <Badge
               variant="outline"
               className="font-mono h-8 px-3 gap-1.5"
-              title="Board outcomes: wins / losses / pending (open+planned) / abandoned"
+              title={[
+                "Board outcomes: wins / losses / pending (open+planned) / abandoned",
+                summary.refunded > 0 ? `· refunded ${summary.refunded}` : null,
+                summary.other > 0 ? `· other/unknown ${summary.other}` : null,
+              ]
+                .filter(Boolean)
+                .join(" ")}
             >
               <span className="text-profit">{summary.wins}W</span>
               <span className="text-muted-foreground/50">·</span>
@@ -395,6 +419,18 @@ export function ShortlistBoard() {
               <span className="text-pending">{summary.pending} pend</span>
               <span className="text-muted-foreground/50">·</span>
               <span className="text-muted-foreground">{summary.abandoned} abd</span>
+              {summary.refunded > 0 && (
+                <>
+                  <span className="text-muted-foreground/50">·</span>
+                  <span className="text-violet">{summary.refunded} ref</span>
+                </>
+              )}
+              {summary.other > 0 && (
+                <>
+                  <span className="text-muted-foreground/50">·</span>
+                  <span className="text-muted-foreground">{summary.other} other</span>
+                </>
+              )}
             </Badge>
           )}
           {uniformStake != null && cards.length > 1 && (
