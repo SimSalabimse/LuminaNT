@@ -2,10 +2,11 @@
  * Empty-slip taxonomy — process miss vs honest no-edge.
  *
  * Deep-packs SSOT is `shortlist_with_deep_n` only (count of shortlist rows
- * with a deep pack). Do **not** gate on bare `deep_n` (total packs in health
- * payload can diverge from shortlist coverage).
+ * with researched/deep notes). Do **not** gate on bare `deep_n` (total packs
+ * in health payload can diverge from shortlist coverage).
  *
- * Engine Coverage Health remains law; this helper only classifies for UX copy.
+ * Coverage Health file is SSOT (classic_skills on export bridge, or engine when
+ * present). This helper only classifies for UX copy — never invents metrics.
  *
  * Loader: Tauri `load_snapshot` reads `data/state/coverage_health.json` into
  * `snapshot.coverage_health`. Missing/empty payload → `coverage_unavailable`
@@ -122,7 +123,7 @@ export function classifyEmptySlip(input: EmptySlipInput): EmptySlipResult {
       kind: "process_miss",
       isSuccess: false,
       title: "Process miss — under-researched mid-price",
-      detail: `Coverage critical or empty-slip risk flag. Expand deep packs on survivable prices before recommend. Do not treat this empty board as discipline.${counts}`,
+      detail: `Coverage critical or empty-slip risk flag. Finish /desk-run Stage 1–2 with real sources= on survivable prices before PLACE_THESE. Do not treat this empty board as discipline.${counts}`,
       primaryCta: { label: "Open Ops (Board first)", view: "workflow" },
       secondaryCta: { label: "Evidence packs", view: "evidence" },
     };
@@ -133,7 +134,7 @@ export function classifyEmptySlip(input: EmptySlipInput): EmptySlipResult {
       kind: "process_miss_soft",
       isSuccess: false,
       title: "Coverage thin — do not treat as success",
-      detail: `Coverage health is warn. Prefer board + more mid/deep packs over celebrating an empty slip.${counts}`,
+      detail: `Coverage health is warn. Prefer desk-run research + more mid-band sources= notes over celebrating an empty slip.${counts}`,
       primaryCta: { label: "Open Ops (Board)", view: "workflow" },
       secondaryCta: { label: "More deep packs", view: "evidence" },
     };
@@ -146,7 +147,7 @@ export function classifyEmptySlip(input: EmptySlipInput): EmptySlipResult {
       isSuccess: false,
       title: "No coverage signal yet",
       detail:
-        "Coverage Health is not on this snapshot yet. Fail-closed: empty is not success until board/research writes health.",
+        "Coverage Health is not on this snapshot yet. Fail-closed: empty is not success until desk-run / refresh writes classic_skills health.",
       primaryCta: { label: "Open Ops (Board first)", view: "workflow" },
       secondaryCta: { label: "Evidence packs", view: "evidence" },
     };
@@ -157,8 +158,8 @@ export function classifyEmptySlip(input: EmptySlipInput): EmptySlipResult {
     return {
       kind: "no_research",
       isSuccess: false,
-      title: "Blocked — zero shortlist deep packs",
-      detail: `No shortlist rows carry a deep pack${counts || " (shortlist_with_deep_n = 0)"}. Run research board and deep packs first — bare recommend is a process failure, not a thin board.`,
+      title: "Blocked — zero researched shortlist rows",
+      detail: `No shortlist rows carry researched notes/packs${counts || " (shortlist_with_deep_n = 0)"}. Run /desk-run Stage 1–2 research first — Ops Recommend does not invent picks; bare PLACE without research is a process failure.`,
       primaryCta: { label: "Open Ops (Board first)", view: "workflow" },
       secondaryCta: { label: "Evidence packs", view: "evidence" },
     };
@@ -170,7 +171,7 @@ export function classifyEmptySlip(input: EmptySlipInput): EmptySlipResult {
       kind: "honest_no_edge",
       isSuccess: true,
       title: "Empty slip is success — no edge after research",
-      detail: `Coverage healthy and shortlist deep packs present${counts}; recommend found nothing that clears the bar. Wait for the next odds dump.`,
+      detail: `Coverage healthy and shortlist research present${counts}; skills/desk-run found nothing that clears the bar. Wait for the next odds dump.`,
       primaryCta: { label: "Next odds", view: "odds" },
       secondaryCta: { label: "Ops / status", view: "workflow" },
     };
@@ -181,7 +182,7 @@ export function classifyEmptySlip(input: EmptySlipInput): EmptySlipResult {
     kind: "process_miss_soft",
     isSuccess: false,
     title: "Coverage unknown — do not treat empty as success",
-    detail: `Deep packs exist but coverage level is not ok. Confirm Coverage Health / board before recommending.${counts}`,
+    detail: `Research notes exist but coverage level is not ok. Confirm Coverage Health / Board before PLACE_THESE.${counts}`,
     primaryCta: { label: "Open Ops (Board)", view: "workflow" },
     secondaryCta: { label: "Evidence packs", view: "evidence" },
   };

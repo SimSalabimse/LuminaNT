@@ -46,7 +46,8 @@ const DEFAULT_ODDS_PATH = "inbox/current_odds_01.txt";
 
 type CmdGroup = "core" | "place" | "aux";
 
-/** Board-first hierarchy: core path → place lifecycle → aux diagnostics. */
+/** Board-first hierarchy: core path → place lifecycle · aux diagnostics.
+ * Hints describe bridge/skills-mode honesty (export root) — not full engine FEH. */
 const COMMANDS: {
   id: string;
   label: string;
@@ -57,20 +58,20 @@ const COMMANDS: {
   {
     id: "board",
     label: "Board",
-    hint: "research board · shortlist + coverage",
+    hint: "bridge sticky · structured odds n_events (not engine shortlist)",
     primary: true,
     group: "core",
   },
   {
     id: "ready",
     label: "Ready",
-    hint: "gate check before recommend",
+    hint: "open pending · sources= / NO_WEB inventory + risk gate",
     group: "core",
   },
   {
     id: "recommend",
     label: "Recommend",
-    hint: "Build place slip (dry-run default)",
+    hint: "skills PLACE_THESE guidance only · zero ledger mutations",
     primary: true,
     group: "core",
   },
@@ -93,7 +94,7 @@ const COMMANDS: {
     hint: "Ledger integrity",
     group: "aux",
   },
-  { id: "refresh", label: "Refresh", hint: "Recompute state", group: "aux" },
+  { id: "refresh", label: "Refresh", hint: "Bridge sync · recompute state", group: "aux" },
   { id: "learn", label: "Learn", hint: "Sport/market mults", group: "aux" },
   { id: "settle", label: "Settle", hint: "Apply results file", group: "aux" },
 ];
@@ -141,7 +142,8 @@ function inboxDayKey(modified?: string | null): string {
 
 /**
  * Ops workspace — board-first CLI + phase management dock.
- * PR5: research board → ready → recommend → place-ack / abandon (D14 freshness).
+ * PR5 / desk-run hybrid: Board → Ready → Recommend (bridge soft honesty) →
+ * place-ack / abandon (D14 freshness). Recommend does not invent picks.
  */
 export function Ops() {
   const snapshot = useDataStore((s) => s.snapshot);
@@ -557,7 +559,7 @@ export function Ops() {
             Ops · CLI
           </h1>
           <p className="page-subtitle">
-            Board-first · ready · recommend · place-ack · settle
+            Board · Ready · Recommend (bridge/skills honesty) · place-ack · settle
             {filterScope === "filtered" && (
               <span className="text-primary">
                 {" "}
@@ -643,6 +645,15 @@ export function Ops() {
             <Layers className="h-3.5 w-3.5 text-primary" />
             Core path · Board → Ready → Recommend
           </div>
+          <p className="text-[11px] text-muted-foreground -mt-1 mb-0.5 leading-snug">
+            On export/bridge root: Board stamps sticky + structured odds count;
+            Ready inventories open notes (<span className="font-mono">sources=</span>
+            {" "}/{" "}
+            <span className="font-mono">NO_WEB</span>) — not engine FEH shortlist.
+            Recommend is guidance only;{" "}
+            <span className="font-mono">/desk-run</span> or skills write{" "}
+            <span className="font-mono">PLACE_THESE.md</span>.
+          </p>
           <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
             {COMMANDS.filter((c) => c.group === "core").map(renderCmdCard)}
           </div>
@@ -766,7 +777,7 @@ export function Ops() {
                       tone="neutral"
                       icon={FileOutput}
                       title="No place slip yet"
-                      description="Board-first: Board → Ready → Recommend writes PLACE_THESE.md here."
+                      description="Skills /desk-run write outbox/PLACE_THESE.md after research. Ops Recommend only previews guidance (zero mutations) — it does not invent picks."
                       className="!py-6 !border-0 !bg-transparent"
                     />
                   )}

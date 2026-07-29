@@ -545,7 +545,7 @@ export function Odds() {
             <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
               <p className="text-sm text-muted-foreground max-w-sm">
                 {odds.n_lines === 0
-                  ? "No odds loaded. Collect from Norsk Tipping or connect a tracker folder with artifacts/odds_structured.json."
+                  ? "No odds loaded. Run collect / desk-run, or connect a tracker with data/odds/latest.json or artifacts/odds_structured.json (Odds reads structured files)."
                   : "No lines match the current filters."}
               </p>
               {odds.n_lines === 0 && (

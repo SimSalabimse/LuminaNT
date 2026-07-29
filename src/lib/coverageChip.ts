@@ -44,7 +44,7 @@ export function coverageChipModel(
       label: "COV —",
       variant: "secondary",
       title:
-        "No coverage_health.json on snapshot — run board/recommend to write SSOT. Not a UI wiring bug.",
+        "No coverage_health.json on snapshot — run desk-run / refresh for classic_skills coverage. Not a UI wiring bug.",
       shell: "border-white/10 bg-white/5",
       valueClass: "text-muted-foreground",
     };

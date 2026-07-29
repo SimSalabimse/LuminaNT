@@ -29,8 +29,11 @@ export function mutationConfirmMessage(args: string[]): string {
   const joined = args.join(" ");
   if (cmd === "recommend") {
     return (
-      "Live recommend will append Pending rows to the ledger.\n\n" +
-      "Confirm odds path and board freshness, then place on NT and place-ack.\n\n" +
+      "Live Recommend (bridge/skills mode) is guidance only — " +
+      "does not invent picks and does not append Pending rows.\n\n" +
+      "Picks and PLACE_THESE come from /desk-run or Grok skills; " +
+      "then place on NT and place-ack.\n\n" +
+      "Confirm odds path / board freshness, then continue.\n\n" +
       `Command: nt ${joined}`
     );
   }

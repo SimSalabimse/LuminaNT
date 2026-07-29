@@ -58,8 +58,9 @@ describe("ledger mutation safety (PR10)", () => {
   });
 
   it("mutationConfirmMessage mentions command", () => {
-    expect(mutationConfirmMessage(["recommend", "--odds", "o"])).toMatch(
-      /Live recommend/i
-    );
+    const msg = mutationConfirmMessage(["recommend", "--odds", "o"]);
+    expect(msg).toMatch(/Live Recommend/i);
+    expect(msg).toMatch(/does not append Pending/i);
+    expect(msg).toMatch(/desk-run|skills/i);
   });
 });

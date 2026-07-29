@@ -28,24 +28,28 @@ const TABS: { id: TabId; label: string; icon: typeof Workflow }[] = [
 const DAILY_FLOW: { step: string; detail: string }[] = [
   {
     step: "Odds",
-    detail: "Ingest / confirm today's dump (inbox odds file · Odds workspace).",
+    detail:
+      "Collect / confirm structured odds (data/odds/latest.json or artifacts/odds_structured.json · Odds workspace).",
   },
   {
     step: "Research",
-    detail: "Market-scan → board + light research. Shortlist + Coverage Health.",
+    detail:
+      "/desk-run Stage 1 light research after collect. Ops Board stamps sticky + n_events (not engine FEH shortlist).",
   },
   {
     step: "Deep",
     detail:
-      "Work engine deep queue; write evidence packs. Prefer CFLOOR scaffolds over shortcuts.",
+      "Stage 2 skills research with real sources= (or NO_WEB=). classic_skills coverage / deep_queue — not fake engine FEH packs.",
   },
   {
-    step: "Recommend",
-    detail: "Dry-run first (Ops). Live recommend only when packs + gates are honest.",
+    step: "PLACE_THESE",
+    detail:
+      "Skills /desk-run author outbox/PLACE_THESE.md. Ops Recommend is guidance only (zero ledger mutations).",
   },
   {
     step: "PLACE",
-    detail: "Execute slip on NT from PLACE_THESE.md → place-ack (Pending → ConfirmedPlaced).",
+    detail:
+      "Execute slip on NT from PLACE_THESE.md → place-ack (Pending → ConfirmedPlaced).",
   },
   {
     step: "Settle",
@@ -54,7 +58,7 @@ const DAILY_FLOW: { step: string; detail: string }[] = [
   {
     step: "Taxonomy learn",
     detail:
-      "predictability × variance_class → learning_weight; mults & ControlSignals follow weight.",
+      "Same-turn learn= table after settle (desk-run Stage 0c); edges only when process_miss / mixed process half.",
   },
 ];
 
@@ -62,7 +66,7 @@ const DESK_CHIPS: { chip: string; meaning: string }[] = [
   {
     chip: "COV",
     meaning:
-      "Coverage Health level (ok / warn / critical). COV FORCE = engine prioritises deep packs when coverage is weak.",
+      "Coverage Health level (ok / warn / critical) from coverage_health.json. On export root: classic_skills open-ticket research share (sources= vs NO_WEB) — not engine FEH mystery.",
   },
   {
     chip: "CFLOOR",
@@ -97,8 +101,13 @@ const SKILLS: {
   docs: string;
 }[] = [
   {
+    slash: "/desk-run",
+    role: "Primary day path: settle → learn= → can_bet → collect → Stage 1–2 → auto-log → PLACE_THESE (never auto-places on NT)",
+    docs: ".grok/skills/desk-run · AGENTS.md",
+  },
+  {
     slash: "/daily-run",
-    role: "Full day: results → odds → board+light → deep → recommend + chains → PLACE → place-ack",
+    role: "Legacy alias label — prefer /desk-run for full day on export host",
     docs: "docs/DESK_SKILLS.md · docs/RESEARCH_WORKFLOW.md",
   },
   {
@@ -294,9 +303,9 @@ export function HelpOverlay() {
                     ))}
                   </ol>
                   <p className="text-[11px] text-muted-foreground">
-                    UI path: Desk · Shortlist · Ops Board/Recommend/Settle · Odds
-                    · Case File. Never invent p_model, equity, or hand-softened
-                    min_EV.
+                    UI path: Desk · Shortlist · Ops Board/Ready/Recommend/Settle ·
+                    Odds · Case File. Never invent p_model, equity, or
+                    hand-softened min_EV. Ops Recommend ≠ engine pick generator.
                   </p>
                 </div>
               )}
@@ -305,7 +314,8 @@ export function HelpOverlay() {
                 <div className="space-y-3">
                   <p className="text-sm text-muted-foreground leading-relaxed">
                     Capital strip (DeskStrip) + research surfaces. Values come
-                    from engine JSON only — UI never invents caps or units.
+                    from tracker/bridge JSON only — UI never invents caps or
+                    units (classic_skills coverage is labeled, not FEH).
                   </p>
                   <ul className="space-y-2">
                     {DESK_CHIPS.map((row) => (
@@ -335,11 +345,16 @@ export function HelpOverlay() {
                     <code className="text-[11px] font-mono bg-muted px-1 rounded">
                       ~/.grok/skills/
                     </code>
-                    . Repo pointer: tracker{" "}
+                    {" "}or repo{" "}
                     <code className="text-[11px] font-mono bg-muted px-1 rounded">
-                      docs/DESK_SKILLS.md
+                      .grok/skills/
+                    </code>
+                    . On export host:{" "}
+                    <code className="text-[11px] font-mono bg-muted px-1 rounded">
+                      /desk-run
                     </code>{" "}
-                    + root AGENTS.md. Skills encode workflows; engines stay law.
+                    is primary; bridge CLI is thin. Skills are the recommend
+                    brain — no fake full-engine FEH.
                   </p>
                   <ul className="space-y-2">
                     {SKILLS.map((s) => (

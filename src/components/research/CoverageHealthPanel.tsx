@@ -103,6 +103,19 @@ export function CoverageHealthPanel({
     ? coverage.reasons.map(String).filter(Boolean)
     : [];
   const slipTone = emptySlipTone(emptySlip.kind);
+  const sourceRaw = String(coverage.source ?? "").trim();
+  const sourceLower = sourceRaw.toLowerCase();
+  const skillsMode =
+    sourceLower.includes("classic_skills") ||
+    sourceLower.includes("skills") ||
+    sourceLower.includes("desk");
+  const sourceSubtitle = skillsMode
+    ? `classic_skills shortlist · open tickets sources=/NO_WEB (not engine FEH)${
+        sourceRaw ? ` · ${sourceRaw}` : ""
+      }`
+    : sourceRaw
+      ? `file SSOT · source ${sourceRaw} · shortlist deep / survivable / mid`
+      : "file SSOT · shortlist deep / survivable / mid (classic_skills or engine — see source when present)";
 
   return (
     <div
@@ -118,7 +131,7 @@ export function CoverageHealthPanel({
             Coverage Health
           </h3>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            Engine SSOT · shortlist deep / survivable / mid unresearched
+            {sourceSubtitle}
             {coverage.updated_at
               ? ` · updated ${String(coverage.updated_at).slice(0, 16)}`
               : ""}
@@ -136,7 +149,7 @@ export function CoverageHealthPanel({
             <Badge
               variant="secondary"
               className="h-7 px-2.5 font-semibold"
-              title="No coverage_health.json on snapshot — fail-closed until board/recommend writes SSOT"
+              title="No coverage_health.json on snapshot — fail-closed until desk-run / refresh writes classic_skills coverage"
             >
               No signal
             </Badge>
@@ -189,9 +202,10 @@ export function CoverageHealthPanel({
               coverage_health.json
             </span>{" "}
             on this snapshot. Fail-closed: do not treat an empty slip as success
-            until board / research writes health. Chip shows{" "}
+            until desk-run / refresh writes health. Chip shows{" "}
             <span className="font-mono">—</span> on Desk / Shortlist (expected
-            until engine writes SSOT).
+            until bridge/skills write{" "}
+            <span className="font-mono">coverage_health.json</span>).
           </p>
         </div>
       ) : (

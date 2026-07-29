@@ -245,8 +245,9 @@ export function EvidencePanel() {
             ))}
           </ul>
           <p className="text-[11px] text-muted-foreground">
-            Write honest evidence packs for these lines, then run recommend from
-            Ops.
+            Write honest evidence / sources= notes for these lines, then
+            skills/desk-run PLACE_THESE. Ops Recommend is guidance only (zero
+            mutations).
           </p>
         </div>
       )}

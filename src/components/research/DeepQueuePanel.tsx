@@ -168,6 +168,20 @@ export function DeepQueuePanel({
     loaded &&
     isEmptyDeepQueue(n, queue.length, preferredShare, shortMainShare);
 
+  const sourceRaw = String(dq.source ?? "").trim();
+  const sourceLower = sourceRaw.toLowerCase();
+  const skillsMode =
+    sourceLower.includes("classic_skills") ||
+    sourceLower.includes("skills") ||
+    sourceLower.includes("desk");
+  const sourceSubtitle = skillsMode
+    ? `classic_skills open picks · not engine FEH deep research${
+        sourceRaw ? ` · ${sourceRaw}` : ""
+      }`
+    : sourceRaw
+      ? `file SSOT · source ${sourceRaw} · preferred ≥55% · short-main ≤25%`
+      : "file SSOT · preferred ≥55% · short-main ≤25% (classic_skills or engine — see source when present)";
+
   return (
     <div
       className={cn(
@@ -182,7 +196,7 @@ export function DeepQueuePanel({
             Deep queue composition
           </h3>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            Engine SSOT · preferred ≥55% · short-main ≤25%
+            {sourceSubtitle}
             {dq.updated_at
               ? ` · updated ${String(dq.updated_at).slice(0, 16)}`
               : ""}
@@ -233,7 +247,7 @@ export function DeepQueuePanel({
           <span className="font-mono text-[12px]">
             data/state/deep_queue.json
           </span>
-          ). Bars stay empty until board / light research writes the file —
+          ). Bars stay empty until desk-run / refresh writes the file —
           composition is never invented client-side.
         </div>
       ) : emptyQueue ? (
@@ -247,7 +261,7 @@ export function DeepQueuePanel({
                 ? `Deep queue empty (n=${n})`
                 : "Deep queue empty"
             }
-            description="Run research board / deep packs — empty queue is not a broken chart. Composition shares stay unreported until the engine fills the queue."
+            description="Run /desk-run Stage 1–2 research — empty queue is not a broken chart. Shares stay unreported until bridge/skills fill deep_queue.json (not fake FEH)."
             className="border-0 bg-transparent shadow-none"
           />
         </div>

@@ -393,7 +393,7 @@ export function ShortlistBoard() {
             Decision board
           </h2>
           <p className="text-sm text-muted-foreground mt-1">
-            Ranked place-slip and live tickets · top-left is recommended first
+            Skills/desk-run PLACE_THESE + live tickets · top-left is first to place
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

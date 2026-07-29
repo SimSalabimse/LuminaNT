@@ -1,10 +1,12 @@
 # LuminaNT
 
-**Premium local desktop companion for [NT Betting Tracker](https://github.com/SimSalabimse/nt-betting-tracker).**
+**Premium local desktop companion for NT Betting Tracker / export hybrid host.**
 
-LuminaNT wraps your local tracker clone with a modern dark dashboard: live equity & risk metrics, rich animated charts, full-ledger explorer (including deep notes search), CLI workflow actions, evidence packs, edges, git sync, and an optional tool-calling AI agent.
+LuminaNT wraps your local tracker (or [nt-betting-export](https://github.com/) classic + bridge root) with a modern dark dashboard: live equity & risk metrics, rich animated charts, full-ledger explorer (including deep notes search), CLI workflow actions, evidence packs, edges, git sync, and an optional tool-calling AI agent.
 
-> **Code is law.** Phase, stakes, daily risk, kill-switches, and settlement math stay in the Python engine (`python -m nt …`). LuminaNT reads the same files and can *trigger* CLI commands — it never invents alternate rules.
+> **Code is law.** Bankroll math and ledger SSOT stay in tracker files / bridge CLI (`python run_nt.py …` on export, or `python -m nt …` on full engine). LuminaNT reads the same files and can *trigger* CLI commands — it never invents alternate rules.
+>
+> **Skills / desk-run honesty:** On the export bridge root, Ops **Board / Ready** are soft honesty (structured odds + sources inventory), not engine FEH shortlist. Ops **Recommend** is guidance only (zero ledger mutations); **`/desk-run`** or Grok skills author `PLACE_THESE.md`. Coverage / deep queue use **classic_skills** semantics when the bridge writes those files — not fake full-engine FEH.
 
 ---
 
@@ -17,7 +19,7 @@ LuminaNT wraps your local tracker clone with a modern dark dashboard: live equit
 | **Performance** | ECharts: equity, daily P/L, rolling WR/ROI, **canonical market families** (not raw dump strings), readable pie legends, high-contrast calendar · PNG export · reports |
 | **Learnings** | Sport/market/band mult tables · **stake × and EV boost** change log between snapshots · history timelines |
 | **Bets explorer** | Virtualized table of all `data/bets.csv` columns · full-text notes search · multi-filters · detail modal |
-| **Workflow** | Run `status` / `validate` / `refresh` / `recommend` / `settle` · inbox composer · PLACE_THESE.md preview |
+| **Workflow** | Run `status` / `validate` / `refresh` / Board · Ready · Recommend (bridge honesty) / `settle` · inbox composer · skills PLACE_THESE.md preview |
 | **Evidence** | Formatted `evidence/*.json` packs · `data/edges.jsonl` lessons |
 | **Agent** | Optional xAI / OpenAI / Anthropic · tools for metrics, breakdowns, search, status, edges, high-odds review |
 | **Demo mode** | Bundled sample ledger so you can explore without a clone |
@@ -39,19 +41,19 @@ LuminaNT wraps your local tracker clone with a modern dark dashboard: live equit
 └───────────────┬───────────────┘
                 │
 ┌───────────────▼───────────────┐
-│  nt-betting-tracker root      │
-│  config.yaml · data/ · nt/    │
-│  inbox/ · outbox/ · evidence/ │
+│  Tracker root (export or full)│
+│  config.yaml · data/ · inbox/ │
+│  outbox/ · evidence/ · bridge │
 └───────────────────────────────┘
 ```
 
 **Data flow**
 
 1. User selects tracker root (folder with `config.yaml` + `data/`).
-2. Backend loads snapshot: `data/bets.csv`, `data/state/*`, `config.yaml`, edges, evidence list, outbox, git status.
+2. Backend loads snapshot: `data/bets.csv`, `data/state/*`, structured odds (`data/odds/latest.json` or `artifacts/odds_structured.json`), edges, evidence list, outbox, git status.
 3. Frontend parses CSV (PapaParse), derives metrics/charts, filters the table.
-4. **Refresh Data** optionally runs `python -m nt refresh`, then reloads the snapshot.
-5. Workflow buttons run `python -m nt status|validate|recommend|settle` in the repo root.
+4. **Refresh Data** optionally runs bridge/engine `refresh`, then reloads the snapshot.
+5. Workflow buttons run CLI (`run_nt.py` / `python -m nt`) for status · validate · Board · Ready · Recommend · settle.
 6. Auto-watch polls a content fingerprint; on change, UI reloads.
 
 ---
