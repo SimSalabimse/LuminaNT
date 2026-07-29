@@ -588,12 +588,12 @@ export function riskHeatmapOption(
 
 /** P2: edge decay ROI by age bucket */
 export function edgeDecayOption(
-  rows: Array<{ bucket: string; n: number; roi: number; pl: number }>
+  rows: Array<{ bucket: string; n: number; roi: number; pl: number; day?: number }>
 ): EChartsOption {
   if (!rows.length) {
     return {
       title: {
-        text: "No settled sample for edge decay",
+        text: "No settled sample for era-day ROI",
         left: "center",
         top: "middle",
         textStyle: { color: chartText.empty, fontSize: 12 },
@@ -622,9 +622,9 @@ export function edgeDecayOption(
         if (!r) return "";
         const plSign = r.pl >= 0 ? "+" : "";
         return (
-          `<b>${r.bucket}</b> days place → settle` +
+          `<b>${r.bucket}</b> (bankroll era)` +
           `<br/>ROI <b>${(r.roi * 100).toFixed(1)}%</b>` +
-          `<br/>n=${r.n} settled` +
+          `<br/>n=${r.n} settled that day` +
           `<br/>P/L ${plSign}${fmt2(r.pl)} NOK`
         );
       },
@@ -632,7 +632,7 @@ export function edgeDecayOption(
     xAxis: {
       type: "category",
       data: rows.map((r) => r.bucket),
-      name: "Days to settle",
+      name: "Bankroll era day",
       nameLocation: "middle",
       nameGap: 28,
       nameTextStyle: { color: chartText.muted, fontSize: 11 },

@@ -133,54 +133,83 @@ export function riskHeatmapMatrix(bets: Bet[]): {
   return { sports, statuses, cells };
 }
 
+/** Default bankroll era start when bankroll.json omits era_start (PC reset desk). */
+export const DEFAULT_ERA_START = "2026-07-28";
+
 /**
- * P2: Edge decay — mean realized ROI by days-from-place buckets for settled bets
- * with recoverable EV or p_model in notes.
+ * 1-based era day index: era_start → Day 1, next calendar day → Day 2, …
+ * Uses YYYY-MM-DD only (UTC parse of date-only is stable for day deltas).
+ * Returns null if day is before era_start or unparseable.
+ */
+export function eraDayIndex(
+  calendarDay: string,
+  eraStart: string = DEFAULT_ERA_START
+): number | null {
+  const d0 = (eraStart || DEFAULT_ERA_START).slice(0, 10);
+  const d1 = (calendarDay || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d0) || !/^\d{4}-\d{2}-\d{2}$/.test(d1)) {
+    return null;
+  }
+  const t0 = Date.parse(`${d0}T00:00:00Z`);
+  const t1 = Date.parse(`${d1}T00:00:00Z`);
+  if (!Number.isFinite(t0) || !Number.isFinite(t1)) return null;
+  const days = Math.round((t1 - t0) / 86400000);
+  if (days < 0) return null;
+  return days + 1;
+}
+
+/**
+ * Edge decay (desk): realized ROI by bankroll era day (Day 1, Day 2, …).
+ *
+ * Each settled bet is assigned to the era day of its **settlement calendar day**
+ * (Europe/Oslo via settlementCalendarDay), relative to bankroll `era_start`.
+ * Day 1 = era_start. Continuous axis from Day 1 … max day with sample.
  */
 export function edgeDecaySeries(
-  bets: Bet[]
-): Array<{ bucket: string; n: number; roi: number; pl: number }> {
+  bets: Bet[],
+  eraStart: string = DEFAULT_ERA_START
+): Array<{ bucket: string; n: number; roi: number; pl: number; day: number }> {
   const settled = bets.filter((b) => isSettled(b.result));
-  const buckets = new Map<string, { stake: number; pl: number; n: number }>();
+  const byDay = new Map<number, { stake: number; pl: number; n: number }>();
+  let maxDay = 0;
 
   for (const b of settled) {
     const stake = Number(b.stake_nok) || 0;
     const pl = Number(b.p_l_nok) || 0;
     if (stake <= 0) continue;
-    // days between place (created_at/date) and settle (updated_at/date)
-    const place = (b.created_at || b.date || "").slice(0, 10);
-    const settle = settlementCalendarDay(b) || (b.updated_at || b.date || "").slice(0, 10);
-    let days = 0;
-    if (place && settle) {
-      const t0 = Date.parse(place);
-      const t1 = Date.parse(settle);
-      if (Number.isFinite(t0) && Number.isFinite(t1)) {
-        days = Math.max(0, Math.round((t1 - t0) / 86400000));
-      }
-    }
-    let bucket = "0d";
-    if (days >= 7) bucket = "7d+";
-    else if (days >= 3) bucket = "3-6d";
-    else if (days >= 1) bucket = "1-2d";
-    const cur = buckets.get(bucket) || { stake: 0, pl: 0, n: 0 };
+    const settleDay =
+      settlementCalendarDay(b) || (b.date || "").slice(0, 10);
+    const day = eraDayIndex(settleDay, eraStart);
+    if (day == null) continue;
+    maxDay = Math.max(maxDay, day);
+    const cur = byDay.get(day) || { stake: 0, pl: 0, n: 0 };
     cur.stake += stake;
     cur.pl += pl;
     cur.n += 1;
-    buckets.set(bucket, cur);
+    byDay.set(day, cur);
   }
 
-  const order = ["0d", "1-2d", "3-6d", "7d+"];
-  return order
-    .filter((k) => buckets.has(k))
-    .map((k) => {
-      const v = buckets.get(k)!;
-      return {
-        bucket: k,
-        n: v.n,
-        pl: Math.round(v.pl * 100) / 100,
-        roi: v.stake > 0 ? Math.round((v.pl / v.stake) * 1000) / 1000 : 0,
-      };
+  if (maxDay < 1) return [];
+
+  const out: Array<{
+    bucket: string;
+    n: number;
+    roi: number;
+    pl: number;
+    day: number;
+  }> = [];
+  for (let d = 1; d <= maxDay; d++) {
+    const v = byDay.get(d) || { stake: 0, pl: 0, n: 0 };
+    out.push({
+      bucket: `Day ${d}`,
+      day: d,
+      n: v.n,
+      pl: Math.round(v.pl * 100) / 100,
+      roi:
+        v.stake > 0 ? Math.round((v.pl / v.stake) * 1000) / 1000 : 0,
     });
+  }
+  return out;
 }
 
 /**

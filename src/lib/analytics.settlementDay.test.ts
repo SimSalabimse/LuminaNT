@@ -8,9 +8,12 @@ import {
   betIdsForDim,
   calendarHeatmap,
   dailyPl,
+  edgeDecaySeries,
+  eraDayIndex,
   equityCurve,
   filterBets,
   emptyFilters,
+  DEFAULT_ERA_START,
 } from "./analytics";
 
 function bet(partial: Partial<Bet> & Pick<Bet, "bet_id" | "date" | "result">): Bet {
@@ -142,5 +145,51 @@ describe("settlement-day forensic grain (PR12)", () => {
       dateTo: "",
     });
     expect(right.map((b) => b.bet_id).sort()).toEqual(ids.sort());
+  });
+});
+
+describe("eraDayIndex + edgeDecaySeries (bankroll era days)", () => {
+  it("era_start is Day 1, next calendar day is Day 2", () => {
+    expect(eraDayIndex("2026-07-28", DEFAULT_ERA_START)).toBe(1);
+    expect(eraDayIndex("2026-07-29", DEFAULT_ERA_START)).toBe(2);
+    expect(eraDayIndex("2026-07-27", DEFAULT_ERA_START)).toBeNull();
+  });
+
+  it("edgeDecaySeries buckets ROI by era day (not place→settle lag)", () => {
+    const era = "2026-07-28";
+    const sample: Bet[] = [
+      bet({
+        bet_id: "d1a",
+        date: "2026-07-28",
+        result: "Win",
+        stake_nok: 10,
+        p_l_nok: 10,
+        updated_at: "2026-07-28T12:00:00Z",
+      }),
+      bet({
+        bet_id: "d1b",
+        date: "2026-07-28",
+        result: "Loss",
+        stake_nok: 10,
+        p_l_nok: -10,
+        updated_at: "2026-07-28T18:00:00Z",
+      }),
+      bet({
+        bet_id: "d2",
+        date: "2026-07-29",
+        result: "Win",
+        stake_nok: 20,
+        p_l_nok: 10,
+        updated_at: "2026-07-29T12:00:00Z",
+      }),
+    ];
+    const series = edgeDecaySeries(sample, era);
+    expect(series.map((r) => r.bucket)).toEqual(["Day 1", "Day 2"]);
+    expect(series[0].n).toBe(2);
+    expect(series[0].pl).toBe(0);
+    expect(series[0].roi).toBe(0); // 0/20
+    expect(series[1].n).toBe(1);
+    expect(series[1].pl).toBe(10);
+    expect(series[1].roi).toBe(0.5); // 10/20
   });
 });

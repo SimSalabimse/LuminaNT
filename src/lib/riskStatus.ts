@@ -250,8 +250,13 @@ function resolveProgressInsidePhase(
 ): number | null {
   const raw = p.progress_inside_phase ?? r.progress_inside_phase;
   const n = num(raw);
-  if (n == null) return null;
-  return Math.max(0, Math.min(1, n));
+  if (n != null) return Math.max(0, Math.min(1, n));
+  // Classic skills bridge may only emit 0–100 equity_progress_pct / progress_pct
+  const pctRaw = p.equity_progress_pct ?? p.progress_pct ?? r.equity_progress_pct ?? r.progress_pct;
+  const pct = num(pctRaw);
+  if (pct == null) return null;
+  const as01 = pct > 1 ? pct / 100 : pct;
+  return Math.max(0, Math.min(1, as01));
 }
 
 /**

@@ -146,7 +146,13 @@ export function Dashboard() {
   );
   const next = useMemo(() => nextActionFor(status), [status]);
   const stranded = useMemo(() => strandedRemainder(status, 10), [status]);
-  const edgeDecay = useMemo(() => edgeDecaySeries(allBets), [allBets]);
+  const eraStart =
+    (snapshot?.bankroll?.era_start as string | undefined)?.slice(0, 10) ||
+    "2026-07-28";
+  const edgeDecay = useMemo(
+    () => edgeDecaySeries(allBets, eraStart),
+    [allBets, eraStart]
+  );
   const edgeDecayOpt = useMemo(() => edgeDecayOption(edgeDecay), [edgeDecay]);
 
   if (!snapshot) return null;
@@ -459,7 +465,7 @@ export function Dashboard() {
             <div>
               <h3 className="text-sm font-semibold">Edge decay</h3>
               <p className="text-[11px] text-muted-foreground">
-                Realized ROI by days from place → settle (settlement calendar)
+                Realized ROI by bankroll era day (Day 1 = {eraStart})
               </p>
             </div>
           </div>

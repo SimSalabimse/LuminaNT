@@ -27,10 +27,36 @@ function toneFor(score: number): PhaseRadarDim["tone"] {
   return "neutral";
 }
 
+/**
+ * Resolve 0–1 equity path progress for phase radar.
+ * Prefer phase_state.equity_score; fall back to progress_inside_phase (0–1)
+ * or classic-bridge equity_progress_pct / progress_pct (0–100).
+ */
+function resolveEquityScore(phase?: PhaseState | null): number {
+  const ps = (phase?.phase_state || {}) as Record<string, number | undefined>;
+  const p = (phase || {}) as Record<string, unknown>;
+  if (ps.equity_score != null && Number.isFinite(Number(ps.equity_score))) {
+    return Number(ps.equity_score);
+  }
+  if (p.progress_inside_phase != null && Number.isFinite(Number(p.progress_inside_phase))) {
+    return Number(p.progress_inside_phase);
+  }
+  const pct =
+    p.equity_progress_pct != null
+      ? Number(p.equity_progress_pct)
+      : p.progress_pct != null
+        ? Number(p.progress_pct)
+        : null;
+  if (pct != null && Number.isFinite(pct)) {
+    return pct > 1 ? pct / 100 : pct;
+  }
+  return 0;
+}
+
 /** Build 5 health bars from phase.phase_state (higher = better). */
 export function phaseRadarDims(phase?: PhaseState | null): PhaseRadarDim[] {
   const ps = (phase?.phase_state || {}) as Record<string, number | undefined>;
-  const equityScore = Number(ps.equity_score ?? 0);
+  const equityScore = resolveEquityScore(phase);
   const equity = equityScore * 100;
   const ddScore = Number(ps.dd_score ?? 0.5);
   const dd = ddScore * 100;
@@ -60,7 +86,7 @@ export function phaseRadarDims(phase?: PhaseState | null): PhaseRadarDim[] {
       score: clamp(equity),
       rawLabel: `${equityPct}% equity path`,
       tone: toneFor(equity),
-      tip: "phase_state.equity_score — how far equity sits on the phase path (engine).",
+      tip: "phase_state.equity_score (or progress_inside_phase / equity_progress_pct) — how far equity sits on the phase path.",
       emptyNote:
         equityPct <= 0
           ? "Equity path at 0% — early book or no path progress scored yet."
