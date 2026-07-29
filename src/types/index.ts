@@ -585,6 +585,11 @@ export interface TrackerSnapshot {
    * Optional — tolerate missing until Tauri/demo loader wires the file.
    */
   reasoning_chains?: ReasoningChain[] | null;
+  /**
+   * Desk-run progress (`data/state/desk_run_events.jsonl`, Phase F).
+   * Missing file → empty array from loader.
+   */
+  desk_run_events?: Array<Record<string, unknown>> | null;
 }
 
 export interface LearningBucket {

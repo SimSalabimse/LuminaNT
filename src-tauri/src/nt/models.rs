@@ -97,4 +97,7 @@ pub struct TrackerSnapshot {
     /// Reasoning chains SSOT (`data/state/reasoning_chains.jsonl`)
     #[serde(default)]
     pub reasoning_chains: Vec<Value>,
+    /// Desk-run progress (`data/state/desk_run_events.jsonl`, Phase F)
+    #[serde(default)]
+    pub desk_run_events: Vec<Value>,
 }

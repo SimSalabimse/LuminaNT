@@ -35,6 +35,11 @@ import {
   trafficLightTone,
 } from "@/lib/resolveReasoningChain";
 import { coverageChipModel } from "@/lib/coverageChip";
+import {
+  currentStage,
+  lastRunEvents,
+  type DeskRunEvent,
+} from "@/lib/deskRunEvents";
 
 /**
  * Capital strip — calm, scannable, mode-dominant.
@@ -74,6 +79,29 @@ export function DeskStrip() {
     const light = trafficLightFromChain(chain);
     return { chain, light, match: top.match };
   }, [snapshot, allBets]);
+
+  /** Phase F: last desk-run stage from desk_run_events.jsonl */
+  const deskRunStage = useMemo(() => {
+    if (!snapshot?.desk_run_events?.length) return null;
+    const raw = snapshot.desk_run_events as DeskRunEvent[];
+    const normalized: DeskRunEvent[] = raw.map((e) => ({
+      ts: String(e.ts ?? ""),
+      run_id: String(e.run_id ?? ""),
+      stage: String(e.stage ?? ""),
+      status: String(e.status ?? "ok"),
+      detail: (e.detail as Record<string, unknown>) || {},
+      halt: Boolean(e.halt),
+    }));
+    return currentStage(lastRunEvents(normalized));
+  }, [snapshot]);
+
+  /** Pending open tickets for place-ack queue */
+  const pendingPlaceAck = useMemo(() => {
+    return allBets.filter((b) => {
+      const r = String(b.result || "").toLowerCase().replace(/\s|_/g, "");
+      return r === "pending";
+    });
+  }, [allBets]);
 
   if (!snapshot) return null;
 
@@ -686,6 +714,44 @@ export function DeskStrip() {
               </div>
             ))}
           </div>
+
+          {deskRunStage && (
+            <Sec
+              label="Desk-run"
+              value={`${deskRunStage.stage}${deskRunStage.halt ? " · HALT" : ""} · ${deskRunStage.status}`}
+            />
+          )}
+          {pendingPlaceAck.length > 0 && (
+            <button
+              type="button"
+              title={
+                "Copy place-ack CLI\n" +
+                pendingPlaceAck
+                  .map(
+                    (b) =>
+                      `${b.bet_id || "?"} · ${b.match || "?"} · ${b.selection || "?"}`
+                  )
+                  .join("\n")
+              }
+              className="text-left"
+              onClick={() => {
+                const ids = pendingPlaceAck
+                  .map((b) => b.bet_id)
+                  .filter(Boolean)
+                  .join(",");
+                const cmd = `python run_nt.py place-ack --ids ${ids}`;
+                void navigator.clipboard?.writeText(cmd);
+                setToast(
+                  `Copied place-ack (${pendingPlaceAck.length} Pending)`
+                );
+              }}
+            >
+              <Sec
+                label="Place-ack"
+                value={`${pendingPlaceAck.length} Pending · copy CLI`}
+              />
+            </button>
+          )}
 
           <div className="flex-1" />
 

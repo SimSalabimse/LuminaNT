@@ -171,6 +171,7 @@ pub fn load_snapshot(root: &Path) -> AppResult<TrackerSnapshot> {
         coverage_health: read_json_value(&paths::coverage_health_json(root)),
         deep_queue: read_json_value(&paths::deep_queue_json(root)),
         reasoning_chains: parse_jsonl(&paths::reasoning_chains_jsonl(root)),
+        desk_run_events: parse_jsonl(&paths::desk_run_events_jsonl(root)),
     })
 }
 
@@ -216,6 +217,7 @@ pub fn data_fingerprint(root: &Path) -> String {
         paths::control_signals_jsonl(root),
         paths::settlement_reviews_jsonl(root),
         paths::reasoning_chains_jsonl(root),
+        paths::desk_run_events_jsonl(root),
     ] {
         if let Ok(meta) = fs::metadata(&p) {
             let modified = meta

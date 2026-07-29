@@ -229,6 +229,13 @@ pub fn reasoning_chains_jsonl(root: &Path) -> PathBuf {
         .join("reasoning_chains.jsonl")
 }
 
+/// Desk-run progress JSONL (`data/state/desk_run_events.jsonl`, Phase F).
+pub fn desk_run_events_jsonl(root: &Path) -> PathBuf {
+    root.join("data")
+        .join("state")
+        .join("desk_run_events.jsonl")
+}
+
 pub fn edges_summary_md(root: &Path) -> PathBuf {
     root.join("data").join("state").join("edges_summary.md")
 }
