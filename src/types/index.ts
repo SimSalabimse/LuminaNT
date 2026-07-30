@@ -609,6 +609,8 @@ export interface LearningBucket {
   pl?: number;
   winrate?: number;
   stake?: number;
+  /** Nested market leaves under a sport (learning.json v2). */
+  markets?: Record<string, LearningBucket>;
   layers?: {
     short?: { n?: number; roi?: number };
     medium?: { n?: number; roi?: number };
@@ -646,7 +648,12 @@ export interface LearningState {
   previous_updated_at?: string;
   version?: number;
   config_snapshot?: Record<string, unknown>;
+  /** Sport-level buckets; each may nest markets (v2 sport×market tree). */
   sports?: Record<string, LearningBucket>;
+  /**
+   * @deprecated Global market mash — retired in learning v2.
+   * Prefer sports[s].markets. Kept optional for old snapshots only.
+   */
   markets?: Record<string, LearningBucket>;
   bands?: Record<string, LearningBucket>;
   lessons?: Array<string | { level?: string; text?: string; message?: string; [key: string]: unknown }>;
@@ -673,6 +680,9 @@ export interface LearningHistoryPoint {
   era_roi?: number;
   n_moves?: number;
   sports?: Record<string, Partial<LearningBucket>>;
+  /** Path-flat sport|market keys (v2). */
+  sport_markets?: Record<string, Partial<LearningBucket>>;
+  /** @deprecated Legacy global markets — optional for old history lines. */
   markets?: Record<string, Partial<LearningBucket>>;
   bands?: Record<string, Partial<LearningBucket>>;
   [key: string]: unknown;

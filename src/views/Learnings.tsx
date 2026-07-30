@@ -25,7 +25,9 @@ import { useAppStore } from "@/stores/app-store";
 import { betIdsForDim } from "@/lib/analytics";
 import { multiplierTimelineOption } from "@/lib/charts";
 import { scrubDebugText, humanizeTag } from "@/lib/presentation";
+import { learningMarketDisplayLabel } from "@/lib/markets";
 import type {
+  Bet,
   LearningBucket,
   LearningHistoryPoint,
   LearningProposal,
@@ -40,6 +42,19 @@ import {
 } from "@/lib/utils";
 
 const SMALL_N = 10;
+
+/** Shared column widths so Sport / Market / Odds-band tables line up. */
+const MULT_COLGROUP = (
+  <colgroup>
+    <col style={{ width: "34%" }} />
+    <col style={{ width: "8%" }} />
+    <col style={{ width: "12%" }} />
+    <col style={{ width: "12%" }} />
+    <col style={{ width: "12%" }} />
+    <col style={{ width: "12%" }} />
+    <col style={{ width: "10%" }} />
+  </colgroup>
+);
 
 function statusClass(status?: string): string {
   const s = (status || "").toLowerCase();
@@ -93,19 +108,41 @@ function ThinLegend() {
   );
 }
 
-function MultTable({
-  title,
-  data,
-  onDrill,
+/** Flatten sports[s].markets → "sport|market_key" for charts / legacy paths. */
+function flattenSportMarkets(
+  sports: Record<string, LearningBucket> | undefined
+): Record<string, LearningBucket> {
+  const out: Record<string, LearningBucket> = {};
+  if (!sports) return out;
+  for (const [sport, sb] of Object.entries(sports)) {
+    const mkts = sb?.markets;
+    if (!mkts || typeof mkts !== "object") continue;
+    for (const [mk, mb] of Object.entries(mkts)) {
+      out[`${sport}|${mk}`] = mb as LearningBucket;
+    }
+  }
+  return out;
+}
+
+/**
+ * Per-sport accordion: sport-level mult header + nested market table.
+ * Replaces the global "Market multipliers" mash.
+ */
+function SportMarketTree({
+  sports,
+  bets,
+  onDrillSport,
+  onDrillMarket,
 }: {
-  title: string;
-  data: Record<string, LearningBucket> | undefined;
-  /** Open ledger for this bucket (sport / market_family / odds_band) */
-  onDrill?: (key: string) => void;
+  sports: Record<string, LearningBucket> | undefined;
+  bets?: Bet[];
+  onDrillSport?: (sport: string) => void;
+  /** sport + market outcome key */
+  onDrillMarket?: (sport: string, marketKey: string) => void;
 }) {
-  const rows = useMemo(() => {
-    if (!data) return [];
-    return Object.entries(data)
+  const sportEntries = useMemo(() => {
+    if (!sports) return [];
+    return Object.entries(sports)
       .map(([key, b]) => ({
         key,
         n: Number(b.n) || 0,
@@ -114,11 +151,236 @@ function MultTable({
         ev_boost: Number(b.ev_boost) || 0,
         status: String(b.status || "—"),
         pl: Number(b.pl) || 0,
-        winrate: Number(b.winrate) || 0,
+        markets: (b.markets || {}) as Record<string, LearningBucket>,
         blocked: Boolean(b.blocked),
       }))
       .sort((a, b) => b.n - a.n);
-  }, [data]);
+  }, [sports]);
+
+  if (!sportEntries.length) {
+    return (
+      <div className="glass rounded-xl overflow-hidden holo-border">
+        <div className="px-4 py-3 border-b border-border/60">
+          <h3 className="text-sm font-semibold">By sport (markets nested)</h3>
+        </div>
+        <EmptyState
+          compact
+          title="No sports yet"
+          description={
+            <>
+              Run learn / refresh after settlements to build per-sport market
+              multipliers.
+            </>
+          }
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="px-1">
+        <h3 className="text-sm font-semibold text-slate-100">
+          By sport — market multipliers
+        </h3>
+        <p className="text-[11px] text-muted-foreground mt-0.5">
+          Market multipliers are <strong className="text-slate-300">per sport</strong>.
+          A leaf stays ×1.00 until n ≥ {SMALL_N} for that sport + market type
+          (no global Match result mash).
+        </p>
+      </div>
+      {sportEntries.map((sp) => {
+        const st = statusLabel(sp.status, sp.blocked);
+        const marketRows = Object.entries(sp.markets)
+          .map(([mk, b]) => ({
+            key: mk,
+            displayKey: learningMarketDisplayLabel(mk, bets),
+            n: Number(b.n) || 0,
+            roi: Number(b.roi_blended ?? b.roi) || 0,
+            stake_mult: Number(b.stake_mult) || 1,
+            ev_boost: Number(b.ev_boost) || 0,
+            status: String(b.status || "—"),
+            pl: Number(b.pl) || 0,
+            blocked: Boolean(b.blocked),
+          }))
+          .sort((a, b) => b.n - a.n);
+        return (
+          <CollapsibleSection
+            key={sp.key}
+            title={sp.key}
+            defaultOpen={sp.n >= SMALL_N || marketRows.length > 0}
+            preview={
+              <span className="flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="font-mono text-slate-400">n={sp.n}</span>
+                <span className="font-mono text-slate-200">
+                  ×{sp.stake_mult.toFixed(2)}
+                </span>
+                <span
+                  className={cn(
+                    "text-[10px] border rounded px-1.5 py-0.5",
+                    statusClass(sp.status)
+                  )}
+                  title={st.title}
+                >
+                  {st.label}
+                </span>
+                {sp.n < SMALL_N && <SmallNBadge n={sp.n} threshold={SMALL_N} />}
+                <span className="text-muted-foreground">
+                  {marketRows.length} market type
+                  {marketRows.length === 1 ? "" : "s"}
+                </span>
+              </span>
+            }
+            actions={
+              onDrillSport ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 text-xs"
+                  onClick={() => onDrillSport(sp.key)}
+                >
+                  Ledger
+                </Button>
+              ) : undefined
+            }
+          >
+            {!marketRows.length ? (
+              <EmptyState
+                compact
+                title="No market samples"
+                description="No settled market types under this sport yet."
+                className="py-4 border-0 bg-transparent"
+              />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  {MULT_COLGROUP}
+                  <thead>
+                    <tr className="text-[10px] uppercase tracking-wide text-slate-200 border-b border-border/40">
+                      <th className="text-left px-3 py-2">Market type</th>
+                      <th className="text-right px-2 py-2">n</th>
+                      <th className="text-right px-2 py-2">ROI</th>
+                      <th className="text-right px-2 py-2">P/L</th>
+                      <th className="text-right px-2 py-2">Stake ×</th>
+                      <th className="text-right px-2 py-2">EV boost</th>
+                      <th className="text-left px-2 py-2">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {marketRows.map((r) => {
+                      const ms = statusLabel(r.status, r.blocked);
+                      return (
+                        <tr
+                          key={r.key}
+                          className={cn(
+                            "border-b border-border/30 hover:bg-primary/5",
+                            onDrillMarket && "cursor-pointer"
+                          )}
+                          onClick={() => onDrillMarket?.(sp.key, r.key)}
+                        >
+                          <td className="px-3 py-2 font-medium text-slate-100">
+                            {r.displayKey}
+                            {r.n < SMALL_N && (
+                              <span className="ml-1.5 inline-block align-middle">
+                                <SmallNBadge n={r.n} threshold={SMALL_N} />
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-2 py-2 text-right font-mono text-xs">
+                            {r.n}
+                          </td>
+                          <td
+                            className={cn(
+                              "px-2 py-2 text-right font-mono text-xs",
+                              r.roi >= 0 ? "text-profit" : "text-loss"
+                            )}
+                          >
+                            {formatPct(r.roi)}
+                          </td>
+                          <td
+                            className={cn(
+                              "px-2 py-2 text-right font-mono text-xs",
+                              plColor(r.pl)
+                            )}
+                          >
+                            {formatNokPlain(r.pl)}
+                          </td>
+                          <td className="px-2 py-2 text-right font-mono text-xs">
+                            ×{r.stake_mult.toFixed(3)}
+                          </td>
+                          <td className="px-2 py-2 text-right font-mono text-xs">
+                            +{(r.ev_boost * 100).toFixed(1)}pp
+                          </td>
+                          <td className="px-2 py-2">
+                            <span
+                              className={cn(
+                                "text-[10px] border rounded px-1.5 py-0.5",
+                                statusClass(r.status)
+                              )}
+                              title={ms.title}
+                            >
+                              {ms.label}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CollapsibleSection>
+        );
+      })}
+    </div>
+  );
+}
+
+function MultTable({
+  title,
+  data,
+  dim = "sport",
+  bets,
+  onDrill,
+}: {
+  title: string;
+  data: Record<string, LearningBucket> | undefined;
+  /** Which multiplier dimension — markets get human labels (no "(empty)"). */
+  dim?: "sport" | "market" | "band";
+  /** Ledger rows used to resolve blank market_type keys. */
+  bets?: Bet[];
+  /** Open ledger for this bucket (sport / market_family / odds_band) */
+  onDrill?: (key: string) => void;
+}) {
+  const rows = useMemo(() => {
+    if (!data) return [];
+    return Object.entries(data)
+      .map(([key, b]) => {
+        const displayKey =
+          dim === "market"
+            ? learningMarketDisplayLabel(key, bets)
+            : key && key !== "(empty)"
+              ? key
+              : dim === "sport"
+                ? "Unspecified sport"
+                : dim === "band"
+                  ? "Unspecified band"
+                  : learningMarketDisplayLabel(key, bets);
+        return {
+          key,
+          displayKey,
+          n: Number(b.n) || 0,
+          roi: Number(b.roi_blended ?? b.roi) || 0,
+          stake_mult: Number(b.stake_mult) || 1,
+          ev_boost: Number(b.ev_boost) || 0,
+          status: String(b.status || "—"),
+          pl: Number(b.pl) || 0,
+          winrate: Number(b.winrate) || 0,
+          blocked: Boolean(b.blocked),
+        };
+      })
+      .sort((a, b) => b.n - a.n);
+  }, [data, dim, bets]);
 
   if (!rows.length) {
     return (
@@ -153,7 +415,8 @@ function MultTable({
         </div>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full table-fixed text-sm">
+          {MULT_COLGROUP}
           <thead>
             <tr className="text-[10px] uppercase tracking-wider text-muted-foreground border-b border-border/40">
               <th className="text-left px-3 py-2 font-medium">Name</th>
@@ -178,9 +441,11 @@ function MultTable({
                   )}
                   onClick={() => onDrill?.(r.key)}
                 >
-                  <td className="px-3 py-2 font-medium">
-                    <span className="inline-flex items-center gap-1.5 flex-wrap">
-                      {r.key}
+                  <td className="px-3 py-2 font-medium min-w-0">
+                    <span className="inline-flex items-center gap-1.5 flex-wrap min-w-0 max-w-full">
+                      <span className="truncate" title={r.displayKey !== r.key ? `${r.displayKey} (${r.key})` : r.displayKey}>
+                        {r.displayKey}
+                      </span>
                       <SmallNBadge n={r.n} threshold={SMALL_N} />
                     </span>
                   </td>
@@ -351,16 +616,23 @@ function formatMoveLine(m: unknown): string {
  */
 function buildMultHistory(
   history: LearningHistoryPoint[],
-  dim: "sports" | "markets" | "bands",
+  dim: "sports" | "markets" | "bands" | "sport_markets",
   topKeys: string[]
 ) {
   const last: Record<string, number> = {};
   for (const k of topKeys) last[k] = 1; // default neutral mult until first observation
   return history.map((h) => {
-    const bag = (h[dim] || {}) as Record<string, LearningBucket>;
+    // v2: sport_markets path keys; legacy: markets
+    const bag = (
+      dim === "markets"
+        ? h.sport_markets || h.markets
+        : dim === "sport_markets"
+          ? h.sport_markets || h.markets
+          : h[dim as "sports" | "bands"]
+    ) as Record<string, LearningBucket> | undefined;
     const values: Record<string, number> = {};
     for (const k of topKeys) {
-      const m = bag[k]?.stake_mult;
+      const m = bag?.[k]?.stake_mult;
       if (m != null && Number.isFinite(Number(m))) {
         last[k] = Number(m);
       }
@@ -405,7 +677,11 @@ type MultDelta = {
 
 const DIM_META: Record<
   MultDelta["dim"],
-  { title: string; empty: string; historyKey: "sports" | "markets" | "bands" }
+  {
+    title: string;
+    empty: string;
+    historyKey: "sports" | "markets" | "bands" | "sport_markets";
+  }
 > = {
   sport: {
     title: "Sport changes",
@@ -413,9 +689,9 @@ const DIM_META: Record<
     historyKey: "sports",
   },
   market: {
-    title: "Market changes",
-    empty: "No market multiplier moves — held steady.",
-    historyKey: "markets",
+    title: "Sport × market changes",
+    empty: "No sport×market multiplier moves — held steady.",
+    historyKey: "sport_markets",
   },
   band: {
     title: "Odds band changes",
@@ -427,7 +703,13 @@ const DIM_META: Record<
 function normalizeMoveKind(kind: unknown): MultDelta["dim"] | null {
   const k = String(kind || "").toLowerCase();
   if (k === "sport" || k === "sports") return "sport";
-  if (k === "market" || k === "markets") return "market";
+  if (
+    k === "market" ||
+    k === "markets" ||
+    k === "sport_market" ||
+    k === "sport_markets"
+  )
+    return "market";
   if (
     k === "band" ||
     k === "bands" ||
@@ -442,9 +724,14 @@ function normalizeMoveKind(kind: unknown): MultDelta["dim"] | null {
 function movesFromEngine(moves: Array<Record<string, unknown>>): MultDelta[] {
   const out: MultDelta[] = [];
   for (const m of moves) {
-    const dim = normalizeMoveKind(m.kind);
+    const dim = normalizeMoveKind(m.kind ?? m.dim);
     if (!dim) continue;
-    const name = m.name != null ? String(m.name) : "";
+    const name =
+      m.name != null
+        ? String(m.name)
+        : m.key != null
+          ? String(m.key)
+          : "";
     if (!name) continue;
     const from = Number(m.stake_from ?? 1);
     const to = Number(m.stake_to ?? 1);
@@ -478,15 +765,26 @@ function computeMultDeltas(history: LearningHistoryPoint[]): MultDelta[] {
   const curr = history[history.length - 1];
   const out: MultDelta[] = [];
   const map: Array<
-    ["sport" | "market" | "band", "sports" | "markets" | "bands"]
+    [
+      "sport" | "market" | "band",
+      "sports" | "markets" | "bands" | "sport_markets",
+    ]
   > = [
     ["sport", "sports"],
-    ["market", "markets"],
+    ["market", "sport_markets"],
     ["band", "bands"],
   ];
   for (const [dim, histKey] of map) {
-    const a = (prev[histKey] || {}) as Record<string, LearningBucket>;
-    const b = (curr[histKey] || {}) as Record<string, LearningBucket>;
+    const a = (
+      histKey === "sport_markets"
+        ? prev.sport_markets || prev.markets
+        : prev[histKey as "sports" | "bands"]
+    ) as Record<string, LearningBucket>;
+    const b = (
+      histKey === "sport_markets"
+        ? curr.sport_markets || curr.markets
+        : curr[histKey as "sports" | "bands"]
+    ) as Record<string, LearningBucket>;
     const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
     for (const key of keys) {
       const from = Number(a[key]?.stake_mult ?? 1);
@@ -978,6 +1276,13 @@ export function LearningsPanel() {
     dim: "sport" | "market" | "band" | "market_family" | "odds_band",
     key: string
   ) => {
+    // sport_market paths: "football|Match result (HUB)"
+    if (dim === "market" && key.includes("|")) {
+      const [sport, ...rest] = key.split("|");
+      const mkey = rest.join("|");
+      drillSportMarket(sport, mkey);
+      return;
+    }
     const analyticsDim =
       dim === "market" || dim === "market_family"
         ? "market_family"
@@ -989,12 +1294,42 @@ export function LearningsPanel() {
     if (analyticsDim === "sport") filterPatch.sports = [key];
     if (analyticsDim === "odds_band") filterPatch.oddsBands = [key];
     if (analyticsDim === "market_family") filterPatch.marketTypes = [key];
+    const pretty =
+      analyticsDim === "market_family"
+        ? learningMarketDisplayLabel(key, bets)
+        : key && key !== "(empty)"
+          ? key
+          : analyticsDim === "sport"
+            ? "Unspecified sport"
+            : "Unspecified band";
     drillForensic({
       dim: analyticsDim,
       value: key,
-      label: `${analyticsDim === "sport" ? "Sport" : analyticsDim === "odds_band" ? "Band" : "Market"}: ${key}`,
+      label: `${analyticsDim === "sport" ? "Sport" : analyticsDim === "odds_band" ? "Band" : "Market"}: ${pretty}`,
       betIds: ids,
       filterPatch,
+    });
+  };
+
+  const drillSportMarket = (sport: string, marketKey: string) => {
+    const ids = bets
+      .filter((b) => {
+        const sp = (b.sport || "").toLowerCase();
+        if (sp !== sport.toLowerCase()) return false;
+        const mt = (b.market_type || "").trim();
+        return mt === marketKey || mt.includes(marketKey);
+      })
+      .map((b) => String(b.bet_id || b.id || ""))
+      .filter(Boolean);
+    drillForensic({
+      dim: "market_family",
+      value: marketKey,
+      label: `${sport} · ${learningMarketDisplayLabel(marketKey, bets)}`,
+      betIds: ids,
+      filterPatch: {
+        sports: [sport],
+        marketTypes: [marketKey],
+      },
     });
   };
 
@@ -1009,19 +1344,31 @@ export function LearningsPanel() {
   };
 
   const topKeys = useMemo(() => {
+    if (histDim === "markets") {
+      const bag = flattenSportMarkets(learning?.sports);
+      // Prefer latest history sport_markets if present
+      const histBag = history.length
+        ? ((history[history.length - 1].sport_markets ||
+            history[history.length - 1].markets) as
+            | Record<string, LearningBucket>
+            | undefined)
+        : undefined;
+      const use = histBag && Object.keys(histBag).length ? histBag : bag;
+      return Object.entries(use)
+        .map(([k, v]) => ({ k, n: Number(v.n) || 0 }))
+        .sort((a, b) => b.n - a.n)
+        .slice(0, 8)
+        .map((x) => x.k);
+    }
     const bag =
-      histDim === "sports"
-        ? learning?.sports
-        : histDim === "markets"
-          ? learning?.markets
-          : learning?.bands;
+      histDim === "sports" ? learning?.sports : learning?.bands;
     if (!bag) return [] as string[];
     return Object.entries(bag)
       .map(([k, v]) => ({ k, n: Number(v.n) || 0 }))
       .sort((a, b) => b.n - a.n)
       .slice(0, 8)
       .map((x) => x.k);
-  }, [learning, histDim]);
+  }, [learning, histDim, history]);
 
   const multSeries = useMemo(
     () => buildMultHistory(history, histDim, topKeys),
@@ -1234,18 +1581,15 @@ export function LearningsPanel() {
               </ul>
             </div>
           )}
-          <MultTable
-            title="Sport multipliers"
-            data={learning?.sports}
-            onDrill={(key) => drillDim("sport", key)}
+          <SportMarketTree
+            sports={learning?.sports}
+            bets={bets}
+            onDrillSport={(key) => drillDim("sport", key)}
+            onDrillMarket={(sport, mkey) => drillSportMarket(sport, mkey)}
           />
           <MultTable
-            title="Market multipliers"
-            data={learning?.markets}
-            onDrill={(key) => drillDim("market", key)}
-          />
-          <MultTable
-            title="Odds band multipliers"
+            title="Odds band multipliers (global)"
+            dim="band"
             data={learning?.bands}
             onDrill={(key) => drillDim("band", key)}
           />
@@ -1253,14 +1597,20 @@ export function LearningsPanel() {
 
         <TabsContent value="history" className="space-y-3">
           <div className="flex flex-wrap gap-2">
-            {(["sports", "markets", "bands"] as const).map((d) => (
+            {(
+              [
+                ["sports", "Sports"],
+                ["markets", "Sport × market"],
+                ["bands", "Bands"],
+              ] as const
+            ).map(([d, label]) => (
               <Button
                 key={d}
                 size="sm"
                 variant={histDim === d ? "default" : "outline"}
                 onClick={() => setHistDim(d)}
               >
-                {d}
+                {label}
               </Button>
             ))}
             <span className="text-xs text-muted-foreground self-center ml-2">
@@ -1268,7 +1618,7 @@ export function LearningsPanel() {
             </span>
           </div>
           <ChartPanel
-            title={`Stake × over time (${histDim})`}
+            title={`Stake × over time (${histDim === "markets" ? "sport × market" : histDim})`}
             subtitle={
               flatBaseline
                 ? "All series at ×1.00 baseline — no stake scaling applied yet (intentional until learn moves weights)"
@@ -1283,7 +1633,7 @@ export function LearningsPanel() {
           {flatBaseline && history.length > 0 && topKeys.length > 0 && (
             <p className="text-[11px] text-muted-foreground px-1">
               Flat at ×1.00 is the neutral baseline — not a chart error. Moves
-              appear after learn adjusts sport / market / band weights.
+              appear after learn adjusts sport / sport×market / band weights.
             </p>
           )}
           {recent.length > 0 && (
