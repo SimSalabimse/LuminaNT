@@ -53,9 +53,45 @@ function resolveEquityScore(phase?: PhaseState | null): number {
   return 0;
 }
 
+/**
+ * Read phase_state.raw calibration diagnostics when present.
+ * Engine / bridge store cal_n, brier, cal_poor, thin_sample here.
+ */
+function calibrationMeta(ps: Record<string, unknown>): {
+  calN: number | null;
+  minN: number;
+  brier: number | null;
+  calPoor: boolean;
+  thinSample: boolean;
+} {
+  const raw = (ps.raw || {}) as Record<string, unknown>;
+  const calNRaw = raw.cal_n ?? raw.n;
+  const calN =
+    calNRaw != null && Number.isFinite(Number(calNRaw)) ? Number(calNRaw) : null;
+  const minN =
+    raw.calibration_min_n != null && Number.isFinite(Number(raw.calibration_min_n))
+      ? Number(raw.calibration_min_n)
+      : 15;
+  const brierRaw = raw.brier;
+  const brier =
+    brierRaw != null && Number.isFinite(Number(brierRaw)) ? Number(brierRaw) : null;
+  const calPoor = Boolean(raw.cal_poor);
+  // Thin if engine says so, or n known and below min, or missing n with neutral 0.5 score
+  // (legacy stub without raw — treat as thin, not "poor").
+  let thinSample = Boolean(raw.thin_sample);
+  if (calN != null) {
+    thinSample = calN < minN;
+  } else if (!("cal_poor" in raw) && !("brier" in raw)) {
+    const score = Number(ps.calibration_score ?? 0.5);
+    // Hardcoded neutral without diagnostics → thin/unknown sample, not a quality fail.
+    if (Math.abs(score - 0.5) < 1e-9) thinSample = true;
+  }
+  return { calN, minN, brier, calPoor, thinSample };
+}
+
 /** Build 5 health bars from phase.phase_state (higher = better). */
 export function phaseRadarDims(phase?: PhaseState | null): PhaseRadarDim[] {
-  const ps = (phase?.phase_state || {}) as Record<string, number | undefined>;
+  const ps = (phase?.phase_state || {}) as Record<string, unknown>;
   const equityScore = resolveEquityScore(phase);
   const equity = equityScore * 100;
   const ddScore = Number(ps.dd_score ?? 0.5);
@@ -66,8 +102,11 @@ export function phaseRadarDims(phase?: PhaseState | null): PhaseRadarDim[] {
     ps.process_health_score != null
       ? Number(ps.process_health_score) * 100
       : Math.max(0, 100 - peRate * 200);
-  const calScore = Number(ps.calibration_score ?? 0.5);
-  const cal = calScore * 100;
+  const calMeta = calibrationMeta(ps);
+  const calScore01 = Number(
+    ps.calibration_score != null ? ps.calibration_score : 0.5
+  );
+  const cal = calScore01 * 100;
   // concentration high = unhealthy → invert
   const conc = Number(ps.open_risk_concentration ?? 0);
   const concHealth = Math.max(0, 100 - conc * 100);
@@ -77,7 +116,40 @@ export function phaseRadarDims(phase?: PhaseState | null): PhaseRadarDim[] {
   const errPct = Math.round(peRate * 100);
   const topSportPct = Math.round(conc * 100);
   const calPct = Math.round(clamp(cal));
-  const lowCal = calPct <= 50;
+
+  // Thin sample → neutral mid-bar, never "Low". Poor → warn/loss by score.
+  // Real score: low badge only when cal_poor or score well below mid (≤35).
+  const thinCal = calMeta.thinSample;
+  const lowCal = !thinCal && (calMeta.calPoor || calPct <= 35);
+  let calTone: PhaseRadarDim["tone"] = "neutral";
+  let calLabel = `Calibration ${calPct}`;
+  let calNote: string | undefined;
+  if (thinCal) {
+    calTone = "neutral";
+    const nPart =
+      calMeta.calN != null ? `n=${calMeta.calN}/${calMeta.minN}` : "sample thin";
+    calLabel = `Calibration pending · ${nPart}`;
+    calNote =
+      "Not enough settled p_model rows yet for a quality score (neutral mid-bar). " +
+      "This is not a model failure — keep logging researched settles.";
+  } else {
+    calTone = lowCal ? (calMeta.calPoor || calPct < 25 ? "loss" : "warn") : toneFor(cal);
+    const bits = [`Calibration ${calPct}`];
+    if (calMeta.calN != null) bits.push(`n=${calMeta.calN}`);
+    if (calMeta.brier != null) bits.push(`Brier ${calMeta.brier.toFixed(2)}`);
+    calLabel = bits.join(" · ");
+    if (calMeta.calPoor) {
+      calNote =
+        "Brier above poor threshold — treat model p and sizing with caution until calibration improves.";
+    } else if (lowCal) {
+      calNote =
+        "Calibration soft (score ≤35) — watch p_model vs results; not yet a hard block by itself.";
+    } else if (calPct >= 70) {
+      calNote = undefined;
+    } else {
+      calNote = "Calibration in range — keep reviewing bins on Analyze → Calibration.";
+    }
+  }
 
   const dims: PhaseRadarDim[] = [
     {
@@ -129,14 +201,13 @@ export function phaseRadarDims(phase?: PhaseState | null): PhaseRadarDim[] {
     {
       id: "cal",
       label: "Calib",
-      score: clamp(cal),
-      rawLabel: `Calibration ${calPct}`,
-      tone: lowCal ? "warn" : toneFor(cal),
-      tip: "calibration_score — model vs realized hit rate health (engine).",
+      // Thin sample: show mid bar (neutral), not a red half that looks “broken”.
+      score: thinCal ? 50 : clamp(cal),
+      rawLabel: calLabel,
+      tone: calTone,
+      tip: "calibration_score — Brier-based p_model vs outcome health (engine/bridge). Neutral mid-bar when sample is thin.",
       lowCalibration: lowCal,
-      emptyNote: lowCal
-        ? "Calibration ≤50 — treat sizing and model p with caution until sample improves."
-        : undefined,
+      emptyNote: calNote,
     },
   ];
   return dims;

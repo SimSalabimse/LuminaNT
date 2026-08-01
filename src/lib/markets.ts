@@ -221,9 +221,137 @@ export function marketFamilyLabel(family: string): string {
     "Match result": "Match result / ML",
     Combo: "Combo",
     Other: "Other",
-    "(empty)": "(empty)",
+    "(empty)": "Unspecified market",
   };
   return map[family] || family;
+}
+
+/** Pull a totals line (e.g. 2.5, 21.5) from market key or selection text. */
+function extractTotalsLine(text: string): string | null {
+  const s = (text || "").trim();
+  if (!s) return null;
+  // Prefer explicit Over/Under N.N in selection
+  const sideLine = s.match(
+    /(?:over|under)\s*(\d+(?:[.,]\d+)?)/i
+  );
+  if (sideLine) return sideLine[1].replace(",", ".");
+  // Trailing number on market name: "... Over/Under 2.5"
+  const trail = s.match(/(\d+(?:[.,]\d+)?)\s*$/);
+  if (trail && /totalt|total|over|under|o\/u|mål|maal|goals?|games?/i.test(s)) {
+    return trail[1].replace(",", ".");
+  }
+  return null;
+}
+
+/**
+ * Label for NT totals market_type keys — keep line AND Over/Under side when known.
+ * Never collapse distinct keys into a single identical "Totals (O/U)".
+ *
+ * Examples:
+ *   "… Over/Under 2.5" + only Overs in ledger → "Totals Over 2.5"
+ *   "… Over/Under 2.5" + O and U             → "Totals 2.5 (Over + Under)"
+ *   "… Over/Under"     + no line on key      → "Totals (no line)" / side if pure
+ */
+function formatTotalsLearningLabel(
+  key: string,
+  bets?: Array<{ market_type?: string; selection?: string; market_family?: string }>
+): string {
+  const k = key.trim();
+  const related = (bets || []).filter(
+    (b) => (b.market_type || "").trim() === k
+  );
+
+  const lines = new Set<string>();
+  const sides = new Set<"Over" | "Under">();
+  const keyLine = extractTotalsLine(k);
+  if (keyLine) lines.add(keyLine);
+
+  for (const b of related) {
+    const sel = b.selection || "";
+    const side = totalsSide(sel);
+    if (side) sides.add(side);
+    const ln = extractTotalsLine(sel);
+    if (ln) lines.add(ln);
+  }
+
+  // Prefer the line from the market key (distinguishes "O/U 2.5" vs plain "O/U")
+  const line =
+    keyLine ||
+    (lines.size === 1 ? [...lines][0] : null);
+  const mixedLines = !keyLine && lines.size > 1;
+
+  // Pure Over or pure Under across ledger for this market_type
+  if (sides.size === 1) {
+    const side = [...sides][0];
+    if (line) return `Totals ${side} ${line}`;
+    if (mixedLines) return `Totals ${side} (mixed lines)`;
+    return `Totals ${side}`;
+  }
+
+  // Both sides present
+  if (sides.size > 1) {
+    if (line) return `Totals ${line} (Over + Under)`;
+    if (mixedLines) return "Totals (Over + Under, mixed lines)";
+    return "Totals (Over + Under)";
+  }
+
+  // No selection sides available — still keep keys distinct via line on the name
+  if (line) return `Totals O/U ${line}`;
+  if (mixedLines) return "Totals O/U (mixed lines)";
+  // Plain "Totalt antall mål - Over/Under" with no usable side data
+  return "Totals O/U (no line)";
+}
+
+/**
+ * Human label for a learning.json market key (raw market_type or "(empty)").
+ * When key is blank/(empty), infer from ledger rows with empty market_type.
+ */
+export function learningMarketDisplayLabel(
+  key: string,
+  bets?: Array<{ market_type?: string; selection?: string; market_family?: string }>
+): string {
+  const k = (key || "").trim();
+  if (k && k !== "(empty)") {
+    // Already fine-grained learning keys (engine / sync_to_luminant)
+    if (
+      /^(BTTS|Totals|Game totals|Map totals|Handicap|Set handicap|Map handicap|Match result|Clean sheet|DNB|Player props|Correct score|Place \/ outright|Motorsport|Other)\b/i.test(
+        k
+      )
+    ) {
+      return k;
+    }
+    // Legacy NT raw market_type strings
+    if (k === "Vinner" || k === "HUB") return marketFamilyLabel("Match result");
+    if (/^handikap$/i.test(k) || /^handicap$/i.test(k)) {
+      return marketFamilyLabel("Handicap");
+    }
+    // Legacy coarse totals: resolve Over/Under + line from ledger
+    if (/totalt|over\s*\/\s*under|over\/under|\bo\/u\b|totals?/i.test(k)) {
+      return formatTotalsLearningLabel(k, bets);
+    }
+    const asFamily = marketFamilyLabel(k);
+    if (asFamily !== k) return asFamily;
+    return k;
+  }
+
+  const emptyBets = (bets || []).filter((b) => !(b.market_type || "").trim());
+  if (emptyBets.length) {
+    const families = new Set(
+      emptyBets.map((b) => {
+        if (b.market_family && b.market_family !== "Other") {
+          return b.market_family;
+        }
+        return inferMarketFamily(b.selection || "", b.market_type || "");
+      })
+    );
+    if (families.size === 1) {
+      return marketFamilyLabel([...families][0]);
+    }
+    if (families.size > 1) {
+      return [...families].map((f) => marketFamilyLabel(f)).join(" · ");
+    }
+  }
+  return "Unspecified market";
 }
 
 /** Guess sport when column empty (common NT ledger gaps). */

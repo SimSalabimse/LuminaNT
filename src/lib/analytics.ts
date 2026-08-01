@@ -56,12 +56,14 @@ export function filterBets(bets: Bet[], f: BetFilters): Bet[] {
     if (f.phases.length && !f.phases.includes(b.phase || "(empty)")) return false;
     if (f.grades.length && !f.grades.includes(b.research_grade || "(empty)")) return false;
     if (f.marketTypes.length) {
-      const fam = b.market_family || "(empty)";
-      const raw = b.market_type || "(empty)";
+      const rawBlank = !(b.market_type || "").trim();
+      const fam = b.market_family || (rawBlank ? "(empty)" : "Other");
+      const raw = rawBlank ? "(empty)" : String(b.market_type).trim();
       const label = marketFamilyLabel(fam);
-      const ok = f.marketTypes.some(
-        (t) => t === fam || t === raw || t === label || t === "(empty)"
-      );
+      const ok = f.marketTypes.some((t) => {
+        if (t === "(empty)") return rawBlank;
+        return t === fam || t === raw || t === label;
+      });
       if (!ok) return false;
     }
     if (f.oddsBands.length && !f.oddsBands.includes(b.odds_band || "(empty)")) return false;
@@ -241,9 +243,12 @@ export function betIdsForDim(
       if (dim === "result") return b.result === value;
       if (dim === "source") return (b.source || "(empty)") === value;
       if (dim === "market_family") {
+        const rawBlank = !(b.market_type || "").trim();
+        if (value === "(empty)" || value === "") return rawBlank;
         const fam = b.market_family || "Other";
         const label = marketFamilyLabel(fam);
-        return fam === value || label === value;
+        const raw = (b.market_type || "").trim();
+        return fam === value || label === value || raw === value;
       }
       if (dim === "high_odds") {
         const bucket = b.decimal_odds > 2.5 ? "odds > 2.5" : "odds ≤ 2.5";
