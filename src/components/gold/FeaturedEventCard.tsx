@@ -132,6 +132,7 @@ export type FeaturedEventCardProps = {
   canAck: boolean;
   canAbandon: boolean;
   busy?: boolean;
+  refreshing?: boolean;
   mutatorsOff?: boolean;
   onPlaceAck: (card: ShortlistCard) => void;
   onAbandon: (card: ShortlistCard) => void;
@@ -142,6 +143,7 @@ export function FeaturedEventCard({
   canAck,
   canAbandon,
   busy,
+  refreshing,
   mutatorsOff,
   onPlaceAck,
   onAbandon,
@@ -221,7 +223,7 @@ export function FeaturedEventCard({
           size="sm"
           variant="gold"
           className="h-7 min-h-0 px-3 text-[12px]"
-          disabled={mutatorsOff || busy || !canAck}
+          disabled={mutatorsOff || refreshing || busy || !canAck}
           onClick={() => onPlaceAck(card)}
         >
           Place-ack
@@ -231,7 +233,7 @@ export function FeaturedEventCard({
             size="sm"
             variant="outline"
             className="h-7 min-h-0 px-3 text-[12px]"
-            disabled={mutatorsOff || busy}
+            disabled={mutatorsOff || refreshing || busy}
             onClick={() => onAbandon(card)}
           >
             Drop

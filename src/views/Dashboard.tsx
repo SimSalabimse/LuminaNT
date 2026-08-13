@@ -81,8 +81,7 @@ function upcomingCollectionRows(lines: OddsLine[], now = new Date()) {
   return groupOddsByMatch(lines)
     .filter((row) => {
       const ms = parseKickoffIsoMs(row.kickoff_iso || row.primary.kickoff_iso);
-      if (ms == null) return true;
-      return ms >= cutoff;
+      return ms != null && ms >= cutoff;
     })
     .slice(0, 5);
 }
@@ -325,7 +324,7 @@ export function Dashboard() {
   const canAbandon = featured ? canAbandonFeatured(featured, allBets) : false;
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2 bg-[#05070B] p-2 max-[1279px]:overflow-y-auto">
+    <div className="flex h-full min-h-0 flex-col gap-2 bg-[#05070B] max-[1279px]:overflow-y-auto">
       <div className="flex min-h-0 flex-1 gap-2 max-[1279px]:flex-none max-[1279px]:flex-col min-[1280px]:overflow-hidden">
         <aside className="flex min-h-0 w-full shrink-0 flex-col gap-2 max-[1279px]:order-3 min-[1280px]:w-[280px] min-[1440px]:w-[300px] min-[1280px]:overflow-hidden">
           <GoldCard className="flex min-h-0 min-[1280px]:flex-1 flex-col overflow-hidden">
@@ -473,7 +472,7 @@ export function Dashboard() {
         </aside>
 
         <div className="flex min-h-0 min-w-0 flex-1 gap-2 max-[1279px]:order-1 max-[1279px]:flex-col min-[1280px]:max-[1439px]:flex-col min-[1440px]:flex-row min-[1280px]:overflow-hidden">
-          <section className="flex min-h-0 min-w-0 flex-1 flex-col items-center">
+          <section className="flex min-w-0 shrink-0 flex-col items-center min-[1440px]:min-h-0 min-[1440px]:flex-1">
             <BankrollOrb
               equity={status.equity}
               todayPl={status.todayPl}
@@ -507,13 +506,14 @@ export function Dashboard() {
             </GoldCard>
           </section>
 
-          <aside className="flex w-full shrink-0 flex-col gap-2 max-[1279px]:order-2 min-[1440px]:w-[340px] min-[1280px]:overflow-auto">
+          <aside className="flex min-h-0 w-full flex-1 flex-col gap-2 overflow-auto max-[1279px]:order-2 max-[1279px]:flex-none min-[1440px]:w-[340px] min-[1440px]:flex-none">
             {featured && (
               <FeaturedEventCard
                 event={featured}
                 canAck={canAck}
                 canAbandon={canAbandon}
-                busy={busyId === featured.betId}
+                busy={featured.betId != null && busyId === featured.betId}
+                refreshing={refreshing}
                 mutatorsOff={mutatorsOff}
                 onPlaceAck={onPlaceAck}
                 onAbandon={onAbandon}
