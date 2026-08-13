@@ -15,6 +15,7 @@ const badgeVariants = cva(
         success: "border-profit/25 bg-profit/12 text-profit",
         warning: "border-pending/30 bg-pending/12 text-pending",
         loss: "border-loss/30 bg-loss/12 text-loss",
+        gold: "rounded-full border-hairline bg-primary/15 text-primary",
         // aliases kept for existing call sites
       },
     },

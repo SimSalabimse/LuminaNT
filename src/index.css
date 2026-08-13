@@ -41,6 +41,18 @@
     --rail: 222 54% 3%;
     --grid-line: 220 18% 18%;
     --indigo: 230 52% 68%;
+    --void: #070c16;
+    --void-deep: #05070b;
+    --gold-card: #0b0e14;
+    --gold-card-elevated: #10141c;
+    --hairline: rgba(201, 162, 39, 0.34);
+    --hairline-muted: rgba(201, 162, 39, 0.16);
+    --gold: #c9a227;
+    --gold-bright: #e0b83a;
+    --gold-glow: #d4b04a;
+    --gold-hot: #f5d76a;
+    --gold-intensity: 0.75;
+    --ink: #1a1408;
   }
 
   * {
@@ -286,6 +298,57 @@
   .metric-glow-cyan {
     color: hsl(var(--primary));
     text-shadow: 0 0 24px hsl(var(--primary) / 0.28);
+  }
+
+  .gold-card {
+    background:
+      linear-gradient(
+        180deg,
+        rgba(201, 162, 39, calc(0.07 * var(--gold-intensity))) 0%,
+        transparent 28%
+      ),
+      linear-gradient(180deg, #10141c 0%, #0b0e14 100%);
+    border: 1px solid
+      rgba(201, 162, 39, calc(0.34 * (0.55 + var(--gold-intensity) * 0.45)));
+    border-radius: 14px;
+    box-shadow:
+      0 0 0 1px rgba(201, 162, 39, calc(0.08 * var(--gold-intensity))) inset,
+      0 0 28px -10px rgba(201, 162, 39, calc(0.28 * var(--gold-intensity))),
+      0 18px 40px -24px rgba(0, 0, 0, 0.75);
+  }
+  .gold-card-hero {
+    border-radius: 16px;
+    box-shadow:
+      0 0 0 1px rgba(245, 215, 106, calc(0.14 * var(--gold-intensity))) inset,
+      0 0 48px -12px rgba(201, 162, 39, calc(0.4 * var(--gold-intensity)));
+  }
+
+  /* Lift the 15px metric cap only on Gold Desk heroes */
+  .gold-display,
+  .metric-value.gold-display {
+    font-family: Outfit, ui-sans-serif, system-ui, sans-serif;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    font-size: 36px;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    color: #c9a227;
+  }
+  .gold-display-lg,
+  .metric-value.gold-display-lg {
+    font-family: Outfit, ui-sans-serif, system-ui, sans-serif;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    font-size: 40px;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    color: #c9a227;
+  }
+
+  .gold-orb-spin {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: gold-orb-spin 12s linear infinite;
   }
 
   .card-hover {
@@ -541,5 +604,11 @@
   }
   100% {
     transform: translateX(100%);
+  }
+}
+
+@keyframes gold-orb-spin {
+  to {
+    transform: rotate(360deg);
   }
 }

@@ -3,11 +3,20 @@ import { cn } from "@/lib/utils";
 
 export function Card({
   className,
+  variant = "default",
   ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
+}: React.HTMLAttributes<HTMLDivElement> & {
+  variant?: "default" | "gold" | "gold-hero";
+}) {
   return (
     <div
-      className={cn("panel text-card-foreground", className)}
+      className={cn(
+        "text-card-foreground",
+        variant === "default" && "panel",
+        variant === "gold" && "gold-card",
+        variant === "gold-hero" && "gold-card gold-card-hero",
+        className
+      )}
       {...props}
     />
   );

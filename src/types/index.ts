@@ -1020,6 +1020,9 @@ export interface AgentToolCall {
 
 export type AiProvider = "xai" | "openai" | "anthropic";
 
+/** Gold Desk appearance. Light is not a product surface. */
+export type GoldTheme = "imperial" | "obsidian" | "spectrum";
+
 export interface AppSettings {
   repoPath: string;
   pythonCmd: string;
@@ -1054,4 +1057,8 @@ export interface AppSettings {
    * Default false for new installs; if already true in stored settings, respect true.
    */
   agentEnabled?: boolean;
+  /** Gold Desk theme. Default imperial. */
+  goldTheme?: GoldTheme;
+  /** Gold glow / dust intensity 0–100. Default 75. Obsidian applies a visual cap only. */
+  goldIntensity?: number;
 }

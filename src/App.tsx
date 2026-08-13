@@ -19,6 +19,8 @@ import { useOsNotifications } from "@/hooks/use-os-notifications";
 import { scrubDebugText } from "@/lib/presentation";
 import { isReviewView } from "@/lib/workspaces";
 import { cn } from "@/lib/utils";
+import { appliedGoldIntensity, normalizeGoldTheme } from "@/lib/goldTheme";
+import { palette } from "@/lib/palette";
 import { X, Loader2 } from "lucide-react";
 
 function ToastHost() {
@@ -87,6 +89,19 @@ export default function App() {
   const loading = useDataStore((s) => s.loading);
 
   useOsNotifications();
+
+  useEffect(() => {
+    const theme = normalizeGoldTheme(settings.goldTheme);
+    const applied = appliedGoldIntensity(settings.goldIntensity, theme);
+    const root = document.documentElement;
+    root.dataset.goldTheme = theme;
+    root.style.setProperty("--gold-intensity", String(applied / 100));
+    if (theme === "spectrum") {
+      root.style.setProperty("--accent-secondary", palette.indigo);
+    } else {
+      root.style.removeProperty("--accent-secondary");
+    }
+  }, [settings.goldTheme, settings.goldIntensity]);
 
   useEffect(() => {
     if (!isTauri()) return;

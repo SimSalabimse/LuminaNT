@@ -28,6 +28,20 @@ export const palette = {
   grid: "rgba(168,182,202,0.14)",
   /** Deep void (chart bg reference) */
   void: "#070C16",
+  /** Rail / top bar */
+  voidDeep: "#05070B",
+  /** Gold card fill */
+  card: "#0B0E14",
+  /** Nested wells */
+  cardElevated: "#10141C",
+  /** 1px gold card border */
+  hairline: "rgba(201,162,39,0.34)",
+  /** Dividers */
+  hairlineMuted: "rgba(201,162,39,0.16)",
+  /** Particle highlight / orb rim — not profit */
+  goldHot: "#F5D76A",
+  /** Text on gold fill */
+  ink: "#1A1408",
 } as const;
 
 /** Gold-led categorical series (deep gold family + cool secondary) */

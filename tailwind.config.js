@@ -61,6 +61,21 @@ export default {
           soft: "hsl(var(--glow-soft))",
         },
         rail: "hsl(var(--rail))",
+        gold: {
+          DEFAULT: "#C9A227",
+          bright: "#E0B83A",
+          glow: "#D4B04A",
+          hot: "#F5D76A",
+        },
+        void: {
+          DEFAULT: "#070C16",
+          deep: "#05070B",
+        },
+        ink: "#1A1408",
+        hairline: {
+          DEFAULT: "rgba(201,162,39,0.34)",
+          muted: "rgba(201,162,39,0.16)",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",

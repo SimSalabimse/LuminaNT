@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { AiProvider, AppSettings, ViewId } from "@/types";
+import { normalizeGoldTheme } from "@/lib/goldTheme";
 import {
   defaultModelForProvider,
   isAllowedModel,
@@ -32,6 +33,8 @@ const defaultSettings: AppSettings = {
   showTopWorkspaceTabs: false,
   /** Phase 1: Agent demoted — not a peer of Shortlist unless opted in */
   agentEnabled: false,
+  goldTheme: "imperial",
+  goldIntensity: 75,
 };
 
 /** D20: keep provider/model pair on the closed allowlist. */
@@ -49,6 +52,13 @@ function sanitizeSettingsPatch(
       : defaultModelForProvider(provider);
   } else if (next.aiModel !== undefined) {
     next.aiModel = resolveAllowedModel(provider, next.aiModel);
+  }
+  if (next.goldTheme !== undefined) {
+    next.goldTheme = normalizeGoldTheme(next.goldTheme);
+  }
+  if (next.goldIntensity !== undefined) {
+    const n = Number(next.goldIntensity);
+    next.goldIntensity = Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 75;
   }
   return next;
 }
@@ -145,6 +155,11 @@ export const useAppStore = create<AppStore>()(
         const provider = (settings.aiProvider || "xai") as AiProvider;
         settings.aiProvider = provider;
         settings.aiModel = resolveAllowedModel(provider, settings.aiModel);
+        settings.goldTheme = normalizeGoldTheme(settings.goldTheme);
+        const gi = Number(settings.goldIntensity);
+        settings.goldIntensity = Number.isFinite(gi)
+          ? Math.max(0, Math.min(100, gi))
+          : 75;
         return {
           ...current,
           ...p,

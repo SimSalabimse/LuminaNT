@@ -20,6 +20,7 @@ const buttonVariants = cva(
         glow: "bg-primary text-primary-foreground font-semibold hover:brightness-110",
         violet:
           "bg-violet/20 text-violet border border-violet/30 hover:bg-violet/30",
+        gold: "bg-primary text-ink font-semibold hover:bg-gold-bright",
       },
       size: {
         default: "h-10 px-4 py-2 min-h-[40px]",
