@@ -6,6 +6,8 @@ import {
   Loader2,
   RefreshCw,
   Terminal,
+  Bell,
+  User,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAppStore } from "@/stores/app-store";
@@ -57,13 +59,32 @@ function OsloClock() {
     return () => clearInterval(id);
   }, [reduced]);
 
+  const time = new Intl.DateTimeFormat("nb-NO", {
+    timeZone: "Europe/Oslo",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: reduced ? undefined : "2-digit",
+    hourCycle: "h23",
+  }).format(now);
+  const date = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Oslo",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(now);
+
   return (
-    <span
-      className="font-mono text-[11px] tabular-nums text-muted-foreground"
-      title="Europe/Oslo"
-    >
-      {formatOslo(now, !reduced)}
-    </span>
+    <div className="min-w-[92px] text-right leading-tight" title="Europe/Oslo">
+      <div className="font-mono text-[13px] font-semibold tabular-nums text-[#E0B83A]">
+        {time}{" "}
+        <span className="text-[9px] font-medium tracking-[0.12em] text-gold/70">
+          CEST
+        </span>
+      </div>
+      <div className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+        {date}
+      </div>
+    </div>
   );
 }
 
@@ -105,13 +126,11 @@ export function TopBar() {
     [snap?.place_these]
   );
 
-  const next = useMemo(
-    () =>
-      nextActionToday(
-        buildNextActionInput(snap, placeCards, status, allBets)
-      ),
+  const nextInput = useMemo(
+    () => buildNextActionInput(snap, placeCards, status, allBets),
     [snap, placeCards, status, allBets]
   );
+  const next = useMemo(() => nextActionToday(nextInput), [nextInput]);
 
   const onPick = async () => {
     try {
@@ -129,11 +148,16 @@ export function TopBar() {
   };
 
   return (
-    <header className="z-20 h-10 shrink-0 overflow-visible border-b border-[rgba(201,162,39,0.20)] bg-[#05070B]">
-      <div className="grid h-10 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-2.5">
+    <header className="z-20 h-12 shrink-0 overflow-visible border-b border-[rgba(201,162,39,0.22)] bg-[#05070B]/90">
+      <div className="grid h-12 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3">
         <div className="flex min-w-0 items-center gap-2">
-          <div className="hidden sm:block shrink-0">
+          <div className="hidden sm:flex shrink-0 items-center gap-2">
             <BrandMark />
+            <div className="hidden xl:block leading-none">
+              <div className="text-[9px] uppercase tracking-[0.18em] text-gold/70">
+                Premium desk
+              </div>
+            </div>
           </div>
           {forensicActive && (
             <button
@@ -172,7 +196,17 @@ export function TopBar() {
         </div>
 
         <div className="flex items-center justify-end gap-2 min-w-0">
-          <OsloClock />
+          <div className="hidden rounded-md border border-[rgba(201,162,39,0.35)] bg-[#16120a] px-2.5 py-1 sm:block">
+            <div className="text-[8px] font-semibold uppercase tracking-[0.16em] text-gold/70">
+              Balance
+            </div>
+            <div className="font-mono text-[12px] font-semibold tabular-nums text-[#E0B83A]">
+              {formatNokPlain(status.equity)}
+              <span className="ml-1 text-[9px] font-normal text-muted-foreground">
+                NOK
+              </span>
+            </div>
+          </div>
           <span
             className={cn(
               "font-mono text-[11px] font-medium tracking-tight whitespace-nowrap",
@@ -181,12 +215,30 @@ export function TopBar() {
           >
             {status.betLabel}
           </span>
-          <span className="font-mono text-[11px] tabular-nums text-foreground whitespace-nowrap">
-            {formatNokPlain(status.equity)}
-            <span className="ml-0.5 font-sans text-[10px] font-normal text-muted-foreground">
-              NOK
-            </span>
-          </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon" className="relative h-8 w-8 min-h-0">
+                <User className="h-3.5 w-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{demo ? "Demo operator" : "Operator"}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon" className="relative h-8 w-8 min-h-0">
+                <Bell className="h-3.5 w-3.5" />
+                {nextInput.pendingUnacked > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[#C9A227] px-1 text-[8px] font-bold text-[#1a1408]">
+                    {nextInput.pendingUnacked}
+                  </span>
+                )}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {nextInput.pendingUnacked} unacked PLACE_THESE
+            </TooltipContent>
+          </Tooltip>
+          <OsloClock />
 
           <div className="flex items-center gap-0.5 shrink-0">
             <Tooltip>

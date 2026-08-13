@@ -263,7 +263,7 @@ export async function loadDemoSnapshot(): Promise<TrackerSnapshot> {
     board_coverage_path: null,
     desk_run_md: "",
     desk_run_md_path: null,
-    odds_window: { from: "12:00", to: "22:00", live: false, day: "2026-08-06" },
+    odds_window: { from: "12:00", to: "23:59", live: false, day: "2026-08-13" },
     deep_queue: deep_queue as TrackerSnapshot["deep_queue"],
     reasoning_chains: reasoning_chains ?? [],
     simulator: simulator as TrackerSnapshot["simulator"],

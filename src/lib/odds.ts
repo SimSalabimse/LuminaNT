@@ -497,6 +497,44 @@ export function groupOddsByMatch(lines: OddsLine[]): OddsMatchRow[] {
   return rows;
 }
 
+/** trim, lower, collapse spaces, en-dash/hyphen → vs */
+export function matchKey(s: string): string {
+  return (s || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[–—−-]/g, " vs ")
+    .replace(/\s+/g, " ")
+    .replace(/(?:\s*vs\s*)+/g, " vs ")
+    .trim();
+}
+
+/**
+ * Live feed: considered PLACE_THESE matches first, then next collection kickoffs.
+ */
+export function liveOddsFeedRows(
+  lines: OddsLine[],
+  consideredMatches: string[],
+  limit = 8,
+  now: Date = new Date()
+): OddsMatchRow[] {
+  if (limit <= 0) return [];
+  const grouped = groupOddsByMatch(lines);
+  const keys = new Set(consideredMatches.map(matchKey).filter(Boolean));
+  const considered = grouped.filter((r) => keys.has(matchKey(r.match)));
+  const rest = upcomingMatchRows(lines, Math.max(limit, grouped.length), now).filter(
+    (r) => !keys.has(matchKey(r.match))
+  );
+  const seen = new Set<string>();
+  const out: OddsMatchRow[] = [];
+  for (const row of [...considered, ...rest]) {
+    if (seen.has(row.event_id)) continue;
+    seen.add(row.event_id);
+    out.push(row);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 /** Next kickoffs from this-run collection. Skip events >5 min in the past. */
 export function upcomingMatchRows(
   lines: OddsLine[],
@@ -539,8 +577,8 @@ export const DEMO_ODDS_STRUCTURED: OddsEvent[] = [
     event: "Viking - Sandefjord",
     sport: "Football",
     competition: "Norge - Eliteserien",
-    kickoff: "2026-07-18 18:00",
-    kickoff_iso: "2026-07-18T18:00:00+02:00",
+    kickoff: "2026-08-14 18:00",
+    kickoff_iso: "2026-08-14T18:00:00+02:00",
     home: "Viking",
     away: "Sandefjord",
     markets: [
@@ -574,8 +612,8 @@ export const DEMO_ODDS_STRUCTURED: OddsEvent[] = [
     event: "Rock, Josh - Woodhouse, Luke",
     sport: "Darts",
     competition: "World Matchplay - International",
-    kickoff: "2026-07-18 20:00",
-    kickoff_iso: "2026-07-18T20:00:00+02:00",
+    kickoff: "2026-08-14 19:30",
+    kickoff_iso: "2026-08-14T19:30:00+02:00",
     home: "Rock, Josh",
     away: "Woodhouse, Luke",
     markets: [
@@ -593,8 +631,8 @@ export const DEMO_ODDS_STRUCTURED: OddsEvent[] = [
     event: "AIK - GAIS",
     sport: "Football",
     competition: "Sverige - Allsvenskan",
-    kickoff: "2026-07-18 15:00",
-    kickoff_iso: "2026-07-18T15:00:00+02:00",
+    kickoff: "2026-08-14 18:30",
+    kickoff_iso: "2026-08-14T18:30:00+02:00",
     home: "AIK",
     away: "GAIS",
     markets: [
@@ -603,6 +641,65 @@ export const DEMO_ODDS_STRUCTURED: OddsEvent[] = [
         outcomes: [
           { outcome: "Over 2.5", odds: 1.75 },
           { outcome: "Under 2.5", odds: 1.95 },
+        ],
+      },
+    ],
+  },
+  {
+    idfoevent: "demo-4",
+    event: "KF Malisheva - Vllaznia",
+    sport: "Football",
+    competition: "UEFA Europa Conference League",
+    kickoff: "2026-08-14 20:00",
+    kickoff_iso: "2026-08-14T20:00:00+02:00",
+    home: "KF Malisheva",
+    away: "Vllaznia",
+    markets: [
+      {
+        market: "Vinner",
+        outcomes: [
+          { outcome: "KF Malisheva", odds: 1.7 },
+          { outcome: "Uavgjort", odds: 3.6 },
+          { outcome: "Vllaznia", odds: 4.4 },
+        ],
+      },
+    ],
+  },
+  {
+    idfoevent: "demo-5",
+    event: "Real Madrid - Bayern Munich",
+    sport: "Football",
+    competition: "Champions League",
+    kickoff: "2026-08-14 21:00",
+    kickoff_iso: "2026-08-14T21:00:00+02:00",
+    home: "Real Madrid",
+    away: "Bayern Munich",
+    markets: [
+      {
+        market: "Vinner",
+        outcomes: [
+          { outcome: "Real Madrid", odds: 1.75 },
+          { outcome: "Uavgjort", odds: 3.8 },
+          { outcome: "Bayern Munich", odds: 4.2 },
+        ],
+      },
+    ],
+  },
+  {
+    idfoevent: "demo-6",
+    event: "Sinner - Alcaraz",
+    sport: "Tennis",
+    competition: "ATP",
+    kickoff: "2026-08-14 22:00",
+    kickoff_iso: "2026-08-14T22:00:00+02:00",
+    home: "Sinner",
+    away: "Alcaraz",
+    markets: [
+      {
+        market: "Vinner",
+        outcomes: [
+          { outcome: "Sinner", odds: 1.58 },
+          { outcome: "Alcaraz", odds: 2.38 },
         ],
       },
     ],

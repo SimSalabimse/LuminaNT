@@ -8,6 +8,8 @@ import {
   extract1x2,
   formatOsloKickoff,
   groupOddsByMatch,
+  liveOddsFeedRows,
+  matchKey,
   upcomingMatchRows,
 } from "./odds";
 import type { OddsLine } from "@/types";
@@ -477,5 +479,31 @@ describe("upcomingMatchRows", () => {
       now
     );
     expect(rows).toEqual([]);
+  });
+});
+
+describe("liveOddsFeedRows", () => {
+  const now = new Date("2026-07-18T16:00:00+02:00");
+
+  it("puts considered matches first, then upcoming", () => {
+    const lines = [
+      makeLine({
+        event_id: "late",
+        match: "Late vs Side",
+        market: "Vinner",
+        selection: "Late",
+        kickoff_iso: "2026-07-18T20:00:00+02:00",
+      }),
+      makeLine({
+        event_id: "soon",
+        match: "Soon vs Next",
+        market: "Vinner",
+        selection: "Soon",
+        kickoff_iso: "2026-07-18T17:00:00+02:00",
+      }),
+    ];
+    const rows = liveOddsFeedRows(lines, ["Late vs Side"], 8, now);
+    expect(rows.map((r) => r.event_id)).toEqual(["late", "soon"]);
+    expect(matchKey("Late – Side")).toBe("late vs side");
   });
 });

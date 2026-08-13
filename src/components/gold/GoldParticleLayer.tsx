@@ -40,9 +40,9 @@ function targetCount(
   applied: number,
   degraded: boolean
 ): number {
-  if (degraded || innerWidth < 1280) return 70;
-  if (innerWidth >= 1600 && applied >= 70) return 180;
-  return 130;
+  if (degraded || innerWidth < 1280) return 24;
+  if (innerWidth >= 1600 && applied >= 70) return 48;
+  return 34;
 }
 
 function makeDot(w: number, h: number): Dot {
@@ -53,9 +53,9 @@ function makeDot(w: number, h: number): Dot {
     y: Math.random() * Math.max(h, 1),
     vx: Math.cos(ang) * speed,
     vy: Math.sin(ang) * speed,
-    r: 1.15 + Math.random() * 1.15,
-    hot: Math.random() < 0.42,
-    baseAlpha: 0.22 + Math.random() * 0.38,
+    r: 1.15 + Math.random() * 1.05,
+    hot: Math.random() < 0.38,
+    baseAlpha: 0.28 + Math.random() * 0.22,
   };
 }
 
@@ -158,7 +158,7 @@ export function GoldParticleLayer() {
                 const dy = a.y - b.y;
                 const dist = Math.hypot(dx, dy);
                 if (dist >= LINK_DIST || dist <= 0) continue;
-                const alpha = (1 - dist / LINK_DIST) * 0.42 * scale;
+                const alpha = (1 - dist / LINK_DIST) * 0.34 * scale;
                 ctx.strokeStyle = hexRgba(palette.goldBright, alpha);
                 ctx.beginPath();
                 ctx.moveTo(a.x, a.y);

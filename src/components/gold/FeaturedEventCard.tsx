@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { GoldCard } from "@/components/gold/GoldCard";
+import { TeamMark } from "@/components/gold/TeamMark";
 import type { FeaturedEvent } from "@/lib/featuredEvent";
 import type { ShortlistCard } from "@/lib/capital";
-import { formatPct } from "@/lib/utils";
+import { entityKindForSport } from "@/lib/sportPlates";
+import { cn, formatPct } from "@/lib/utils";
 import type { OddsLine } from "@/types";
 
 export function featuredToCard(ev: FeaturedEvent): ShortlistCard {
@@ -82,8 +84,8 @@ export function InertOneXTwo({
           key={leg.key}
           className={
             compact
-              ? "min-w-[36px] rounded-md border border-[rgba(201,162,39,0.38)] bg-[#1a140c] px-1.5 py-0.5 text-center"
-              : "min-w-[64px] flex-1 rounded-lg border border-[rgba(245,215,106,0.45)] bg-[linear-gradient(180deg,rgba(201,162,39,0.18),#12100a)] px-2 py-2 text-center shadow-[0_0_16px_-6px_rgba(201,162,39,0.55)]"
+              ? "min-w-[36px] rounded-md border border-[rgba(201,162,39,0.32)] bg-[#12100a] px-1.5 py-0.5 text-center"
+              : "min-w-[64px] flex-1 rounded-lg border border-[rgba(201,162,39,0.38)] bg-[#12100a] px-2 py-2 text-center"
           }
         >
           <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gold/80">
@@ -134,6 +136,7 @@ export type FeaturedEventCardProps = {
   busy?: boolean;
   refreshing?: boolean;
   mutatorsOff?: boolean;
+  compact?: boolean;
   onPlaceAck: (card: ShortlistCard) => void;
   onAbandon: (card: ShortlistCard) => void;
 };
@@ -145,6 +148,7 @@ export function FeaturedEventCard({
   busy,
   refreshing,
   mutatorsOff,
+  compact,
   onPlaceAck,
   onAbandon,
 }: FeaturedEventCardProps) {
@@ -162,15 +166,20 @@ export function FeaturedEventCard({
   const card = featuredToCard(event);
   const showP =
     event.pModel != null && Number.isFinite(event.pModel);
+  const kind = entityKindForSport(event.sport);
 
   return (
-    <GoldCard hero className="relative overflow-hidden p-4" data-testid="featured-event">
+    <GoldCard
+      hero={!compact}
+      className={cn("relative overflow-hidden p-3", compact && "p-2.5")}
+      data-testid="featured-event"
+    >
       <div className="flex items-center justify-between gap-2">
         <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#F5D76A]">
           Featured
         </div>
         {kickMs != null && (
-          <span className="shrink-0 font-mono text-[18px] font-semibold tabular-nums text-[#F5D76A] [text-shadow:0_0_18px_rgba(245,215,106,0.45)]">
+          <span className="shrink-0 font-mono text-[16px] font-semibold tabular-nums text-[#F5D76A]">
             {formatCountdown(kickMs, nowMs)}
           </span>
         )}
@@ -180,28 +189,52 @@ export function FeaturedEventCard({
           {event.league}
         </div>
       ) : null}
-      <div className="relative mt-3 min-h-[64px]">
-        <CrownOrnament />
+      <div className="relative mt-2">
+        {!compact && <CrownOrnament />}
         {event.home && event.away ? (
-          <div className="relative text-center">
-            <div className="text-[22px] font-semibold leading-tight tracking-tight">
-              {event.home}
+          <div className="relative flex items-center justify-center gap-3">
+            <TeamMark
+              name={event.home}
+              kind={kind}
+              sport={event.sport}
+              size={compact ? 28 : 40}
+            />
+            <div className="min-w-0 text-center">
+              <div
+                className={cn(
+                  "font-semibold leading-tight tracking-tight",
+                  compact ? "text-[14px]" : "text-[20px]"
+                )}
+              >
+                {event.home}
+              </div>
+              <div className="my-0.5 text-[11px] font-semibold uppercase tracking-[0.28em] text-[#C9A227]">
+                vs
+              </div>
+              <div
+                className={cn(
+                  "font-semibold leading-tight tracking-tight",
+                  compact ? "text-[14px]" : "text-[20px]"
+                )}
+              >
+                {event.away}
+              </div>
             </div>
-            <div className="my-1 text-[12px] font-semibold uppercase tracking-[0.28em] text-[#C9A227]">
-              vs
-            </div>
-            <div className="text-[22px] font-semibold leading-tight tracking-tight">
-              {event.away}
-            </div>
+            <TeamMark
+              name={event.away}
+              kind={kind}
+              sport={event.sport}
+              size={compact ? 28 : 40}
+            />
           </div>
         ) : (
-          <div className="relative text-center text-[22px] font-semibold leading-tight tracking-tight">
+          <div className="relative text-center text-[18px] font-semibold leading-tight tracking-tight">
             {event.match}
           </div>
         )}
       </div>
-      <div className="mt-3">
-        <InertOneXTwo oneXTwo={event.oneXTwo} />
+      <div className="mt-2">
+        <InertOneXTwo oneXTwo={event.oneXTwo} compact={compact} />
       </div>
       {event.selection ? (
         <div className="mt-1.5 truncate text-[12px] text-muted-foreground">

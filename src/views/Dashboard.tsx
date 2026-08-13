@@ -1,90 +1,44 @@
 import { useMemo, useState } from "react";
-import { motion } from "framer-motion";
 import { useDataStore } from "@/stores/data-store";
 import { useAppStore } from "@/stores/app-store";
-import {
-  cn,
-  formatNokPlain,
-  isOpenRisk,
-  plColor,
-} from "@/lib/utils";
+import { isOpenRisk } from "@/lib/utils";
 import { isTauri } from "@/lib/tauri";
-import {
-  classifyEmptySlip,
-  emptySlipInputFromLedger,
-} from "@/lib/emptySlip";
 import {
   parsePlaceTheseMd,
   type ShortlistCard,
 } from "@/lib/capital";
 import { isPendingResult, stalePlaceIds } from "@/lib/placeSlip";
 import { deriveRiskStatus } from "@/lib/riskStatus";
-import {
-  betIdsForDim,
-  computeMetrics,
-  equityCurve,
-  yesterdaySettledRows,
-} from "@/lib/analytics";
+import { computeMetrics } from "@/lib/analytics";
 import {
   collectionStaleReason,
-  extract1x2,
-  groupOddsByMatch,
+  liveOddsFeedRows,
+  matchKey,
+  upcomingMatchRows,
 } from "@/lib/odds";
+import { buildDeskInsights } from "@/lib/deskInsights";
+import {
+  DeskInsightStrip,
+  LiveOddsFeed,
+  MarketWatch,
+  SystemStatus,
+  UpcomingMatches,
+} from "@/components/gold/CommandHomeBoard";
 import {
   canAbandonFeatured,
   canAckFeatured,
   pickFeaturedEvent,
 } from "@/lib/featuredEvent";
-import { colorForSport } from "@/lib/palette";
 import {
   hasUsableSim,
   normalizePortfolioSim,
 } from "@/lib/portfolioSim";
-import {
-  isCoverageLedgerLoaded,
-  parseCoverageLedger,
-} from "@/lib/coverageLedger";
-import { HomeEquityChart } from "@/components/charts/HomeEquityChart";
 import { BankrollOrb } from "@/components/gold/BankrollOrb";
 import { GoldCard } from "@/components/gold/GoldCard";
 import { GoldRiskGauge } from "@/components/gold/GoldRiskGauge";
-import { StatusPill } from "@/components/gold/StatusPill";
-import {
-  FeaturedEventCard,
-  formatOsloDateTime,
-  InertOneXTwo,
-  parseKickoffIsoMs,
-} from "@/components/gold/FeaturedEventCard";
+import { FeaturedEventCard } from "@/components/gold/FeaturedEventCard";
 import { PlaceAckConsole } from "@/components/gold/PlaceAckConsole";
-import type { Bet, OddsLine } from "@/types";
-
-function signedNok(n: number): string {
-  const body = formatNokPlain(n);
-  if (n > 0.005) return `+${body}`;
-  return body;
-}
-
-function marketLabel(b: Bet): string {
-  const sel = (b.selection || "").trim();
-  if (sel) return sel;
-  return (b.market_family || b.market_type || "").trim() || "—";
-}
-
-function formatLoadedAt(iso: string): string {
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return iso || "—";
-  return new Date(t).toLocaleString("nb-NO");
-}
-
-function upcomingCollectionRows(lines: OddsLine[], now = new Date()) {
-  const cutoff = now.getTime() - 5 * 60 * 1000;
-  return groupOddsByMatch(lines)
-    .filter((row) => {
-      const ms = parseKickoffIsoMs(row.kickoff_iso || row.primary.kickoff_iso);
-      return ms != null && ms >= cutoff;
-    })
-    .slice(0, 5);
-}
+import type { OddsLine } from "@/types";
 
 export function Dashboard() {
   const snapshot = useDataStore((s) => s.snapshot);
@@ -95,10 +49,7 @@ export function Dashboard() {
   const setToast = useAppStore((s) => s.setToast);
   const setError = useAppStore((s) => s.setError);
   const demo = useAppStore((s) => s.settings.demoMode);
-  const autoWatch = useAppStore((s) => s.settings.autoWatch);
   const setView = useAppStore((s) => s.setView);
-  const drillForensic = useDataStore((s) => s.drillForensic);
-  const setSelectedBetId = useDataStore((s) => s.setSelectedBetId);
   const setSelectedOddsLineId = useDataStore((s) => s.setSelectedOddsLineId);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -107,22 +58,8 @@ export function Dashboard() {
     [snapshot]
   );
 
-  const baseline = Number(snapshot?.bankroll?.baseline_nok) || 500;
-
-  const curve = useMemo(
-    () => equityCurve(allBets, baseline, "settlement"),
-    [allBets, baseline]
-  );
-
-  const yesterday = useMemo(
-    () => yesterdaySettledRows(allBets),
-    [allBets]
-  );
-
-  const streak = useMemo(
-    () => computeMetrics(allBets).currentStreak,
-    [allBets]
-  );
+  const metrics = useMemo(() => computeMetrics(allBets), [allBets]);
+  const streak = metrics.currentStreak;
 
   const placeCards = useMemo(() => {
     const parsed = parsePlaceTheseMd(snapshot?.place_these || "");
@@ -157,11 +94,6 @@ export function Dashboard() {
     [allBets]
   );
 
-  const maxOpenStake = useMemo(
-    () => Math.max(0, ...openBook.map((b) => Number(b.stake_nok) || 0)),
-    [openBook]
-  );
-
   const featured = useMemo(
     () => pickFeaturedEvent(placeCards, allBets, odds.lines, openBook),
     [placeCards, allBets, odds.lines, openBook]
@@ -173,8 +105,30 @@ export function Dashboard() {
   );
 
   const feedRows = useMemo(
-    () => (staleReason ? [] : upcomingCollectionRows(odds.lines)),
-    [odds.lines, staleReason]
+    () =>
+      staleReason
+        ? []
+        : liveOddsFeedRows(
+            odds.lines,
+            placeCards.map((c) => c.match),
+            8
+          ),
+    [odds.lines, staleReason, placeCards]
+  );
+
+  const watchedKeys = useMemo(
+    () => new Set(placeCards.map((c) => matchKey(c.match))),
+    [placeCards]
+  );
+
+  const upcoming = useMemo(
+    () => upcomingMatchRows(odds.lines, 6),
+    [odds.lines]
+  );
+
+  const insights = useMemo(
+    () => buildDeskInsights(snapshot, placeCards),
+    [snapshot, placeCards]
   );
 
   const sim = useMemo(
@@ -194,50 +148,9 @@ export function Dashboard() {
   const placeIds = placeCards.map((c) => c.betId).filter(Boolean) as string[];
   const staleIds = stalePlaceIds(placeIds, allBets);
 
-  const emptySlip = useMemo(
-    () =>
-      classifyEmptySlip(
-        emptySlipInputFromLedger(placeCards.length === 0, snapshot?.coverage_ledger)
-      ),
-    [placeCards.length, snapshot?.coverage_ledger]
-  );
-
-  const coveragePulse = useMemo(() => {
-    if (!isCoverageLedgerLoaded(snapshot?.coverage_ledger)) return null;
-    const led = parseCoverageLedger(snapshot?.coverage_ledger);
-    return {
-      complete: led.coverage_complete,
-      unfinished: led.n_unfinished,
-    };
-  }, [snapshot?.coverage_ledger]);
-
   if (!snapshot) return null;
 
   const mutatorsOff = demo || !isTauri();
-
-  const openTicket = (b: Bet) => {
-    setSelectedBetId(b.bet_id);
-    drillForensic({
-      dim: "bet_id",
-      value: b.bet_id,
-      label: b.match,
-      betIds: [b.bet_id],
-      filterPatch: { dateFrom: "", dateTo: "" },
-      targetView: "bets",
-    });
-  };
-
-  const openDay = (day: string, ids: string[], label: string) => {
-    if (!ids.length) return;
-    drillForensic({
-      dim: "date",
-      value: day,
-      label,
-      betIds: ids,
-      filterPatch: { dateFrom: "", dateTo: "" },
-      targetView: "bets",
-    });
-  };
 
   const onPlaceAck = async (c: ShortlistCard) => {
     const id = c.betId;
@@ -318,175 +231,49 @@ export function Dashboard() {
     setView("odds");
   };
 
-  const yEmpty = yesterday.rows.length === 0;
   const showStreak = streak.type !== "—" && streak.count > 0;
   const canAck = featured ? canAckFeatured(featured, allBets) : false;
   const canAbandon = featured ? canAbandonFeatured(featured, allBets) : false;
 
-  return (
-    <div className="flex h-full min-h-0 flex-col gap-2 bg-[#05070B] max-[1279px]:overflow-y-auto">
-      <div className="flex min-h-0 flex-1 gap-2 max-[1279px]:flex-none max-[1279px]:flex-col min-[1280px]:overflow-hidden">
-        <aside className="flex min-h-0 w-full shrink-0 flex-col gap-2 max-[1279px]:order-3 min-[1280px]:w-[280px] min-[1440px]:w-[300px] min-[1280px]:overflow-hidden">
-          <GoldCard className="flex min-h-0 min-[1280px]:flex-[1.2] flex-col overflow-hidden">
-            <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[rgba(201,162,39,0.22)] px-3">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#F5D76A]">
-                Live book
-              </span>
-              <span className="rounded-full border border-[rgba(201,162,39,0.35)] px-2 py-0.5 font-mono text-[11px] tabular-nums text-gold">
-                {openBook.length}
-              </span>
-            </div>
-            <div className="min-h-0 flex-1 overflow-auto">
-              {openBook.length === 0 ? (
-                <p className="px-3 py-3 text-[13px] text-muted-foreground">
-                  No open tickets.
-                </p>
-              ) : (
-                openBook.map((b, i) => {
-                  const stake = Number(b.stake_nok) || 0;
-                  const bar =
-                    maxOpenStake > 0
-                      ? Math.max(0.12, stake / maxOpenStake)
-                      : 0;
-                  return (
-                    <motion.button
-                      key={b.bet_id}
-                      type="button"
-                      initial={{ opacity: 0, y: 4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{
-                        duration: 0.22,
-                        delay: Math.min(i, 12) * 0.03,
-                      }}
-                      className="flex w-full flex-col gap-1 border-t border-[rgba(201,162,39,0.16)] px-3 py-2.5 text-left hover:bg-gold/[0.07]"
-                      onClick={() => openTicket(b)}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="min-w-0 truncate text-[13px] font-semibold">
-                          {b.match}
-                        </span>
-                        <StatusPill result={b.result} />
-                      </div>
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                        <span className="min-w-0 truncate">{marketLabel(b)}</span>
-                        <span className="font-mono tabular-nums text-[#F5D76A]">
-                          {Number(b.decimal_odds).toFixed(2)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] tabular-nums text-pending">
-                          {formatNokPlain(stake)} NOK
-                        </span>
-                        <span className="font-mono text-[10px] text-muted-foreground">
-                          {b.date || "—"}
-                        </span>
-                      </div>
-                      <span
-                        className="h-[3px] rounded-full bg-gradient-to-r from-[#C9A227] to-[#F5D76A]"
-                        style={{ width: `${Math.round(bar * 100)}%` }}
-                      />
-                    </motion.button>
-                  );
-                })
-              )}
-            </div>
-          </GoldCard>
+  const hitLabel =
+    metrics.settledCount > 0
+      ? `${(metrics.winRate * 100).toFixed(0)}% · ${metrics.settledCount}`
+      : "n=0";
 
-          <GoldCard className="flex min-h-[160px] shrink-0 flex-col overflow-hidden min-[1280px]:min-h-0 min-[1280px]:flex-1">
-            <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[rgba(201,162,39,0.22)] px-3">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#F5D76A]">
-                Live odds
-              </span>
-            </div>
-            {staleReason ? (
-              <p className="px-2 py-2 text-[12px] text-pending">{staleReason}</p>
-            ) : feedRows.length === 0 ? (
-              <p className="px-2 py-2 text-[13px] text-muted-foreground">
-                No collection matches.
-              </p>
-            ) : (
-              <div className="min-h-0 flex-1 overflow-auto">
-                {feedRows.map((row) => {
-                  const x12 = extract1x2(row.lines);
-                  const hasX12 = Boolean(x12.one || x12.draw || x12.two);
-                  const osloMs = parseKickoffIsoMs(row.kickoff_iso);
-                  const ko =
-                    osloMs != null ? formatOsloDateTime(osloMs) : "—";
-                  const selectLine =
-                    x12.one || x12.draw || x12.two || row.primary;
-                  return (
-                    <button
-                      key={row.event_id}
-                      type="button"
-                      className="flex w-full items-center gap-2 border-t border-[rgba(201,162,39,0.16)] px-2 py-1.5 text-left hover:bg-gold/[0.06]"
-                      onClick={() => openFeedRow(selectLine)}
-                    >
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ background: colorForSport(row.sport) }}
-                      />
-                      <span className="w-14 shrink-0 truncate text-[11px] text-muted-foreground">
-                        {row.sport}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-[12px]">
-                        {row.match}
-                      </span>
-                      {hasX12 ? (
-                        <InertOneXTwo oneXTwo={x12} compact />
-                      ) : (
-                        <span className="shrink-0 font-mono text-[11px] tabular-nums">
-                          {row.primary.decimal_odds.toFixed(2)}
-                        </span>
-                      )}
-                      <span className="w-[72px] shrink-0 text-right font-mono text-[11px] tabular-nums text-muted-foreground">
-                        {ko}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </GoldCard>
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-2 bg-transparent max-[1279px]:overflow-y-auto">
+      <div className="flex min-h-0 flex-1 gap-2 max-[1279px]:flex-none max-[1279px]:flex-col min-[1280px]:overflow-hidden">
+        <aside className="flex min-h-0 w-full shrink-0 flex-col gap-2 max-[1279px]:order-2 min-[1280px]:w-[340px] min-[1280px]:overflow-hidden">
+          <LiveOddsFeed
+            rows={feedRows}
+            staleReason={staleReason}
+            watchedKeys={watchedKeys}
+            onOpen={openFeedRow}
+            onViewAll={() => setView("odds")}
+          />
+          <MarketWatch cards={placeCards} />
         </aside>
 
-        <div className="flex min-h-0 min-w-0 flex-1 gap-2 max-[1279px]:order-1 max-[1279px]:flex-col min-[1280px]:max-[1439px]:flex-col min-[1440px]:flex-row min-[1280px]:overflow-hidden">
-          <section className="flex min-h-0 min-w-0 shrink-0 flex-col items-center min-[1440px]:flex-1">
-            <div className="relative flex w-full flex-col items-center py-2">
-              <BankrollOrb
-                equity={status.equity}
-                todayPl={status.todayPl}
-                simEv={simEv}
-              />
-              {showStreak && (
-                <div className="mt-1 text-[13px] font-semibold tabular-nums text-[#F5D76A]">
-                  {streak.count}
-                  {streak.type}
-                  <span className="ml-1.5 text-[11px] font-medium text-muted-foreground">
-                    streak
-                  </span>
-                </div>
-              )}
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-2 max-[1279px]:order-1">
+          <BankrollOrb
+            equity={status.equity}
+            todayPl={status.todayPl}
+            simEv={simEv}
+          />
+          {showStreak && (
+            <div className="rounded-full border border-[rgba(201,162,39,0.28)] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#C9A227]">
+              {streak.count}
+              {streak.type}
             </div>
-            <GoldCard hero className="mt-1 flex min-h-[220px] w-full flex-1 flex-col p-1">
-              <HomeEquityChart
-                className="min-h-[220px] flex-1"
-                points={curve}
-                baseline={baseline}
-                onDayClick={(day) =>
-                  openDay(
-                    day,
-                    betIdsForDim(allBets, "date", day, {
-                      dateMode: "settlement",
-                    }),
-                    `Settlement day ${day}`
-                  )
-                }
-              />
-            </GoldCard>
-          </section>
-
-          <aside className="flex min-h-0 w-full flex-1 flex-col gap-2 overflow-auto max-[1279px]:order-2 max-[1279px]:flex-none min-[1440px]:w-[340px] min-[1440px]:flex-none">
-            {featured && (
+          )}
+          {featured && (
+            <div
+              className={
+                placeCards.length > 0
+                  ? "sr-only"
+                  : "w-full max-w-[440px]"
+              }
+            >
               <FeaturedEventCard
                 event={featured}
                 canAck={canAck}
@@ -494,133 +281,46 @@ export function Dashboard() {
                 busy={featured.betId != null && busyId === featured.betId}
                 refreshing={refreshing}
                 mutatorsOff={mutatorsOff}
+                compact
                 onPlaceAck={onPlaceAck}
                 onAbandon={onAbandon}
               />
-            )}
-            {placeCards.length > 0 && (
-              <PlaceAckConsole
-                cards={placeCards}
-                staleIds={staleIds}
-                unit={status.unit || 10}
-                busyId={busyId}
-                mutatorsOff={mutatorsOff}
-                refreshing={refreshing}
-                onPlaceAck={onPlaceAck}
-                onAbandon={onAbandon}
-              />
-            )}
-          </aside>
-        </div>
-      </div>
-
-      <div className="grid shrink-0 grid-cols-1 gap-2 max-[1279px]:order-4 min-[1280px]:h-[132px] min-[1280px]:grid-cols-3">
-        <GoldCard className="min-h-0 overflow-auto p-3 max-[1279px]:order-2">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#F5D76A]">
-            Desk
-          </div>
-          <dl className="mt-1.5 space-y-0.5 text-[12px] text-muted-foreground">
-            <div className="flex justify-between gap-2">
-              <dt>Host</dt>
-              <dd className="font-mono">{snapshot.host_kind || "unknown"}</dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt>Snapshot</dt>
-              <dd className="truncate text-right">
-                {snapshot.meta.valid ? "valid" : "invalid"} ·{" "}
-                {formatLoadedAt(snapshot.meta.loaded_at)}
-              </dd>
-            </div>
-            {coveragePulse && (
-              <div className="flex justify-between gap-2">
-                <dt>Coverage</dt>
-                <dd className="font-mono">
-                  {coveragePulse.complete == null
-                    ? "—"
-                    : coveragePulse.complete
-                      ? "complete"
-                      : "open"}
-                  {coveragePulse.unfinished != null
-                    ? ` · n_unfinished ${coveragePulse.unfinished}`
-                    : ""}
-                </dd>
-              </div>
-            )}
-            <div className="flex justify-between gap-2">
-              <dt>Watch</dt>
-              <dd>{autoWatch ? "watch on" : "watch off"}</dd>
-            </div>
-            {snapshot.git?.summary ? (
-              <div className="flex justify-between gap-2">
-                <dt>Git</dt>
-                <dd className="truncate text-right" title={snapshot.git.summary}>
-                  {snapshot.git.summary}
-                </dd>
-              </div>
-            ) : null}
-          </dl>
-        </GoldCard>
-
-        <GoldCard className="flex min-h-0 flex-col overflow-hidden max-[1279px]:order-1">
-          <button
-            type="button"
-            className="flex w-full shrink-0 items-baseline justify-between gap-2 px-3 py-2 text-left hover:bg-gold/[0.06]"
-            onClick={() =>
-              openDay(
-                yesterday.day,
-                yesterday.rows.map((b) => b.bet_id),
-                `Settlement day ${yesterday.day}`
-              )
-            }
-          >
-            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gold/80">
-              {yEmpty ? "Yesterday · no settles" : "Yesterday"}
-            </span>
-            <span className="flex items-baseline gap-2">
-              {!yEmpty && (
-                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                  {yesterday.wins}–{yesterday.losses}
-                </span>
-              )}
-              <span
-                className={cn(
-                  "font-sans text-[28px] font-semibold tabular-nums leading-none",
-                  yEmpty ? "text-muted-foreground" : plColor(yesterday.pl)
-                )}
-              >
-                {signedNok(yesterday.pl)}
-              </span>
-            </span>
-          </button>
-          {!yEmpty && (
-            <div className="min-h-0 flex-1 overflow-auto border-t border-[rgba(201,162,39,0.16)]">
-              {yesterday.rows.map((b, i) => (
-                <motion.button
-                  key={b.bet_id}
-                  type="button"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ duration: 0.2, delay: Math.min(i, 8) * 0.03 }}
-                  className="flex h-[30px] w-full items-center gap-2 border-t border-[rgba(201,162,39,0.16)] px-3 text-left text-[13px] hover:bg-gold/[0.06]"
-                  onClick={() => openTicket(b)}
-                >
-                  <span className="min-w-0 flex-1 truncate">{b.match}</span>
-                  <StatusPill result={b.result} />
-                  <span
-                    className={cn(
-                      "w-[72px] shrink-0 text-right font-mono text-[12px] tabular-nums",
-                      plColor(Number(b.p_l_nok) || 0)
-                    )}
-                  >
-                    {signedNok(Number(b.p_l_nok) || 0)}
-                  </span>
-                </motion.button>
-              ))}
             </div>
           )}
-        </GoldCard>
+        </section>
 
-        <GoldCard className="min-h-0 overflow-auto p-3 max-[1279px]:order-3">
+        <aside className="flex min-h-0 w-full shrink-0 flex-col gap-2 overflow-hidden max-[1279px]:order-3 min-[1280px]:w-[380px]">
+          <UpcomingMatches
+            rows={upcoming}
+            onOpen={openFeedRow}
+            onViewAll={() => setView("odds")}
+          />
+          {placeCards.length > 0 && (
+            <PlaceAckConsole
+              cards={placeCards}
+              staleIds={staleIds}
+              unit={status.unit || 10}
+              busyId={busyId}
+              mutatorsOff={mutatorsOff}
+              refreshing={refreshing}
+              onPlaceAck={onPlaceAck}
+              onAbandon={onAbandon}
+            />
+          )}
+        </aside>
+      </div>
+
+      <div className="grid shrink-0 grid-cols-1 gap-2 min-[1280px]:h-[148px] min-[1280px]:grid-cols-[240px_1fr_240px]">
+        <SystemStatus
+          canBet={status.canBet}
+          betLabel={status.betLabel}
+          regime={status.bankrollRegimeLabel}
+          gate={status.gate}
+          hitLabel={hitLabel}
+          host={String(snapshot.host_kind || "unknown")}
+        />
+        <DeskInsightStrip items={insights} />
+        <GoldCard className="min-h-0 overflow-auto p-3">
           <GoldRiskGauge
             openRisk={status.openRisk}
             regimeOpenCap={status.regimeOpenCap}

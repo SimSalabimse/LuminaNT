@@ -27,56 +27,77 @@ export function GoldRiskGauge({
 }: GoldRiskGaugeProps) {
   const cap = usableCap(regimeOpenCap);
   const share = cap != null ? Math.min(1, Math.max(0, openRisk / cap)) : null;
+  const pct = share != null ? Math.round(share * 100) : null;
   const gateKey = gate ? (String(gate) as BettingGate) : null;
+  const r = 28;
+  const circ = 2 * Math.PI * r;
+  const dash = pct != null ? (pct / 100) * circ : 0;
 
   return (
-    <div className={cn("space-y-2", className)}>
-      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold/80">
-        Open risk
+    <div className={cn("flex h-full min-h-0 flex-col", className)}>
+      <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#E0B83A]">
+        Risk exposure
       </div>
-      <div className="flex items-baseline gap-1.5">
-        <span className="font-sans text-[22px] font-semibold tabular-nums tracking-tight text-gold">
-          {formatNokPlain(openRisk)}
-        </span>
-        <span className="text-[12px] text-muted-foreground">NOK</span>
-        {share != null && cap != null && (
-          <span className="ml-auto font-mono text-[12px] tabular-nums text-muted-foreground">
-            {Math.round(share * 100)}%
-          </span>
-        )}
-      </div>
-      {share != null && (
-        <div
-          className="h-1.5 overflow-hidden rounded-full bg-white/[0.06]"
-          role="meter"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(share * 100)}
-          aria-label="Open risk versus regime cap"
-        >
-          <div
-            className="h-full rounded-full bg-gold"
-            style={{ width: `${share * 100}%` }}
-          />
+      <div className="mt-2 flex min-h-0 flex-1 items-center gap-3">
+        <div className="relative h-[76px] w-[76px] shrink-0">
+          <svg viewBox="0 0 72 72" className="h-full w-full -rotate-90">
+            <circle
+              cx="36"
+              cy="36"
+              r={r}
+              fill="none"
+              stroke="rgba(201,162,39,0.16)"
+              strokeWidth="5"
+            />
+            <circle
+              cx="36"
+              cy="36"
+              r={r}
+              fill="none"
+              stroke="#C9A227"
+              strokeWidth="5"
+              strokeLinecap="round"
+              strokeDasharray={`${dash} ${circ}`}
+            />
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <span className="font-mono text-[15px] font-semibold tabular-nums text-[#E0B83A]">
+              {pct == null ? "—" : `${pct}%`}
+            </span>
+          </div>
         </div>
-      )}
-      <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
-        {remaining != null && Number.isFinite(remaining) && (
-          <span>
-            Remaining {formatNokPlain(remaining)} NOK
-          </span>
-        )}
-        {gateKey && (
-          <Badge variant={gateBadgeVariant(gateKey)} className="rounded-full">
-            {gateKey}
-          </Badge>
-        )}
+        <dl className="min-w-0 flex-1 space-y-1 text-[11px]">
+          <div className="flex justify-between gap-2">
+            <dt className="text-muted-foreground">Open risk</dt>
+            <dd className="font-mono tabular-nums text-[#E0B83A]">
+              {formatNokPlain(openRisk)}
+            </dd>
+          </div>
+          {remaining != null && Number.isFinite(remaining) && (
+            <div className="flex justify-between gap-2">
+              <dt className="text-muted-foreground">Remaining</dt>
+              <dd className="font-mono tabular-nums">
+                {formatNokPlain(remaining)}
+              </dd>
+            </div>
+          )}
+          {simVar5 != null && Number.isFinite(simVar5) && (
+            <div className="flex justify-between gap-2">
+              <dt className="text-muted-foreground">VaR 5%</dt>
+              <dd className="font-mono tabular-nums text-violet">
+                {formatNokPlain(simVar5)}
+              </dd>
+            </div>
+          )}
+          {gateKey && (
+            <div className="pt-0.5">
+              <Badge variant={gateBadgeVariant(gateKey)} className="rounded-full">
+                {gateKey}
+              </Badge>
+            </div>
+          )}
+        </dl>
       </div>
-      {simVar5 != null && Number.isFinite(simVar5) && (
-        <div className="text-[11px] tabular-nums text-violet">
-          Sim VaR5 {formatNokPlain(simVar5)} · advisory
-        </div>
-      )}
     </div>
   );
 }

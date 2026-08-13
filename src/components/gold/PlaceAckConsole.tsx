@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { GoldCard } from "@/components/gold/GoldCard";
+import { TeamMark } from "@/components/gold/TeamMark";
 import type { ShortlistCard } from "@/lib/capital";
+import { entityKindForSport } from "@/lib/sportPlates";
 import { isPendingResult } from "@/lib/placeSlip";
 import { cn, formatNokPlain, formatPct, isOpenRisk } from "@/lib/utils";
 
@@ -27,6 +29,10 @@ function nearestChip(chips: number[], stake: number): number {
     }
   }
   return best;
+}
+
+function homeName(match: string): string {
+  return (match || "").split(/\s+vs\s+/i)[0] || match;
 }
 
 export function PlaceAckConsole({
@@ -56,19 +62,46 @@ export function PlaceAckConsole({
 
   if (!cards.length) return null;
 
+  const canAck = Boolean(selected?.betId && isPendingResult(selected.result));
+  const canAbandon = Boolean(
+    selected?.betId && isOpenRisk(selected.result || "")
+  );
+  const busy = selected?.betId != null && busyId === selected.betId;
+
   return (
     <GoldCard
       className="flex min-h-0 flex-col overflow-hidden p-3"
       data-testid="place-ack-console"
       aria-label="Place-ack console"
     >
-      <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gold/80">
-        Place-ack
+      <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#E0B83A]">
+        Manual place
       </div>
+      <p className="mt-0.5 text-[10px] text-muted-foreground">
+        You place on Norsk Tipping. This only acks the ledger.
+      </p>
       {staleIds.length > 0 && (
         <p className="mt-1 text-[11px] text-pending">
           Slip ids not open: {staleIds.join(", ")}
         </p>
+      )}
+      {selected && (
+        <div className="mt-2 flex items-center gap-2">
+          <TeamMark
+            name={homeName(selected.match)}
+            kind={entityKindForSport(selected.sport)}
+            sport={selected.sport}
+            size={28}
+          />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[12px] font-semibold">
+              {selected.match}
+            </div>
+            <div className="truncate text-[11px] text-muted-foreground">
+              {selected.selection} · {selected.odds.toFixed(2)}
+            </div>
+          </div>
+        </div>
       )}
       <div
         className="mt-2 flex flex-wrap gap-1 pointer-events-none"
@@ -93,6 +126,28 @@ export function PlaceAckConsole({
           p_model {formatPct(selected.pModel)}
         </div>
       )}
+      {selected && (
+        <div className="mt-2 flex gap-1.5">
+          <Button
+            size="sm"
+            variant="gold"
+            className="h-8 min-h-0 flex-1 px-3 text-[12px] font-semibold"
+            disabled={mutatorsOff || refreshing || busy || !canAck}
+            onClick={() => onPlaceAck(selected)}
+          >
+            Place-ack
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 min-h-0 px-3 text-[12px]"
+            disabled={mutatorsOff || refreshing || busy || !canAbandon}
+            onClick={() => onAbandon(selected)}
+          >
+            Drop
+          </Button>
+        </div>
+      )}
       <div className="mt-2 min-h-0 flex-1 overflow-auto">
         <table className="w-full text-[13px]">
           <thead>
@@ -104,9 +159,9 @@ export function PlaceAckConsole({
           </thead>
           <tbody>
             {cards.map((c) => {
-              const canAck = Boolean(c.betId && isPendingResult(c.result));
-              const canAbandon = Boolean(c.betId && isOpenRisk(c.result || ""));
-              const busy = busyId === c.betId;
+              const rowAck = Boolean(c.betId && isPendingResult(c.result));
+              const rowDrop = Boolean(c.betId && isOpenRisk(c.result || ""));
+              const rowBusy = busyId === c.betId;
               const on = selected?.id === c.id;
               return (
                 <tr
@@ -127,7 +182,7 @@ export function PlaceAckConsole({
                         size="sm"
                         variant="gold"
                         className="h-6 min-h-0 px-2 text-[11px]"
-                        disabled={mutatorsOff || refreshing || busy || !canAck}
+                        disabled={mutatorsOff || refreshing || rowBusy || !rowAck}
                         onClick={(e) => {
                           e.stopPropagation();
                           onPlaceAck(c);
@@ -140,7 +195,7 @@ export function PlaceAckConsole({
                         variant="outline"
                         className="h-6 min-h-0 px-2 text-[11px]"
                         disabled={
-                          mutatorsOff || refreshing || busy || !canAbandon
+                          mutatorsOff || refreshing || rowBusy || !rowDrop
                         }
                         onClick={(e) => {
                           e.stopPropagation();
