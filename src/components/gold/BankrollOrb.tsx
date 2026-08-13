@@ -4,8 +4,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { appliedGoldIntensity } from "@/lib/goldTheme";
 import { palette } from "@/lib/palette";
 import { cn, formatNokPlain, formatPct, plColor } from "@/lib/utils";
+import { useAppStore } from "@/stores/app-store";
 
 export type BankrollOrbProps = {
   /** Snapshot equity NOK (`bankroll.equity_nok ?? risk.equity_nok`). */
@@ -14,35 +16,35 @@ export type BankrollOrbProps = {
   /** `portfolio_ev_on_stake` fraction (0.056 → +5.6%). Omit if not usable. */
   simEv?: number | null;
   size?: number;
+  /** Applied 0–100 from `appliedGoldIntensity`. Settings preview passes local. */
+  intensity?: number;
   className?: string;
 };
-
-function readCssIntensity(): number {
-  if (typeof document === "undefined") return 75;
-  const raw = getComputedStyle(document.documentElement)
-    .getPropertyValue("--gold-intensity")
-    .trim();
-  const n = Number(raw);
-  if (!Number.isFinite(n)) return 75;
-  return n <= 1 ? n * 100 : n;
-}
 
 export function BankrollOrb({
   equity,
   todayPl,
   simEv,
   size,
+  intensity,
   className,
 }: BankrollOrbProps) {
+  const storedTheme = useAppStore((s) => s.settings.goldTheme);
+  const storedIntensity = useAppStore((s) => s.settings.goldIntensity);
+  const applied =
+    intensity != null && Number.isFinite(intensity)
+      ? intensity
+      : appliedGoldIntensity(storedIntensity, storedTheme);
+
   const [spin, setSpin] = useState(false);
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const apply = () => setSpin(!mq.matches && readCssIntensity() >= 40);
+    const apply = () => setSpin(!mq.matches && applied >= 40);
     apply();
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
-  }, []);
+  }, [applied]);
 
   const box =
     size != null
