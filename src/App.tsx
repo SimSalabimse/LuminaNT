@@ -162,6 +162,7 @@ export default function App() {
     view === "bets" ||
     view === "odds" ||
     view === "dashboard" ||
+    view === "settings" ||
     isReviewView(view);
 
   return (

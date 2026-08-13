@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   FolderOpen,
   Save,
@@ -8,6 +8,8 @@ import {
   Loader2,
   FileCode2,
   FlaskConical,
+  Palette,
+  Wallet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +24,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { MetricLabel } from "@/components/layout/MetricLabel";
+import { GoldCard } from "@/components/gold/GoldCard";
+import { BankrollOrb } from "@/components/gold/BankrollOrb";
 import { useAppStore } from "@/stores/app-store";
 import { useDataStore } from "@/stores/data-store";
 import {
@@ -42,8 +46,50 @@ import {
 import { ensureNotificationPermission } from "@/lib/osNotify";
 import { formatPathDisplay } from "@/lib/paths";
 import { scrubDebugText } from "@/lib/presentation";
-import type { AiProvider, AppSettings } from "@/types";
+import { deriveRiskStatus } from "@/lib/riskStatus";
+import {
+  appliedGoldIntensity,
+  GOLD_INTENSITY_DEFAULT,
+  normalizeGoldTheme,
+  OBSIDIAN_INTENSITY_CAP,
+} from "@/lib/goldTheme";
+import { cn, formatNokPlain } from "@/lib/utils";
+import type { AiProvider, AppSettings, GoldTheme } from "@/types";
 import { Agent } from "@/views/Agent";
+
+type SettingsSection =
+  | "general"
+  | "bankroll"
+  | "notifications"
+  | "appearance"
+  | "ai"
+  | "system";
+
+const SECTIONS: { id: SettingsSection; label: string }[] = [
+  { id: "general", label: "General" },
+  { id: "bankroll", label: "Bankroll & risk" },
+  { id: "notifications", label: "Notifications" },
+  { id: "appearance", label: "Appearance" },
+  { id: "ai", label: "AI" },
+  { id: "system", label: "System" },
+];
+
+const THEMES: { id: GoldTheme; label: string; hint: string }[] = [
+  { id: "imperial", label: "Gold Imperial", hint: "Default gold desk" },
+  {
+    id: "obsidian",
+    label: "Obsidian",
+    hint: `Visual cap ${OBSIDIAN_INTENSITY_CAP} — stored value unchanged`,
+  },
+  { id: "spectrum", label: "Night Spectrum", hint: "Gold + indigo" },
+];
+
+function clampGoldIntensity(n: number | undefined): number {
+  const v = Number(n);
+  return Number.isFinite(v)
+    ? Math.max(0, Math.min(100, v))
+    : GOLD_INTENSITY_DEFAULT;
+}
 
 /** Stable fingerprint for dirty detection (local component state only). */
 function settingsFingerprint(
@@ -62,6 +108,8 @@ function settingsFingerprint(
     | "notifyStaleRisk"
     | "showTopWorkspaceTabs"
     | "agentEnabled"
+    | "goldTheme"
+    | "goldIntensity"
   >
 ): string {
   return JSON.stringify({
@@ -78,6 +126,8 @@ function settingsFingerprint(
     notifyStaleRisk: s.notifyStaleRisk === true,
     showTopWorkspaceTabs: s.showTopWorkspaceTabs === true,
     agentEnabled: s.agentEnabled === true,
+    goldTheme: normalizeGoldTheme(s.goldTheme),
+    goldIntensity: clampGoldIntensity(s.goldIntensity),
   });
 }
 
@@ -85,6 +135,54 @@ function formatError(e: unknown): string {
   const raw = e instanceof Error ? e.message : String(e);
   const scrubbed = scrubDebugText(raw || "Something went wrong");
   return scrubbed || "Something went wrong";
+}
+
+function SettingsCard({
+  title,
+  icon,
+  className,
+  children,
+}: {
+  title: string;
+  icon?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <GoldCard className={cn("space-y-4 p-5", className)}>
+      <h2 className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-gold/80">
+        {icon}
+        {title}
+      </h2>
+      {children}
+    </GoldCard>
+  );
+}
+
+function Readout({
+  label,
+  value,
+  mono,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
+  return (
+    <div className="rounded-[8px] border border-[rgba(201,162,39,0.16)] bg-[#10141C] px-3 py-2.5">
+      <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gold/70">
+        {label}
+      </div>
+      <div
+        className={cn(
+          "mt-1 text-[13px] text-foreground",
+          mono && "font-mono tabular-nums"
+        )}
+      >
+        {value}
+      </div>
+    </div>
+  );
 }
 
 export function Settings() {
@@ -96,9 +194,12 @@ export function Settings() {
   const loadDemo = useDataStore((s) => s.loadDemo);
   const snapshot = useDataStore((s) => s.snapshot);
 
+  const [section, setSection] = useState<SettingsSection>("general");
   const [local, setLocal] = useState(() => ({
     ...settings,
     aiModel: resolveAllowedModel(settings.aiProvider, settings.aiModel),
+    goldTheme: normalizeGoldTheme(settings.goldTheme),
+    goldIntensity: clampGoldIntensity(settings.goldIntensity),
   }));
   const [saving, setSaving] = useState(false);
   const [testingPython, setTestingPython] = useState(false);
@@ -120,6 +221,20 @@ export function Settings() {
     () => settingsFingerprint(local) !== settingsFingerprint(settings),
     [local, settings]
   );
+
+  const status = useMemo(
+    () => deriveRiskStatus(snapshot?.risk, snapshot?.bankroll, snapshot?.phase),
+    [snapshot]
+  );
+
+  const previewIntensity = appliedGoldIntensity(
+    local.goldIntensity,
+    local.goldTheme
+  );
+  const storedIntensity = clampGoldIntensity(local.goldIntensity);
+  const obsidianCapped =
+    normalizeGoldTheme(local.goldTheme) === "obsidian" &&
+    storedIntensity > previewIntensity;
 
   // Keep a ref so unmount / beforeunload see the latest dirty flag
   const isDirtyRef = useRef(isDirty);
@@ -156,6 +271,8 @@ export function Settings() {
     const toSave = {
       ...local,
       aiModel: resolveAllowedModel(local.aiProvider, local.aiModel),
+      goldTheme: normalizeGoldTheme(local.goldTheme),
+      goldIntensity: clampGoldIntensity(local.goldIntensity),
     };
     setSaving(true);
     try {
@@ -337,505 +454,709 @@ export function Settings() {
   };
 
   return (
-    <div className="space-y-6 p-1 max-w-2xl bg-[#07090e]">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">Settings</h1>
-          <p className="text-sm text-muted-foreground">
-            Tracker path, Python CLI, file watching, and AI provider
-          </p>
+    <div className="flex h-full min-h-0 flex-col bg-[#07090e]">
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <nav
+          className="flex shrink-0 gap-1 overflow-x-auto border-b border-[rgba(201,162,39,0.16)] bg-[#05070B] px-2 py-2 lg:w-[200px] lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r"
+          aria-label="Settings sections"
+        >
+          {SECTIONS.map((item) => {
+            const on = section === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSection(item.id)}
+                className={cn(
+                  "shrink-0 rounded-lg px-3 py-2 text-left text-[12px] font-medium transition-colors duration-200",
+                  on
+                    ? "bg-[#C9A227] text-[#1A1408]"
+                    : "text-muted-foreground hover:bg-white/[0.04] hover:text-foreground"
+                )}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gold/80">
+              {SECTIONS.find((s) => s.id === section)?.label}
+            </div>
+            {isDirty && (
+              <Badge variant="warning" className="shrink-0">
+                Unsaved changes
+              </Badge>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            {section === "general" && (
+              <>
+                <SettingsCard
+                  title="Tracker repository"
+                  icon={<FolderOpen className="h-3.5 w-3.5" />}
+                >
+                  <div className="space-y-2">
+                    <Label>Root folder path</Label>
+                    {showPathDisplayLabel && (
+                      <p
+                        className="truncate font-mono text-[11px] text-muted-foreground"
+                        title={local.repoPath}
+                      >
+                        {pathDisplayLabel}
+                      </p>
+                    )}
+                    <div className="flex min-w-0 gap-2">
+                      <Input
+                        className="min-w-0 truncate font-mono text-xs"
+                        value={local.repoPath}
+                        title={local.repoPath || undefined}
+                        onChange={(e) => {
+                          setLocal((s) => ({
+                            ...s,
+                            repoPath: e.target.value,
+                            demoMode: false,
+                          }));
+                          setRepoValid(null);
+                        }}
+                        placeholder="C:\Users\...\nt-betting-export"
+                      />
+                      <Button variant="outline" onClick={browse}>
+                        Browse
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Select the <strong>nt-betting-export</strong> root (folder
+                      with <code>config.yaml</code>, <code>run_nt.py</code>, and{" "}
+                      <code>data/</code>).
+                    </p>
+                    {repoValid === true && (
+                      <p className="flex items-center gap-1.5 text-xs text-profit">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Valid tracker root
+                      </p>
+                    )}
+                    {repoValid === false && (
+                      <p className="text-xs text-loss">
+                        Not a tracker root — need config.yaml and data/bets.csv
+                        (or nt/).
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" onClick={connectNow}>
+                      Connect now
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={async () => {
+                        await loadDemo();
+                        setLocal((s) => ({ ...s, demoMode: true }));
+                        setRepoValid(null);
+                      }}
+                    >
+                      Load demo data
+                    </Button>
+                  </div>
+                  {snapshot && (
+                    <div className="space-y-1 rounded-[8px] border border-[rgba(201,162,39,0.16)] bg-[#10141C] p-3 font-mono text-xs">
+                      <div>valid: {String(snapshot.meta.valid)}</div>
+                      <div>bets mtime: {snapshot.meta.bets_mtime || "—"}</div>
+                      <div>git: {snapshot.git.summary}</div>
+                      {snapshot.meta.reasons?.map((r, i) => (
+                        <div key={i} className="text-pending">
+                          {scrubDebugText(r)}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </SettingsCard>
+
+                <SettingsCard
+                  title="Python CLI"
+                  icon={<FileCode2 className="h-3.5 w-3.5" />}
+                >
+                  <div className="space-y-2">
+                    <Label>Python executable</Label>
+                    <div className="flex min-w-0 gap-2">
+                      <Input
+                        className="min-w-0 truncate font-mono text-xs"
+                        value={local.pythonCmd}
+                        title={local.pythonCmd || undefined}
+                        onChange={(e) => {
+                          setLocal((s) => ({ ...s, pythonCmd: e.target.value }));
+                          setPythonStatus(null);
+                        }}
+                        placeholder="python or py or full path"
+                      />
+                      <Button variant="outline" onClick={browsePython}>
+                        Browse
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        onClick={testPython}
+                        disabled={testingPython}
+                        className="shrink-0"
+                      >
+                        {testingPython ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <FlaskConical className="h-3.5 w-3.5" />
+                        )}
+                        Test
+                      </Button>
+                    </div>
+                    {pythonStatus && (
+                      <p
+                        className={`text-xs ${
+                          /OK|Runnable/i.test(pythonStatus)
+                            ? "text-profit"
+                            : "text-muted-foreground"
+                        }`}
+                      >
+                        {pythonStatus}
+                      </p>
+                    )}
+                    <div className="flex gap-2 text-xs leading-relaxed text-muted-foreground">
+                      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <p>
+                        On Windows, commands run as{" "}
+                        <code className="text-foreground/90">
+                          {local.pythonCmd || "python"} run_nt.py …
+                        </code>{" "}
+                        (not <code className="text-foreground/90">-m nt</code>{" "}
+                        — that hits the builtin Windows{" "}
+                        <code className="text-foreground/90">nt</code> module).
+                        Install tracker deps with{" "}
+                        <code className="text-foreground/90">
+                          pip install -r requirements.txt
+                        </code>
+                        .
+                      </p>
+                    </div>
+                  </div>
+                </SettingsCard>
+              </>
+            )}
+
+            {section === "bankroll" && (
+              <SettingsCard
+                title="Bankroll & risk"
+                icon={<Wallet className="h-3.5 w-3.5" />}
+                className="xl:col-span-2"
+              >
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Engine writes <code>bankroll.json</code> /{" "}
+                  <code>risk.json</code>. LuminaNT does not edit them.
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  <Readout
+                    label="Equity"
+                    value={`${formatNokPlain(status.equity)} NOK`}
+                    mono
+                  />
+                  <Readout
+                    label="Open risk"
+                    value={`${formatNokPlain(status.openRisk)} NOK`}
+                    mono
+                  />
+                  <Readout
+                    label="Remaining"
+                    value={`${formatNokPlain(status.remaining)} NOK`}
+                    mono
+                  />
+                  <Readout
+                    label="Liquid"
+                    value={`${formatNokPlain(status.liquid)} NOK`}
+                    mono
+                  />
+                  <Readout
+                    label="Unit"
+                    value={`${formatNokPlain(status.unit)} NOK`}
+                    mono
+                  />
+                  <Readout label="Phase" value={status.phaseId || "—"} />
+                  <Readout
+                    label="Can bet"
+                    value={status.canBet ? "YES" : "NO"}
+                  />
+                  <Readout label="Size mode" value={status.sizeMode} />
+                </div>
+              </SettingsCard>
+            )}
+
+            {section === "notifications" && (
+              <SettingsCard
+                title="OS notifications"
+                icon={<Bell className="h-3.5 w-3.5" />}
+                className="xl:col-span-2"
+              >
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Opt-in short system toasts when the desk may be backgrounded.
+                  No bet details — only coverage critical / stale risk schema.
+                  Off by default; silent in demo mode. Uses the browser
+                  Notification API (WebView2 / desktop webview); grant
+                  permission when enabling.
+                </p>
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <MetricLabel
+                      label={
+                        <Label className="cursor-help">
+                          Notify when coverage critical
+                        </Label>
+                      }
+                      tooltip="Fires once per transition into COV CRITICAL (debounced). Short OS toast only — no match names, stakes, or bet IDs. Off by default; silent in demo mode."
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Once per transition to COV CRITICAL (debounced)
+                    </p>
+                  </div>
+                  <Switch
+                    checked={local.notifyCoverageCritical === true}
+                    onCheckedChange={async (notifyCoverageCritical) => {
+                      setLocal((s) => ({ ...s, notifyCoverageCritical }));
+                      if (notifyCoverageCritical) {
+                        await ensureNotificationPermission();
+                      }
+                    }}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <MetricLabel
+                      label={
+                        <Label className="cursor-help">Notify on stale risk</Label>
+                      }
+                      tooltip="Fires once when risk.json looks pre-package / stale schema (fields the desk expects are missing). Short OS toast only. Off by default; silent in demo mode."
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Once when risk.json looks pre-package / stale schema
+                    </p>
+                  </div>
+                  <Switch
+                    checked={local.notifyStaleRisk === true}
+                    onCheckedChange={async (notifyStaleRisk) => {
+                      setLocal((s) => ({ ...s, notifyStaleRisk }));
+                      if (notifyStaleRisk) {
+                        await ensureNotificationPermission();
+                      }
+                    }}
+                  />
+                </div>
+              </SettingsCard>
+            )}
+
+            {section === "appearance" && (
+              <SettingsCard
+                title="Appearance"
+                icon={<Palette className="h-3.5 w-3.5" />}
+                className="xl:col-span-2"
+              >
+                <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+                  <div className="min-w-0 flex-1 space-y-4">
+                    <div className="space-y-2">
+                      <Label>Theme</Label>
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        {THEMES.map((theme) => {
+                          const on =
+                            normalizeGoldTheme(local.goldTheme) === theme.id;
+                          return (
+                            <button
+                              key={theme.id}
+                              type="button"
+                              onClick={() =>
+                                setLocal((s) => ({
+                                  ...s,
+                                  goldTheme: theme.id,
+                                }))
+                              }
+                              className={cn(
+                                "rounded-[8px] border px-3 py-2.5 text-left transition-colors duration-200",
+                                on
+                                  ? theme.id === "spectrum"
+                                    ? "border-[#8B95FF]/55 bg-[#8B95FF]/10"
+                                    : "border-[#C9A227] bg-[#C9A227]/12"
+                                  : "border-[rgba(201,162,39,0.16)] bg-[#10141C] hover:border-[rgba(201,162,39,0.34)]"
+                              )}
+                            >
+                              <div className="text-[13px] font-medium text-foreground">
+                                {theme.label}
+                              </div>
+                              <div className="mt-0.5 text-[11px] text-muted-foreground">
+                                {theme.hint}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <Label htmlFor="gold-intensity">Gold intensity</Label>
+                        <span className="font-mono text-[12px] tabular-nums text-muted-foreground">
+                          {storedIntensity}
+                          {obsidianCapped
+                            ? ` · applied ${previewIntensity}`
+                            : ""}
+                        </span>
+                      </div>
+                      <input
+                        id="gold-intensity"
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={storedIntensity}
+                        onChange={(e) =>
+                          setLocal((s) => ({
+                            ...s,
+                            goldIntensity: clampGoldIntensity(
+                              Number(e.target.value)
+                            ),
+                          }))
+                        }
+                        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[#1c2230] accent-[#C9A227]"
+                      />
+                      {obsidianCapped && (
+                        <p className="text-xs text-muted-foreground">
+                          Obsidian visual cap {OBSIDIAN_INTENSITY_CAP} — stored
+                          value unchanged.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-center">
+                    <BankrollOrb
+                      equity={status.equity}
+                      todayPl={status.todayPl}
+                      intensity={previewIntensity}
+                      size={160}
+                    />
+                    <p className="mt-2 text-[11px] text-muted-foreground">
+                      Live preview · snapshot equity
+                    </p>
+                  </div>
+                </div>
+              </SettingsCard>
+            )}
+
+            {section === "ai" && (
+              <>
+                <SettingsCard title="AI Agent" className="xl:col-span-2">
+                  <div className="space-y-2">
+                    <Label>Provider</Label>
+                    <Select
+                      value={local.aiProvider}
+                      onValueChange={(v) => {
+                        const aiProvider = v as AiProvider;
+                        setLocal((s) => ({
+                          ...s,
+                          aiProvider,
+                          aiModel: defaultModelForProvider(aiProvider),
+                        }));
+                        setApiStatus(null);
+                      }}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="xai">xAI / Grok</SelectItem>
+                        <SelectItem value="openai">OpenAI</SelectItem>
+                        <SelectItem value="anthropic">Anthropic</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>API key</Label>
+                    <div className="flex min-w-0 gap-2">
+                      <Input
+                        type="password"
+                        autoComplete="off"
+                        value={local.aiApiKey}
+                        onChange={(e) => {
+                          setLocal((s) => ({
+                            ...s,
+                            aiApiKey: e.target.value,
+                          }));
+                          setApiStatus(null);
+                        }}
+                        placeholder="Stored locally in browser/app storage"
+                        className="min-w-0"
+                      />
+                      <Button
+                        variant="secondary"
+                        onClick={testApi}
+                        disabled={testingApi}
+                        className="shrink-0"
+                      >
+                        {testingApi ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <FlaskConical className="h-3.5 w-3.5" />
+                        )}
+                        Test
+                      </Button>
+                    </div>
+                    {apiStatus && (
+                      <p
+                        className={`text-xs ${
+                          /OK/i.test(apiStatus)
+                            ? "text-profit"
+                            : "text-muted-foreground"
+                        }`}
+                      >
+                        {scrubDebugText(apiStatus)}
+                      </p>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      Key is masked and never written to logs. Test pings the
+                      provider models endpoint only.
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Model</Label>
+                    <Select
+                      value={selectedModel}
+                      onValueChange={(aiModel) =>
+                        setLocal((s) => ({ ...s, aiModel }))
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {modelOptions.map((m) => (
+                          <SelectItem key={m.id} value={m.id}>
+                            {m.label}
+                            <span className="ml-2 font-mono text-[10px] text-muted-foreground">
+                              {m.id}
+                            </span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      Closed allowlist only (D20) — free-form model IDs are
+                      rejected.
+                    </p>
+                  </div>
+                </SettingsCard>
+
+                <SettingsCard
+                  title="Research Agent"
+                  icon={<Info className="h-3.5 w-3.5" />}
+                  className="xl:col-span-2"
+                >
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Destinations: Home · Book · Odds · Review · Settings. Agent
+                    is a Settings toggle only — default off on export.
+                  </p>
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <Label>Enable Research Agent</Label>
+                      <p className="text-xs text-muted-foreground">
+                        Optional AI — not a Review peer. Off by default.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={local.agentEnabled === true}
+                      onCheckedChange={(agentEnabled) => {
+                        setLocal((s) => ({ ...s, agentEnabled }));
+                        patchSettings({ agentEnabled });
+                      }}
+                    />
+                  </div>
+                  {local.agentEnabled === true && (
+                    <div className="overflow-hidden rounded-[10px] border border-[rgba(201,162,39,0.16)]">
+                      <Agent embedded />
+                    </div>
+                  )}
+                </SettingsCard>
+              </>
+            )}
+
+            {section === "system" && (
+              <>
+                <SettingsCard title="Auto refresh">
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <Label>Watch data files</Label>
+                      <p className="text-xs text-muted-foreground">
+                        Poll fingerprint of bets.csv / state and reload when
+                        changed
+                      </p>
+                    </div>
+                    <Switch
+                      checked={local.autoWatch}
+                      onCheckedChange={(autoWatch) =>
+                        setLocal((s) => ({ ...s, autoWatch }))
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Interval (ms)</Label>
+                    <Input
+                      type="number"
+                      min={2000}
+                      step={500}
+                      value={local.watchIntervalMs}
+                      onChange={(e) =>
+                        setLocal((s) => ({
+                          ...s,
+                          watchIntervalMs: Math.max(
+                            2000,
+                            Number(e.target.value) || 4000
+                          ),
+                        }))
+                      }
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      {intervalMs} ms = {intervalSec} s between polls (minimum
+                      2000 ms)
+                    </p>
+                  </div>
+                  <div className="space-y-1.5 rounded-[8px] border border-[rgba(201,162,39,0.16)] bg-[#10141C] p-3">
+                    <p className="text-xs font-medium text-foreground">
+                      Full reprocess of data on disk
+                    </p>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      Auto-refresh only reloads when file fingerprints change —
+                      it does{" "}
+                      <strong className="font-medium text-foreground/90">
+                        not
+                      </strong>{" "}
+                      re-run desk-run. Use Refresh or the CLI drawer (status /
+                      validate / settle). Settings never mutates ledger or risk
+                      files.
+                    </p>
+                  </div>
+                </SettingsCard>
+
+                <SettingsCard
+                  title="Reasoning · Simple Mode"
+                  icon={<Info className="h-3.5 w-3.5" />}
+                >
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Progressive disclosure for engine ReasoningChain SSOT. When
+                    on (default), Case File and Today cards show a one-line
+                    traffic-light verdict first; expand for the full chain. When
+                    off, full chain is always open.
+                  </p>
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <MetricLabel
+                        label={
+                          <Label className="cursor-help">Simple Mode</Label>
+                        }
+                        tooltip="When on (default): Case File and Today cards open with a one-line traffic-light verdict; expand for Why / full ReasoningChain. When off: full chain is always expanded. Display-only — does not change engine output."
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        One sentence + light → Why / full chain
+                      </p>
+                    </div>
+                    <Switch
+                      checked={local.simpleMode !== false}
+                      onCheckedChange={(simpleMode) =>
+                        setLocal((s) => ({ ...s, simpleMode }))
+                      }
+                    />
+                  </div>
+                </SettingsCard>
+
+                <SettingsCard
+                  title="About phases & risk"
+                  className="xl:col-span-2"
+                >
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8"
+                      onClick={() => useAppStore.getState().setHelpOpen(true)}
+                    >
+                      Desk flow help (?)
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 text-muted-foreground"
+                      onClick={() => {
+                        useAppStore.getState().setHelpOpen(true);
+                      }}
+                    >
+                      Help · Learn &amp; chain
+                    </Button>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1 rounded-[8px] border border-[rgba(201,162,39,0.16)] bg-[#10141C] p-3">
+                      <p className="text-xs font-semibold text-foreground">
+                        Equity
+                      </p>
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        baseline + sum(settled P/L in{" "}
+                        <code>data/bets.csv</code>).
+                      </p>
+                    </div>
+                    <div className="space-y-1 rounded-[8px] border border-[rgba(201,162,39,0.16)] bg-[#10141C] p-3">
+                      <p className="text-xs font-semibold text-foreground">
+                        Daily risk cap
+                      </p>
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        clamp(equity × phase.daily_risk_pct, floor, ceil) —
+                        recomputed by the Python engine.
+                      </p>
+                    </div>
+                    <div className="space-y-1 rounded-[8px] border border-[rgba(201,162,39,0.16)] bg-[#10141C] p-3 sm:col-span-2">
+                      <p className="text-xs font-semibold text-foreground">
+                        Risk gate
+                      </p>
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        <strong className="font-medium text-foreground/90">
+                          Can bet
+                        </strong>{" "}
+                        blocks new risk when daily/weekly hard stops fire,
+                        freeze is active, or remaining room is below the stake
+                        floor. Size mode (NORMAL / REDUCED / FROZEN) is separate
+                        sizing policy from drawdown. LuminaNT displays engine
+                        state; it does not override rules.
+                      </p>
+                    </div>
+                    <div className="space-y-1 rounded-[8px] border border-[rgba(201,162,39,0.16)] bg-[#10141C] p-3 sm:col-span-2">
+                      <p className="text-xs font-semibold text-foreground">
+                        High odds
+                      </p>
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        Odds &gt; 2.5 require grade{" "}
+                        <strong className="text-foreground">A</strong> evidence
+                        and elevated EV — see tracker README and{" "}
+                        <code className="text-[10px]">
+                          docs/PROFESSIONAL_STANDARDS_CHECKLIST.md
+                        </code>
+                        .
+                      </p>
+                    </div>
+                  </div>
+                </SettingsCard>
+              </>
+            )}
+          </div>
         </div>
-        {isDirty && (
-          <Badge variant="warning" className="shrink-0">
-            Unsaved changes
-          </Badge>
-        )}
       </div>
 
-      <section className="glass rounded-xl p-5 space-y-4">
-        <h2 className="text-sm font-semibold flex items-center gap-2">
-          <FolderOpen className="h-4 w-4 text-primary" />
-          Tracker repository
-        </h2>
-        <div className="space-y-2">
-          <Label>Root folder path</Label>
-          {showPathDisplayLabel && (
-            <p
-              className="text-[11px] font-mono text-muted-foreground truncate"
-              title={local.repoPath}
-            >
-              {pathDisplayLabel}
-            </p>
-          )}
-          <div className="flex gap-2 min-w-0">
-            <Input
-              className="font-mono text-xs min-w-0 truncate"
-              value={local.repoPath}
-              title={local.repoPath || undefined}
-              onChange={(e) => {
-                setLocal((s) => ({
-                  ...s,
-                  repoPath: e.target.value,
-                  demoMode: false,
-                }));
-                setRepoValid(null);
-              }}
-              placeholder="C:\Users\...\nt-betting-export"
-            />
-            <Button variant="outline" onClick={browse}>
-              Browse
-            </Button>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Select the <strong>nt-betting-export</strong> root (folder with{" "}
-            <code>config.yaml</code>, <code>run_nt.py</code>, and <code>data/</code>
-            ).
-          </p>
-          {repoValid === true && (
-            <p className="text-xs text-profit flex items-center gap-1.5">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Valid tracker root
-            </p>
-          )}
-          {repoValid === false && (
-            <p className="text-xs text-loss">
-              Not a tracker root — need config.yaml and data/bets.csv (or nt/).
-            </p>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={connectNow}>
-            Connect now
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={async () => {
-              await loadDemo();
-              setLocal((s) => ({ ...s, demoMode: true }));
-              setRepoValid(null);
-            }}
-          >
-            Load demo data
-          </Button>
-        </div>
-        {snapshot && (
-          <div className="rounded-lg bg-muted/40 border border-border p-3 text-xs font-mono space-y-1">
-            <div>valid: {String(snapshot.meta.valid)}</div>
-            <div>bets mtime: {snapshot.meta.bets_mtime || "—"}</div>
-            <div>git: {snapshot.git.summary}</div>
-            {snapshot.meta.reasons?.map((r, i) => (
-              <div key={i} className="text-pending">
-                {scrubDebugText(r)}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="glass rounded-xl p-5 space-y-4">
-        <h2 className="text-sm font-semibold flex items-center gap-2">
-          <FileCode2 className="h-4 w-4 text-primary" />
-          Python CLI
-        </h2>
-        <div className="space-y-2">
-          <Label>Python executable</Label>
-          <div className="flex gap-2 min-w-0">
-            <Input
-              className="font-mono text-xs min-w-0 truncate"
-              value={local.pythonCmd}
-              title={local.pythonCmd || undefined}
-              onChange={(e) => {
-                setLocal((s) => ({ ...s, pythonCmd: e.target.value }));
-                setPythonStatus(null);
-              }}
-              placeholder="python or py or full path"
-            />
-            <Button variant="outline" onClick={browsePython}>
-              Browse
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={testPython}
-              disabled={testingPython}
-              className="shrink-0"
-            >
-              {testingPython ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <FlaskConical className="h-3.5 w-3.5" />
-              )}
-              Test
-            </Button>
-          </div>
-          {pythonStatus && (
-            <p
-              className={`text-xs ${
-                /OK|Runnable/i.test(pythonStatus)
-                  ? "text-profit"
-                  : "text-muted-foreground"
-              }`}
-            >
-              {pythonStatus}
-            </p>
-          )}
-          <div className="text-xs text-muted-foreground flex gap-2 leading-relaxed">
-            <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-            <p>
-              On Windows, commands run as{" "}
-              <code className="text-foreground/90">
-                {local.pythonCmd || "python"} run_nt.py …
-              </code>{" "}
-              (not <code className="text-foreground/90">-m nt</code> — that hits
-              the builtin Windows <code className="text-foreground/90">nt</code>{" "}
-              module). Install tracker deps with{" "}
-              <code className="text-foreground/90">
-                pip install -r requirements.txt
-              </code>
-              .
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <section className="glass rounded-xl p-5 space-y-4">
-        <h2 className="text-sm font-semibold">Auto refresh</h2>
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <Label>Watch data files</Label>
-            <p className="text-xs text-muted-foreground">
-              Poll fingerprint of bets.csv / state and reload when changed
-            </p>
-          </div>
-          <Switch
-            checked={local.autoWatch}
-            onCheckedChange={(autoWatch) =>
-              setLocal((s) => ({ ...s, autoWatch }))
-            }
-          />
-        </div>
-        <div className="space-y-2">
-          <Label>Interval (ms)</Label>
-          <Input
-            type="number"
-            min={2000}
-            step={500}
-            value={local.watchIntervalMs}
-            onChange={(e) =>
-              setLocal((s) => ({
-                ...s,
-                watchIntervalMs: Math.max(2000, Number(e.target.value) || 4000),
-              }))
-            }
-          />
-          <p className="text-xs text-muted-foreground">
-            {intervalMs} ms = {intervalSec} s between polls (minimum 2000 ms)
-          </p>
-        </div>
-        <div className="rounded-lg border border-border/60 bg-muted/30 p-3 space-y-1.5">
-          <p className="text-xs font-medium text-foreground">
-            Full reprocess of data on disk
-          </p>
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            Auto-refresh only reloads when file fingerprints change — it does{" "}
-            <strong className="text-foreground/90 font-medium">not</strong>{" "}
-            re-run desk-run. Use Refresh or the CLI drawer (status / validate /
-            settle). Settings never mutates ledger or risk files.
-          </p>
-        </div>
-      </section>
-
-      <section className="glass rounded-xl p-5 space-y-4">
-        <h2 className="text-sm font-semibold flex items-center gap-2">
-          <Info className="h-4 w-4 text-primary" />
-          Navigation &amp; Research
-        </h2>
-        <p className="text-xs text-muted-foreground leading-relaxed">
-          Destinations: Home · Book · Odds · Review · Settings. Agent is a
-          Settings toggle only — default off on export.
-        </p>
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <Label>Enable Research Agent</Label>
-            <p className="text-xs text-muted-foreground">
-              Optional AI — not a Review peer. Off by default.
-            </p>
-          </div>
-          <Switch
-            checked={local.agentEnabled === true}
-            onCheckedChange={(agentEnabled) => {
-              setLocal((s) => ({ ...s, agentEnabled }));
-              patchSettings({ agentEnabled });
-            }}
-          />
-        </div>
-        {local.agentEnabled === true && (
-          <div className="rounded-[10px] border border-white/[0.08] overflow-hidden">
-            <Agent embedded />
-          </div>
-        )}
-      </section>
-
-      <section className="glass rounded-xl p-5 space-y-4">
-        <h2 className="text-sm font-semibold flex items-center gap-2">
-          <Info className="h-4 w-4 text-primary" />
-          Reasoning · Simple Mode
-        </h2>
-        <p className="text-xs text-muted-foreground leading-relaxed">
-          Progressive disclosure for engine ReasoningChain SSOT. When on
-          (default), Case File and Today cards show a one-line traffic-light
-          verdict first; expand for the full chain. When off, full chain is
-          always open.
-        </p>
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <MetricLabel
-              label={<Label className="cursor-help">Simple Mode</Label>}
-              tooltip="When on (default): Case File and Today cards open with a one-line traffic-light verdict; expand for Why / full ReasoningChain. When off: full chain is always expanded. Display-only — does not change engine output."
-            />
-            <p className="text-xs text-muted-foreground">
-              One sentence + light → Why / full chain
-            </p>
-          </div>
-          <Switch
-            checked={local.simpleMode !== false}
-            onCheckedChange={(simpleMode) =>
-              setLocal((s) => ({ ...s, simpleMode }))
-            }
-          />
-        </div>
-      </section>
-
-      <section className="glass rounded-xl p-5 space-y-4">
-        <h2 className="text-sm font-semibold flex items-center gap-2">
-          <Bell className="h-4 w-4 text-primary" />
-          OS notifications
-        </h2>
-        <p className="text-xs text-muted-foreground leading-relaxed">
-          Opt-in short system toasts when the desk may be backgrounded. No bet
-          details — only coverage critical / stale risk schema. Off by default;
-          silent in demo mode. Uses the browser Notification API (WebView2 /
-          desktop webview); grant permission when enabling.
-        </p>
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <MetricLabel
-              label={
-                <Label className="cursor-help">
-                  Notify when coverage critical
-                </Label>
-              }
-              tooltip="Fires once per transition into COV CRITICAL (debounced). Short OS toast only — no match names, stakes, or bet IDs. Off by default; silent in demo mode."
-            />
-            <p className="text-xs text-muted-foreground">
-              Once per transition to COV CRITICAL (debounced)
-            </p>
-          </div>
-          <Switch
-            checked={local.notifyCoverageCritical === true}
-            onCheckedChange={async (notifyCoverageCritical) => {
-              setLocal((s) => ({ ...s, notifyCoverageCritical }));
-              if (notifyCoverageCritical) {
-                await ensureNotificationPermission();
-              }
-            }}
-          />
-        </div>
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <MetricLabel
-              label={
-                <Label className="cursor-help">Notify on stale risk</Label>
-              }
-              tooltip="Fires once when risk.json looks pre-package / stale schema (fields the desk expects are missing). Short OS toast only. Off by default; silent in demo mode."
-            />
-            <p className="text-xs text-muted-foreground">
-              Once when risk.json looks pre-package / stale schema
-            </p>
-          </div>
-          <Switch
-            checked={local.notifyStaleRisk === true}
-            onCheckedChange={async (notifyStaleRisk) => {
-              setLocal((s) => ({ ...s, notifyStaleRisk }));
-              if (notifyStaleRisk) {
-                await ensureNotificationPermission();
-              }
-            }}
-          />
-        </div>
-      </section>
-
-      <section className="glass rounded-xl p-5 space-y-4">
-        <h2 className="text-sm font-semibold">AI Agent</h2>
-        <div className="space-y-2">
-          <Label>Provider</Label>
-          <Select
-            value={local.aiProvider}
-            onValueChange={(v) => {
-              const aiProvider = v as AiProvider;
-              setLocal((s) => ({
-                ...s,
-                aiProvider,
-                aiModel: defaultModelForProvider(aiProvider),
-              }));
-              setApiStatus(null);
-            }}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="xai">xAI / Grok</SelectItem>
-              <SelectItem value="openai">OpenAI</SelectItem>
-              <SelectItem value="anthropic">Anthropic</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-2">
-          <Label>API key</Label>
-          <div className="flex gap-2 min-w-0">
-            <Input
-              type="password"
-              autoComplete="off"
-              value={local.aiApiKey}
-              onChange={(e) => {
-                setLocal((s) => ({ ...s, aiApiKey: e.target.value }));
-                setApiStatus(null);
-              }}
-              placeholder="Stored locally in browser/app storage"
-              className="min-w-0"
-            />
-            <Button
-              variant="secondary"
-              onClick={testApi}
-              disabled={testingApi}
-              className="shrink-0"
-            >
-              {testingApi ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <FlaskConical className="h-3.5 w-3.5" />
-              )}
-              Test
-            </Button>
-          </div>
-          {apiStatus && (
-            <p
-              className={`text-xs ${
-                /OK/i.test(apiStatus) ? "text-profit" : "text-muted-foreground"
-              }`}
-            >
-              {scrubDebugText(apiStatus)}
-            </p>
-          )}
-          <p className="text-xs text-muted-foreground">
-            Key is masked and never written to logs. Test pings the provider
-            models endpoint only.
-          </p>
-        </div>
-        <div className="space-y-2">
-          <Label>Model</Label>
-          <Select
-            value={selectedModel}
-            onValueChange={(aiModel) => setLocal((s) => ({ ...s, aiModel }))}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {modelOptions.map((m) => (
-                <SelectItem key={m.id} value={m.id}>
-                  {m.label}
-                  <span className="ml-2 font-mono text-[10px] text-muted-foreground">
-                    {m.id}
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <p className="text-xs text-muted-foreground">
-            Closed allowlist only (D20) — free-form model IDs are rejected.
-          </p>
-        </div>
-      </section>
-
-      <section className="glass rounded-xl p-5 space-y-4">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <h2 className="text-sm font-semibold text-foreground">
-            About phases &amp; risk
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8"
-              onClick={() => useAppStore.getState().setHelpOpen(true)}
-            >
-              Desk flow help (?)
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-8 text-muted-foreground"
-              onClick={() => {
-                // Issue 4: honest Help control (not an external/doc file open)
-                useAppStore.getState().setHelpOpen(true);
-              }}
-            >
-              Help · Learn &amp; chain
-            </Button>
-          </div>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-lg border border-border/60 bg-muted/25 p-3 space-y-1">
-            <p className="text-xs font-semibold text-foreground">Equity</p>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              baseline + sum(settled P/L in <code>data/bets.csv</code>).
-            </p>
-          </div>
-          <div className="rounded-lg border border-border/60 bg-muted/25 p-3 space-y-1">
-            <p className="text-xs font-semibold text-foreground">
-              Daily risk cap
-            </p>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              clamp(equity × phase.daily_risk_pct, floor, ceil) — recomputed by
-              the Python engine.
-            </p>
-          </div>
-          <div className="rounded-lg border border-border/60 bg-muted/25 p-3 space-y-1 sm:col-span-2">
-            <p className="text-xs font-semibold text-foreground">Risk gate</p>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              <strong className="text-foreground/90 font-medium">Can bet</strong>{" "}
-              blocks new risk when daily/weekly hard stops fire, freeze is
-              active, or remaining room is below the stake floor. Size mode
-              (NORMAL / REDUCED / FROZEN) is separate sizing policy from
-              drawdown. LuminaNT displays engine state; it does not override
-              rules.
-            </p>
-          </div>
-          <div className="rounded-lg border border-border/60 bg-muted/25 p-3 space-y-1 sm:col-span-2">
-            <p className="text-xs font-semibold text-foreground">High odds</p>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              Odds &gt; 2.5 require grade{" "}
-              <strong className="text-foreground">A</strong> evidence and
-              elevated EV — see tracker README and{" "}
-              <code className="text-[10px]">
-                docs/PROFESSIONAL_STANDARDS_CHECKLIST.md
-              </code>
-              .
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <div className="flex flex-wrap items-center gap-3 pb-2">
+      <footer className="flex shrink-0 flex-wrap items-center gap-3 border-t border-[rgba(201,162,39,0.16)] bg-[#05070B] px-4 py-3">
         <Button
           onClick={save}
           className="gap-2"
           disabled={saving || !isDirty}
-          variant={isDirty ? "default" : "secondary"}
+          variant={isDirty ? "gold" : "secondary"}
         >
           {saving ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -845,14 +1166,14 @@ export function Settings() {
           Save settings
         </Button>
         {isDirty ? (
-          <span className="text-xs text-pending">Unsaved changes</span>
+          <Badge variant="warning">Unsaved changes</Badge>
         ) : (
-          <span className="text-xs text-muted-foreground flex items-center gap-1">
+          <span className="flex items-center gap-1 text-xs text-muted-foreground">
             <CheckCircle2 className="h-3.5 w-3.5 text-profit" />
             All changes saved
           </span>
         )}
-      </div>
+      </footer>
     </div>
   );
 }
