@@ -34,9 +34,15 @@ function readApplied(): number {
   return appliedGoldIntensity(s.goldIntensity, s.goldTheme);
 }
 
-function targetCount(innerWidth: number, applied: number, degraded: boolean): number {
-  if (degraded) return 40;
-  if (innerWidth >= 1600 && applied >= 70) return 140;
+function targetCount(
+  innerWidth: number,
+  innerHeight: number,
+  applied: number,
+  degraded: boolean
+): number {
+  if (degraded || innerWidth < 1280) return 40;
+  // 1440p (2560×1440) and below stay at 80; 140 is taller / 4K only
+  if (innerWidth >= 1600 && innerHeight > 1440 && applied >= 70) return 140;
   return 80;
 }
 
@@ -102,7 +108,7 @@ export function GoldParticleLayer() {
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      seed(targetCount(window.innerWidth, readApplied(), degraded));
+      seed(targetCount(window.innerWidth, window.innerHeight, readApplied(), degraded));
     };
 
     const draw = (dt: number, move: boolean) => {
@@ -232,7 +238,7 @@ export function GoldParticleLayer() {
 
     const sync = () => {
       const applied = readApplied();
-      seed(targetCount(window.innerWidth, applied, degraded));
+      seed(targetCount(window.innerWidth, window.innerHeight, applied, degraded));
       if (shouldFreeze()) {
         if (running) stopRaf();
         else if (!hasPainted && applied >= FREEZE_BELOW) draw(0, false);

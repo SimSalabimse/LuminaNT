@@ -315,6 +315,7 @@
       0 0 0 1px rgba(201, 162, 39, calc(0.08 * var(--gold-intensity))) inset,
       0 0 28px -10px rgba(201, 162, 39, calc(0.28 * var(--gold-intensity))),
       0 18px 40px -24px rgba(0, 0, 0, 0.75);
+    transition: border-color 180ms ease, box-shadow 180ms ease;
   }
   .gold-card-hero {
     border-radius: 16px;
@@ -349,6 +350,21 @@
     transform-box: fill-box;
     transform-origin: center;
     animation: gold-orb-spin 12s linear infinite;
+  }
+
+  .gold-table-head {
+    background: rgba(11, 14, 20, 0.95);
+    border-bottom: 1px solid var(--hairline-muted);
+  }
+
+  .gold-row {
+    border-bottom: 1px solid var(--hairline-muted);
+  }
+  .gold-row:hover {
+    background: rgba(201, 162, 39, 0.06);
+  }
+  .gold-row-active {
+    background: rgba(201, 162, 39, 0.12);
   }
 
   .card-hover {

@@ -440,7 +440,7 @@ export function Dashboard() {
                     <button
                       key={row.event_id}
                       type="button"
-                      className="flex w-full items-center gap-2 border-t border-[rgba(201,162,39,0.16)] px-2 py-1.5 text-left hover:bg-white/[0.03]"
+                      className="flex w-full items-center gap-2 border-t border-[rgba(201,162,39,0.16)] px-2 py-1.5 text-left hover:bg-gold/[0.06]"
                       onClick={() => openFeedRow(selectLine)}
                     >
                       <span
@@ -585,7 +585,7 @@ export function Dashboard() {
         <GoldCard className="flex min-h-0 flex-col overflow-hidden max-[1279px]:order-1">
           <button
             type="button"
-            className="flex w-full shrink-0 items-baseline justify-between gap-2 px-3 py-2 text-left hover:bg-white/[0.03]"
+            className="flex w-full shrink-0 items-baseline justify-between gap-2 px-3 py-2 text-left hover:bg-gold/[0.06]"
             onClick={() =>
               openDay(
                 yesterday.day,
@@ -622,7 +622,7 @@ export function Dashboard() {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={{ duration: 0.2, delay: Math.min(i, 8) * 0.03 }}
-                  className="flex h-[30px] w-full items-center gap-2 border-t border-[rgba(201,162,39,0.16)] px-3 text-left text-[13px] hover:bg-white/[0.03]"
+                  className="flex h-[30px] w-full items-center gap-2 border-t border-[rgba(201,162,39,0.16)] px-3 text-left text-[13px] hover:bg-gold/[0.06]"
                   onClick={() => openTicket(b)}
                 >
                   <span className="min-w-0 flex-1 truncate">{b.match}</span>

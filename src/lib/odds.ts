@@ -135,7 +135,11 @@ export function emptyOddsCollection(): OddsCollection {
   };
 }
 
-function parseKickoffMs(line: OddsLine): number | null {
+/** Parse kickoff; naive strings get +02:00 (not local). Format with Europe/Oslo. */
+export function parseOddsKickoffMs(line: {
+  kickoff?: string;
+  kickoff_iso?: string;
+}): number | null {
   const iso = line.kickoff_iso || line.kickoff;
   if (!iso) return null;
   // "2026-07-18 12:30" or ISO
@@ -144,6 +148,10 @@ function parseKickoffMs(line: OddsLine): number | null {
     /[zZ]|[+-]\d{2}:\d{2}$/.test(normalized) ? normalized : `${normalized}+02:00`;
   const t = Date.parse(withTz);
   return Number.isFinite(t) ? t : null;
+}
+
+function parseKickoffMs(line: OddsLine): number | null {
+  return parseOddsKickoffMs(line);
 }
 
 function startOfLocalDay(d: Date): Date {
@@ -216,7 +224,7 @@ export function uniqueOddsField(lines: OddsLine[], field: keyof OddsLine): strin
   return Array.from(set).sort((a, b) => a.localeCompare(b));
 }
 
-/** Format kickoff for table: time only if today, else date + time. */
+/** Format kickoff for table: time only if today, else date + time. Local day — not Oslo. */
 export function formatKickoffDisplay(
   line: OddsLine,
   now = new Date()
@@ -237,6 +245,38 @@ export function formatKickoffDisplay(
     return { primary: time, secondary: "Today" };
   }
   const date = d.toLocaleDateString("nb-NO", {
+    day: "2-digit",
+    month: "short",
+  });
+  return { primary: time, secondary: date };
+}
+
+/**
+ * Kickoff in Europe/Oslo. Do not use formatKickoffDisplay and label it Oslo
+ * (that helper is local midnight + +02:00 fallback).
+ */
+export function formatOsloKickoff(
+  line: { kickoff?: string; kickoff_iso?: string },
+  now: Date = new Date()
+): { primary: string; secondary?: string } {
+  const ms = parseOddsKickoffMs(line);
+  if (ms == null) {
+    return { primary: line.kickoff || "—" };
+  }
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString("nb-NO", {
+    timeZone: "Europe/Oslo",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  const day = d.toLocaleDateString("en-CA", { timeZone: "Europe/Oslo" });
+  const today = now.toLocaleDateString("en-CA", { timeZone: "Europe/Oslo" });
+  if (day === today) {
+    return { primary: time, secondary: "Today" };
+  }
+  const date = d.toLocaleDateString("nb-NO", {
+    timeZone: "Europe/Oslo",
     day: "2-digit",
     month: "short",
   });
@@ -455,6 +495,24 @@ export function groupOddsByMatch(lines: OddsLine[]): OddsMatchRow[] {
     return a.match.localeCompare(b.match);
   });
   return rows;
+}
+
+/** Next kickoffs from this-run collection. Skip events >5 min in the past. */
+export function upcomingMatchRows(
+  lines: OddsLine[],
+  limit = 6,
+  now: Date = new Date()
+): OddsMatchRow[] {
+  const cutoff = now.getTime() - 5 * 60 * 1000;
+  return groupOddsByMatch(lines)
+    .filter((row) => {
+      const ms = parseOddsKickoffMs({
+        kickoff: row.kickoff || row.primary.kickoff,
+        kickoff_iso: row.kickoff_iso || row.primary.kickoff_iso,
+      });
+      return ms != null && ms >= cutoff;
+    })
+    .slice(0, Math.max(0, limit));
 }
 
 /** Markdown note for research shortlist / agent handoff */

@@ -6,7 +6,9 @@ import {
   PRIMARY_MARKET_RE,
   collectionStaleReason,
   extract1x2,
+  formatOsloKickoff,
   groupOddsByMatch,
+  upcomingMatchRows,
 } from "./odds";
 import type { OddsLine } from "@/types";
 
@@ -386,5 +388,94 @@ describe("collectionStaleReason", () => {
         now
       )
     ).toBeNull();
+  });
+});
+
+describe("formatOsloKickoff", () => {
+  it("formats parseable ISO in Europe/Oslo (not local labeled Oslo)", () => {
+    const line = makeLine({
+      event_id: "e1",
+      market: "Vinner",
+      selection: "A",
+      kickoff_iso: "2026-07-18T18:00:00+02:00",
+    });
+    const today = formatOsloKickoff(line, new Date("2026-07-18T12:00:00+02:00"));
+    expect(today.primary.replace(".", ":")).toBe("18:00");
+    expect(today.secondary).toBe("Today");
+
+    const later = formatOsloKickoff(line, new Date("2026-07-19T12:00:00+02:00"));
+    expect(later.primary.replace(".", ":")).toBe("18:00");
+    expect(later.secondary).not.toBe("Today");
+    expect(later.secondary).toMatch(/18/);
+  });
+
+  it("falls back to raw kickoff when unparseable", () => {
+    const line = makeLine({
+      event_id: "e1",
+      market: "Vinner",
+      selection: "A",
+      kickoff: "TBD",
+      kickoff_iso: "",
+    });
+    expect(formatOsloKickoff(line).primary).toBe("TBD");
+  });
+});
+
+describe("upcomingMatchRows", () => {
+  const now = new Date("2026-07-18T16:00:00+02:00");
+
+  it("returns next 6 parseable kickoffs and skips >5 min past", () => {
+    const lines = [
+      makeLine({
+        event_id: "past",
+        match: "Old vs Gone",
+        market: "Vinner",
+        selection: "Old",
+        kickoff_iso: "2026-07-18T15:50:00+02:00",
+      }),
+      makeLine({
+        event_id: "grace",
+        match: "Grace vs In",
+        market: "Vinner",
+        selection: "Grace",
+        kickoff_iso: "2026-07-18T15:56:00+02:00",
+      }),
+      ...[1, 2, 3, 4, 5, 6, 7].map((n) =>
+        makeLine({
+          event_id: `f${n}`,
+          match: `F${n} vs X`,
+          market: "Vinner",
+          selection: `F${n}`,
+          kickoff_iso: `2026-07-18T${String(16 + n).padStart(2, "0")}:00:00+02:00`,
+        })
+      ),
+    ];
+    const rows = upcomingMatchRows(lines, 6, now);
+    expect(rows).toHaveLength(6);
+    expect(rows.map((r) => r.event_id)).toEqual([
+      "grace",
+      "f1",
+      "f2",
+      "f3",
+      "f4",
+      "f5",
+    ]);
+  });
+
+  it("omits events without a parseable kickoff", () => {
+    const rows = upcomingMatchRows(
+      [
+        makeLine({
+          event_id: "no-ko",
+          market: "Vinner",
+          selection: "A",
+          kickoff: "",
+          kickoff_iso: "",
+        }),
+      ],
+      6,
+      now
+    );
+    expect(rows).toEqual([]);
   });
 });

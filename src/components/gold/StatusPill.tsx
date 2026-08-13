@@ -1,4 +1,16 @@
-import { cn, resultBadgeClass, resultDisplayLabel } from "@/lib/utils";
+import {
+  cn,
+  normalizeResultKey,
+  resultBadgeClass,
+  resultDisplayLabel,
+} from "@/lib/utils";
+
+function statusPillLabel(result: string): string {
+  const r = normalizeResultKey(result);
+  if (r === "win") return "Won";
+  if (r === "loss") return "Lost";
+  return resultDisplayLabel(result);
+}
 
 export function StatusPill({
   result,
@@ -15,7 +27,7 @@ export function StatusPill({
         className
       )}
     >
-      {resultDisplayLabel(result)}
+      {statusPillLabel(result)}
     </span>
   );
 }
