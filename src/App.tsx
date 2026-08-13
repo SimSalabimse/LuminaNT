@@ -138,7 +138,11 @@ export default function App() {
     );
   }
 
-  const fullBleed = view === "bets" || view === "odds" || view === "dashboard";
+  const fullBleed =
+    view === "bets" ||
+    view === "odds" ||
+    view === "dashboard" ||
+    isReviewView(view);
 
   return (
     <div className="h-full w-full min-h-screen flex overflow-hidden bg-background relative">
@@ -152,9 +156,7 @@ export default function App() {
         >
           <div
             className={cn(
-              fullBleed
-                ? "h-full min-h-0 p-3 md:p-4 flex flex-col"
-                : "p-4 md:p-5"
+              fullBleed ? "h-full min-h-0 p-2 flex flex-col" : "p-4"
             )}
           >
             <AnimatePresence mode="wait">
