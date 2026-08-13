@@ -26,6 +26,9 @@ Thumbs.db
 *.log
 npm-debug.log*
 
+# Brainstorm companion sessions
+.superpowers/
+
 # Build artifacts
 *.exe
 *.dmg
