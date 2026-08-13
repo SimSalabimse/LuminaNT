@@ -49,7 +49,7 @@ const DAILY_FLOW: { step: string; detail: string }[] = [
   {
     step: "PLACE",
     detail:
-      "Execute slip on NT from PLACE_THESE.md → place-ack (Pending → ConfirmedPlaced).",
+      "Operator places on the NT website. LuminaNT only place-acks ledger Pending rows (Pending → ConfirmedPlaced). It never submits a ticket.",
   },
   {
     step: "Settle",

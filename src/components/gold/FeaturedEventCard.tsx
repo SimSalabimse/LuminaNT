@@ -1,0 +1,248 @@
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { GoldCard } from "@/components/gold/GoldCard";
+import type { FeaturedEvent } from "@/lib/featuredEvent";
+import type { ShortlistCard } from "@/lib/capital";
+import { formatPct } from "@/lib/utils";
+import type { OddsLine } from "@/types";
+
+export function featuredToCard(ev: FeaturedEvent): ShortlistCard {
+  return {
+    id: ev.betId || ev.eventId || ev.match,
+    match: ev.match,
+    selection: ev.selection || "",
+    odds: ev.odds ?? 0,
+    stake: ev.stake ?? 0,
+    ev: ev.ev ?? null,
+    grade: "",
+    band: "",
+    pModel: ev.pModel ?? null,
+    sizeMode: null,
+    unit: null,
+    rules: null,
+    betId: ev.betId ?? null,
+    result: ev.result ?? null,
+    status: "open",
+    statusReason: "",
+    notes: "",
+    sport: ev.sport,
+  };
+}
+
+/** Parse kickoff ISO; naive strings get Europe/Oslo (+02:00) fallback — not local. */
+export function parseKickoffIsoMs(iso: string | null | undefined): number | null {
+  if (!iso) return null;
+  const normalized = iso.includes("T") ? iso : iso.replace(" ", "T");
+  const withTz = /[zZ]|[+-]\d{2}:\d{2}$/.test(normalized)
+    ? normalized
+    : `${normalized}+02:00`;
+  const t = Date.parse(withTz);
+  return Number.isFinite(t) ? t : null;
+}
+
+export function formatOsloDateTime(ms: number): string {
+  return new Intl.DateTimeFormat("nb-NO", {
+    timeZone: "Europe/Oslo",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(ms));
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+export function formatCountdown(ms: number, nowMs: number): string {
+  const rem = Math.max(0, Math.floor((ms - nowMs) / 1000));
+  const h = Math.floor(rem / 3600);
+  const m = Math.floor((rem % 3600) / 60);
+  const s = rem % 60;
+  return `${pad2(h)}:${pad2(m)}:${pad2(s)}`;
+}
+
+export function InertOneXTwo({
+  oneXTwo,
+  compact,
+}: {
+  oneXTwo: { one?: OddsLine; draw?: OddsLine; two?: OddsLine };
+  compact?: boolean;
+}) {
+  const legs: { key: string; line: OddsLine }[] = [];
+  if (oneXTwo.one) legs.push({ key: "1", line: oneXTwo.one });
+  if (oneXTwo.draw) legs.push({ key: "X", line: oneXTwo.draw });
+  if (oneXTwo.two) legs.push({ key: "2", line: oneXTwo.two });
+  if (!legs.length) return null;
+  return (
+    <div className={compact ? "flex gap-1" : "flex gap-1.5"} aria-hidden>
+      {legs.map((leg) => (
+        <div
+          key={leg.key}
+          className={
+            compact
+              ? "min-w-[36px] rounded-md border border-[rgba(201,162,39,0.22)] bg-[#10141C] px-1.5 py-0.5 text-center"
+              : "min-w-[56px] flex-1 rounded-lg border border-[rgba(201,162,39,0.22)] bg-[#10141C] px-2 py-1.5 text-center"
+          }
+        >
+          <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gold/80">
+            {leg.key}
+          </div>
+          <div className="font-mono text-[12px] tabular-nums">
+            {leg.line.decimal_odds.toFixed(2)}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CrownOrnament() {
+  return (
+    <svg
+      viewBox="0 0 28 28"
+      className="pointer-events-none absolute -right-1 top-0 h-16 w-16 opacity-20"
+      aria-hidden
+    >
+      <path
+        d="M5.2 18.4 8.4 8.2l5.6 7.1 5.6-7.1 3.2 10.2"
+        fill="none"
+        stroke="#F5D76A"
+        strokeWidth="1.35"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+      <path
+        d="M5 18.6h18v2.1c0 .7-.5 1.2-1.2 1.2H6.2C5.5 21.9 5 21.4 5 20.7v-2.1z"
+        fill="#C9A227"
+        fillOpacity="0.25"
+        stroke="#C9A227"
+        strokeWidth="0.85"
+      />
+      <circle cx="8.4" cy="7.3" r="1.3" fill="#F5D76A" />
+      <circle cx="14" cy="5.4" r="1.5" fill="#F5D76A" />
+      <circle cx="19.6" cy="7.3" r="1.3" fill="#F5D76A" />
+    </svg>
+  );
+}
+
+export type FeaturedEventCardProps = {
+  event: FeaturedEvent;
+  canAck: boolean;
+  canAbandon: boolean;
+  busy?: boolean;
+  mutatorsOff?: boolean;
+  onPlaceAck: (card: ShortlistCard) => void;
+  onAbandon: (card: ShortlistCard) => void;
+};
+
+export function FeaturedEventCard({
+  event,
+  canAck,
+  canAbandon,
+  busy,
+  mutatorsOff,
+  onPlaceAck,
+  onAbandon,
+}: FeaturedEventCardProps) {
+  const kickMs = parseKickoffIsoMs(event.kickoffIso);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (kickMs == null) return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (mq.matches) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [kickMs]);
+
+  const card = featuredToCard(event);
+  const showP =
+    event.pModel != null && Number.isFinite(event.pModel);
+
+  return (
+    <GoldCard className="relative overflow-hidden p-3" data-testid="featured-event">
+      <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gold/80">
+        Featured
+      </div>
+      {kickMs != null && (
+        <div className="mt-1 flex items-baseline justify-between gap-2">
+          {event.league ? (
+            <span className="truncate text-[11px] text-muted-foreground">
+              {event.league}
+            </span>
+          ) : (
+            <span />
+          )}
+          <span className="shrink-0 font-mono text-[12px] tabular-nums text-gold">
+            {formatCountdown(kickMs, nowMs)}
+          </span>
+        </div>
+      )}
+      <div className="relative mt-2 min-h-[52px]">
+        <CrownOrnament />
+        {event.home && event.away ? (
+          <div className="relative">
+            <div className="text-[20px] font-semibold leading-tight tracking-tight">
+              {event.home}
+            </div>
+            <div className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+              vs
+            </div>
+            <div className="text-[20px] font-semibold leading-tight tracking-tight">
+              {event.away}
+            </div>
+          </div>
+        ) : (
+          <div className="relative text-[20px] font-semibold leading-tight tracking-tight">
+            {event.match}
+          </div>
+        )}
+      </div>
+      <div className="mt-3">
+        <InertOneXTwo oneXTwo={event.oneXTwo} />
+      </div>
+      {event.selection ? (
+        <div className="mt-1.5 truncate text-[12px] text-muted-foreground">
+          {event.selection}
+          {event.odds != null && Number.isFinite(event.odds)
+            ? ` · ${event.odds.toFixed(2)}`
+            : ""}
+        </div>
+      ) : null}
+      {showP && (
+        <div className="mt-1 font-mono text-[11px] tabular-nums text-muted-foreground">
+          p_model {formatPct(event.pModel)}
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <Button
+          size="sm"
+          variant="gold"
+          className="h-7 min-h-0 px-3 text-[12px]"
+          disabled={mutatorsOff || busy || !canAck}
+          onClick={() => onPlaceAck(card)}
+        >
+          Place-ack
+        </Button>
+        {canAbandon && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 min-h-0 px-3 text-[12px]"
+            disabled={mutatorsOff || busy}
+            onClick={() => onAbandon(card)}
+          >
+            Drop
+          </Button>
+        )}
+      </div>
+      {!canAck && (
+        <p className="mt-1.5 text-[11px] text-muted-foreground">
+          Skills author picks — no place-ack for this row.
+        </p>
+      )}
+    </GoldCard>
+  );
+}

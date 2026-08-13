@@ -33,9 +33,6 @@ export function HomeEquityChart({
 
     const ys = points.map((p) => +Number(p.equity).toFixed(2));
     const bounds = equityAxisBounds(ys, ys, baseline);
-    const last = ys[ys.length - 1] ?? 0;
-    const vsBase = baseline != null ? last - baseline : last;
-    const fillRgb = vsBase >= 0 ? "61,220,151" : "240,113,120";
     const longEra = points.length > 14;
     const animateMs = reduceMotion ? 0 : 400;
 
@@ -140,8 +137,8 @@ export function HomeEquityChart({
               x2: 0,
               y2: 1,
               colorStops: [
-                { offset: 0, color: `rgba(${fillRgb},0.28)` },
-                { offset: 1, color: `rgba(${fillRgb},0)` },
+                { offset: 0, color: "rgba(201,162,39,0.22)" },
+                { offset: 1, color: "rgba(201,162,39,0)" },
               ],
             },
           },
