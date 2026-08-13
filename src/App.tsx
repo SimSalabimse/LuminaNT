@@ -147,7 +147,9 @@ export default function App() {
             <span className="tracking-wide">Loading desk…</span>
           </div>
         ) : (
-          <Onboarding />
+          <div className="relative z-10 h-full">
+            <Onboarding />
+          </div>
         )}
         <ToastHost />
         <HelpOverlay />
