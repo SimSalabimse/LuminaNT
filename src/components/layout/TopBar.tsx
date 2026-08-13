@@ -35,7 +35,7 @@ import {
   allPlaceRowsAcked,
   isPendingResult,
 } from "@/lib/placeSlip";
-import { fileDoneLabel, formatHeaderPl } from "@/lib/headerStatus";
+import { fileDoneLabel, formatHeaderPl, formatSnapshotReasons } from "@/lib/headerStatus";
 
 export function TopBar() {
   const settings = useAppStore((s) => s.settings);
@@ -134,6 +134,7 @@ export function TopBar() {
       : "No folder selected";
 
   const canBet = status.canBet;
+  const reasonsNote = formatSnapshotReasons(snap?.meta.reasons);
 
   return (
     <header className="z-20 shrink-0 overflow-visible border-b border-[#1c2230] bg-[#0b0e14]">
@@ -180,7 +181,7 @@ export function TopBar() {
               variant="outline"
               size="sm"
               onClick={onPick}
-              className="shrink-0 h-7 px-2"
+              className="shrink-0 h-7 min-h-0 px-2"
             >
               <FolderOpen className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Open</span>
@@ -225,7 +226,7 @@ export function TopBar() {
                       size="sm"
                       disabled={busy}
                       onClick={() => fetchGit()}
-                      className="h-7 hidden lg:inline-flex px-2"
+                      className="h-7 min-h-0 hidden lg:inline-flex px-2"
                     >
                       Fetch
                     </Button>
@@ -239,7 +240,7 @@ export function TopBar() {
                       size="sm"
                       disabled={busy}
                       onClick={() => pullGit()}
-                      className="h-7 hidden lg:inline-flex px-2"
+                      className="h-7 min-h-0 hidden lg:inline-flex px-2"
                     >
                       <GitPullRequestArrow className="h-3.5 w-3.5" />
                       Pull
@@ -255,7 +256,7 @@ export function TopBar() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-7 w-7"
+                  className="h-7 w-7 min-h-0"
                   onClick={() => setCliDrawerOpen(true)}
                 >
                   <Terminal className="h-4 w-4" />
@@ -267,7 +268,7 @@ export function TopBar() {
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7"
+              className="h-7 w-7 min-h-0"
               onClick={() => toggleCommandPalette()}
             >
               <Command className="h-4 w-4" />
@@ -276,7 +277,7 @@ export function TopBar() {
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7"
+              className="h-7 w-7 min-h-0"
               onClick={() => toggleHelp()}
             >
               <HelpCircle className="h-4 w-4" />
@@ -291,7 +292,7 @@ export function TopBar() {
                   onClick={() =>
                     refresh({ runNtRefresh: !demo && isTauri() })
                   }
-                  className="min-w-[88px] h-7"
+                  className="min-w-[88px] h-7 min-h-0"
                 >
                   {busy ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -326,6 +327,19 @@ export function TopBar() {
           <span className="text-muted-foreground truncate hidden md:inline min-w-0">
             {next.detail}
           </span>
+          {reasonsNote && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  tabIndex={0}
+                  className="min-w-0 max-w-[36%] truncate text-[11px] text-pending"
+                >
+                  {reasonsNote}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-sm">{reasonsNote}</TooltipContent>
+            </Tooltip>
+          )}
           <span className="ml-auto shrink-0 font-mono text-[12px] text-muted-foreground">
             P/L {formatHeaderPl(status.todayPl)} · File{" "}
             {fileDoneLabel(ledger.coverage_complete)} · Wave{" "}

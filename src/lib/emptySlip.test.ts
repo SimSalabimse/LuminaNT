@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   classifyEmptySlip,
   emptySlipInputFromLedger,
+  emptySlipTodayCta,
   type EmptySlipInput,
 } from "./emptySlip";
 
@@ -104,6 +105,29 @@ describe("classifyEmptySlip", () => {
     );
     expect(r.kind).toBe("process_miss");
     expect(r.isSuccess).toBe(false);
+  });
+});
+
+describe("emptySlipTodayCta", () => {
+  it("uses Odds when primary is Open Today", () => {
+    const r = classifyEmptySlip(
+      base({ coverageLoaded: false, coverage_complete: null })
+    );
+    expect(r.primaryCta.view).toBe("dashboard");
+    expect(emptySlipTodayCta(r).view).toBe("odds");
+    expect(r.detail.length).toBeGreaterThan(0);
+  });
+
+  it("keeps Odds when primary is already Odds", () => {
+    const r = classifyEmptySlip(
+      base({
+        coverage_complete: true,
+        full_coverage_empty: true,
+        n_survivors: 0,
+      })
+    );
+    expect(r.primaryCta.view).toBe("odds");
+    expect(emptySlipTodayCta(r).view).toBe("odds");
   });
 });
 

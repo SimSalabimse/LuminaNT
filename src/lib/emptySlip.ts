@@ -142,6 +142,14 @@ export function classifyEmptySlip(input: EmptySlipInput): EmptySlipResult {
   };
 }
 
+/** On Today, "Open Today" is a no-op — use Odds (secondary) instead. */
+export function emptySlipTodayCta(result: EmptySlipResult): EmptySlipCta {
+  if (result.primaryCta.view === "dashboard" && result.secondaryCta) {
+    return result.secondaryCta;
+  }
+  return result.primaryCta;
+}
+
 /** True when payload carries a real Coverage Health signal (optional chip). */
 export function isCoverageHealthLoaded(
   coverage: CoverageHealth | Record<string, unknown> | null | undefined

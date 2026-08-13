@@ -8,6 +8,7 @@ import { isTauri } from "@/lib/tauri";
 import {
   classifyEmptySlip,
   emptySlipInputFromLedger,
+  emptySlipTodayCta,
 } from "@/lib/emptySlip";
 import {
   isStructuredEmptyPlaceThese,
@@ -170,6 +171,7 @@ export function Dashboard() {
   };
 
   const rejects = topRejectEntries(ledger.reject_histogram, 6);
+  const emptyCta = emptySlipTodayCta(emptySlip);
 
   const completeYes = ledger.coverage_complete === true;
   const completeNo = ledger.coverage_complete === false;
@@ -187,7 +189,7 @@ export function Dashboard() {
 
   return (
     <div className="h-full min-h-0 flex flex-col bg-[#07090e]">
-      <div className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)] gap-2">
+      <div className="flex-1 min-h-0 grid grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)] xl:grid-rows-[minmax(0,1fr)] gap-2">
         {/* left slip table */}
         <section className="min-h-0 flex flex-col overflow-hidden border border-[#1c2230] bg-[#0d1118] rounded-md">
           <div className="shrink-0 h-7 px-2 border-b border-[#1c2230] flex items-center justify-between gap-2">
@@ -211,22 +213,25 @@ export function Dashboard() {
                 {snapshot.place_these}
               </pre>
             ) : placeCards.length === 0 ? (
-              <div className="px-2 py-2 flex flex-wrap items-center gap-2">
-                <span
-                  className={cn(
-                    "text-[13px]",
-                    emptySlip.isSuccess ? "text-profit" : "text-muted-foreground"
-                  )}
-                >
-                  {emptySlip.title}
-                </span>
-                <Button
-                  size="sm"
-                  className="h-7 text-[12px]"
-                  onClick={() => setView(emptySlip.primaryCta.view)}
-                >
-                  {emptySlip.primaryCta.label}
-                </Button>
+              <div className="px-2 py-2 flex flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={cn(
+                      "text-[13px]",
+                      emptySlip.isSuccess ? "text-profit" : "text-muted-foreground"
+                    )}
+                  >
+                    {emptySlip.title}
+                  </span>
+                  <Button
+                    size="sm"
+                    className="h-7 min-h-0 text-[12px]"
+                    onClick={() => setView(emptyCta.view)}
+                  >
+                    {emptyCta.label}
+                  </Button>
+                </div>
+                <p className="text-[11px] text-muted-foreground">{emptySlip.detail}</p>
               </div>
             ) : (
               <table className="w-full text-[13px]">
@@ -276,7 +281,7 @@ export function Dashboard() {
                           <div className="inline-flex gap-1">
                             <Button
                               size="sm"
-                              className="h-6 px-2 text-[11px]"
+                              className="h-6 min-h-0 px-2 text-[11px]"
                               disabled={mutatorsOff || refreshing || busy || !canAck}
                               onClick={() => onPlaceAck(c)}
                             >
@@ -285,7 +290,7 @@ export function Dashboard() {
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-6 px-2 text-[11px]"
+                              className="h-6 min-h-0 px-2 text-[11px]"
                               disabled={mutatorsOff || refreshing || busy || !canAbandon}
                               onClick={() => onAbandon(c)}
                             >
@@ -303,7 +308,7 @@ export function Dashboard() {
         </section>
 
         {/* right coverage + open book */}
-        <div className="min-h-0 flex flex-col gap-2">
+        <div className="min-h-0 flex flex-col gap-2 overflow-hidden">
           <section className="shrink-0 border border-[#1c2230] bg-[#0d1118] rounded-md px-2 py-1.5">
             <div className="flex flex-wrap items-center gap-1.5">
               {!ledgerLoaded ? (
@@ -352,7 +357,7 @@ export function Dashboard() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-6 px-2 text-[11px]"
+                  className="h-6 min-h-0 px-2 text-[11px]"
                   onClick={() => setView("bets")}
                 >
                   Book

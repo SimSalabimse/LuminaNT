@@ -12,3 +12,13 @@ export function fileDoneLabel(complete: boolean | null | undefined): string {
   if (complete === false) return "open";
   return "—";
 }
+
+/** One-line Now-row note from snapshot.meta.reasons only. */
+export function formatSnapshotReasons(
+  reasons: readonly string[] | null | undefined
+): string | null {
+  if (!reasons?.length) return null;
+  const parts = reasons.map((r) => String(r).trim()).filter(Boolean);
+  if (!parts.length) return null;
+  return parts.join(" · ");
+}
