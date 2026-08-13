@@ -308,6 +308,60 @@ export function addCalendarDays(ymd: string, delta: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
+/** Oslo calendar day immediately before `now` (same clock as settlement charts). */
+export function osloCalendarYesterday(
+  now?: Date | string,
+  tz = "Europe/Oslo"
+): string {
+  const today =
+    typeof now === "string"
+      ? now.slice(0, 10)
+      : calendarDayInTz(now ?? new Date(), tz);
+  return addCalendarDays(today, -1);
+}
+
+export type YesterdaySettled = {
+  day: string;
+  rows: Bet[];
+  pl: number;
+  wins: number;
+  losses: number;
+};
+
+/**
+ * Settled tickets on yesterday's Europe/Oslo settlement day.
+ * Headline P/L is the sum of those rows' `p_l_nok` — not today_realized_pl.
+ */
+export function yesterdaySettledRows(
+  bets: Bet[],
+  opts?: { now?: Date | string; tz?: string }
+): YesterdaySettled {
+  const day = osloCalendarYesterday(opts?.now, opts?.tz);
+  const rows = (bets || [])
+    .filter((b) => isSettled(b.result) && betCalendarDay(b, "settlement") === day)
+    .sort((a, b) => {
+      const ta = a.updated_at || a.created_at || "";
+      const tb = b.updated_at || b.created_at || "";
+      if (ta !== tb) return ta.localeCompare(tb);
+      return String(a.bet_id).localeCompare(String(b.bet_id));
+    });
+  let pl = 0;
+  let wins = 0;
+  let losses = 0;
+  for (const b of rows) {
+    pl += Number(b.p_l_nok) || 0;
+    if (isWin(b.result)) wins += 1;
+    if (isLoss(b.result)) losses += 1;
+  }
+  return {
+    day,
+    rows,
+    pl: Math.round(pl * 100) / 100,
+    wins,
+    losses,
+  };
+}
+
 /**
  * Period windows: last N calendar days ending “today” vs prior N days.
  * Default “today” is Europe/Oslo so last-14d matches settlement-day charts.

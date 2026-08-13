@@ -84,7 +84,7 @@ export function Review() {
   const go = (v: ViewId) => setView(v);
 
   return (
-    <div className="h-full min-h-0 flex flex-col gap-3 overflow-y-auto">
+    <div className="h-full min-h-0 flex flex-col gap-3 overflow-y-auto bg-[#07090e]">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div className="min-w-0">
           <h1 className="page-title">Review</h1>

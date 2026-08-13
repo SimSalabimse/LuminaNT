@@ -57,7 +57,7 @@ export function CommandPalette() {
       setOpen(false);
     };
     return [
-      { id: "d", label: "Today", hint: "Desk-run pulse", icon: LayoutDashboard, keys: "1", run: go("dashboard"), group: "Navigate" },
+      { id: "d", label: "Home", hint: "Heartbeat · live book", icon: LayoutDashboard, keys: "1", run: go("dashboard"), group: "Navigate" },
       { id: "b", label: "Book", hint: "Ledger · case files", icon: BookOpen, keys: "2", run: go("bets"), group: "Navigate" },
       { id: "o", label: "Odds", hint: "This-run collection", icon: Dices, keys: "3", run: go("odds"), group: "Navigate" },
       { id: "r", label: "Review", hint: "Performance default", icon: BarChart3, keys: "4", run: go("performance"), group: "Navigate" },
@@ -199,7 +199,7 @@ export function CommandPalette() {
                 autoFocus
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Jump to Today, Book, Odds, Review, place-ack…"
+                placeholder="Jump to Home, Book, Odds, Review, place-ack…"
                 className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60"
               />
               <Kbd>Esc</Kbd>

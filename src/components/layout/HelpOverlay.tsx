@@ -137,12 +137,12 @@ const KEY_SECTIONS: { title: string; rows: { keys: string[]; action: string }[] 
     {
       title: "Destinations",
       rows: [
-        { keys: ["1"], action: "Today" },
+        { keys: ["1"], action: "Home" },
         { keys: ["2"], action: "Book" },
         { keys: ["3"], action: "Odds" },
         { keys: ["4"], action: "Review" },
         { keys: ["0"], action: "Settings" },
-        { keys: ["g", "d"], action: "Go Today" },
+        { keys: ["g", "d"], action: "Go Home" },
         { keys: ["g", "b"], action: "Go Book" },
         { keys: ["g", "o"], action: "Go Odds" },
         { keys: ["g", "r"], action: "Go Review" },
@@ -298,7 +298,7 @@ export function HelpOverlay() {
                     ))}
                   </ol>
                   <p className="text-[11px] text-muted-foreground">
-                    UI path: Today · Book · Odds · Review · Settings. Settle lives
+                    UI path: Home · Book · Odds · Review · Settings. Settle lives
                     in the CLI drawer. Never invent p_model, equity, or
                     hand-softened min_EV. Skills /desk-run author picks.
                   </p>
@@ -308,7 +308,7 @@ export function HelpOverlay() {
               {tab === "chips" && (
                 <div className="space-y-3">
                   <p className="text-sm text-muted-foreground leading-relaxed">
-                    Capital strip (DeskStrip) + research surfaces. Values come
+                    Home heartbeat / live book + research surfaces. Values come
                     from tracker/bridge JSON only — UI never invents caps or
                     units (classic_skills coverage is labeled, not FEH).
                   </p>
@@ -326,8 +326,8 @@ export function HelpOverlay() {
                     ))}
                   </ul>
                   <p className="text-[11px] text-muted-foreground">
-                    Strip: Equity · Liquid · Open risk · Remaining · Phase ·
-                    Can bet. Engine regime / MODE chips stay hidden on export.
+                    Home: equity curve · yesterday P/L · open tickets. Engine
+                    regime / MODE chips stay hidden on export.
                   </p>
                 </div>
               )}

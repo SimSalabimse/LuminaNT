@@ -350,7 +350,7 @@ export function BetsExplorer() {
   };
 
   return (
-    <div className="flex flex-col h-full min-h-0 gap-0">
+    <div className="flex flex-col h-full min-h-0 gap-0 bg-[#07090e]">
       {/* Header */}
       <div className="shrink-0 flex flex-wrap items-start justify-between gap-3 pb-3 px-0.5">
         <div className="flex items-start gap-3 min-w-0">

@@ -26,8 +26,8 @@ export type WorkspaceDef = {
 export const WORKSPACES: WorkspaceDef[] = [
   {
     id: "desk",
-    label: "Today",
-    blurb: "Desk-run pulse · place-ack",
+    label: "Home",
+    blurb: "Heartbeat · live book",
     defaultView: "dashboard",
     views: ["dashboard"],
     key: "1",
@@ -80,7 +80,7 @@ export const VIEW_META: Record<
   ViewId,
   { label: string; blurb: string; workspace: WorkspaceId }
 > = {
-  dashboard: { label: "Today", blurb: "Desk-run pulse · place-ack", workspace: "desk" },
+  dashboard: { label: "Home", blurb: "Heartbeat · live book", workspace: "desk" },
   performance: {
     label: "Performance",
     blurb: "Charts · forensic drill",

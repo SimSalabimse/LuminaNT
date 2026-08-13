@@ -343,7 +343,7 @@ export function Odds() {
     filters.maxOdds;
 
   return (
-    <div className="h-full min-h-0 flex flex-col gap-3">
+    <div className="h-full min-h-0 flex flex-col gap-3 bg-[#07090e]">
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 shrink-0">
         <div className="min-w-0">

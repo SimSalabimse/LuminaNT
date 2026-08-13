@@ -337,7 +337,7 @@ export function Settings() {
   };
 
   return (
-    <div className="space-y-6 p-1 max-w-2xl">
+    <div className="space-y-6 p-1 max-w-2xl bg-[#07090e]">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-xl font-bold tracking-tight">Settings</h1>
@@ -551,7 +551,7 @@ export function Settings() {
           Navigation &amp; Research
         </h2>
         <p className="text-xs text-muted-foreground leading-relaxed">
-          Destinations: Today · Book · Odds · Review · Settings. Agent is a
+          Destinations: Home · Book · Odds · Review · Settings. Agent is a
           Settings toggle only — default off on export.
         </p>
         <div className="flex items-center justify-between gap-4">

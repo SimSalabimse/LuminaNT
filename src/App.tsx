@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { TopBar } from "@/components/layout/TopBar";
+import { AppRail } from "@/components/layout/AppRail";
 import { Onboarding } from "@/components/layout/Onboarding";
 import { HelpOverlay } from "@/components/layout/HelpOverlay";
 import { CommandPalette } from "@/components/layout/CommandPalette";
@@ -145,8 +146,9 @@ export default function App() {
     isReviewView(view);
 
   return (
-    <div className="h-full w-full min-h-screen flex overflow-hidden bg-background relative">
-      <div className="relative z-10 flex h-full w-full min-h-0 flex-col">
+    <div className="h-full w-full min-h-screen flex overflow-hidden bg-[#07090e] relative">
+      <AppRail />
+      <div className="relative z-10 flex h-full min-h-0 min-w-0 flex-1 flex-col">
         <TopBar />
         <main
           className={cn(
