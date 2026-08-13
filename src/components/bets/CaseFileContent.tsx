@@ -24,6 +24,7 @@ import { humanizeTag, scrubDebugText } from "@/lib/presentation";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { FileLink } from "@/components/layout/FileLink";
 import { SimpleModeCard } from "@/components/reasoning/SimpleModeCard";
+import { StatusPill } from "@/components/gold/StatusPill";
 import {
   Tooltip,
   TooltipContent,
@@ -84,9 +85,10 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3.5 space-y-2 relative overflow-hidden">
-      <div className="absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-primary/25 to-transparent" />
-      <h4 className="section-label">{title}</h4>
+    <div className="relative space-y-2 overflow-hidden rounded-[14px] border border-hairline-muted bg-void/40 p-3.5">
+      <h4 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gold/80">
+        {title}
+      </h4>
       {children}
     </div>
   );
@@ -369,14 +371,7 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
         </h2>
         <div className="flex flex-wrap gap-2 items-center text-sm">
           <span className="text-muted-foreground">{bet.selection}</span>
-          <span
-            className={cn(
-              "text-xs border rounded-md px-1.5 py-0.5 font-medium",
-              resultBadgeClass(bet.result)
-            )}
-          >
-            {resultDisplayLabel(bet.result)}
-          </span>
+          <StatusPill result={bet.result} />
           <span className={cn("tabular-nums font-medium", plDisplay.className)}>
             {plDisplay.pending ? plDisplay.text : `${plDisplay.text} NOK`}
           </span>
