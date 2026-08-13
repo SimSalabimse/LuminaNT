@@ -1,6 +1,6 @@
 # Professional Standards Checklist (living)
 
-Last updated: 2026-07-22 (**capital_v2 LIVE** · bankroll regime Exploration → Survival → Normal · PR1–PR5 shipped)
+Last updated: 2026-08-13 (skills-desk day shell · empty-slip = coverage ledger · Unfreeze hidden on export unless freeze set)
 
 **Deferred work** (weekly explore chip, coverage panel, place-ack on Shortlist, security harden, settlement-day drill, OS notifications, composition bars): see [`docs/DESIGN_PR6_13_REMAINING.md`](./DESIGN_PR6_13_REMAINING.md).  
 **Day-start process checklist card:** **removed** from Desk UI — superseded by Grok `/daily-run` agent skill (settle → odds → board → recommend → place). Desk is monitoring + place + settle only.
@@ -23,7 +23,7 @@ Last updated: 2026-07-22 (**capital_v2 LIVE** · bankroll regime Exploration →
 - [x] Secondary util/phase/stake collapsible
 - [x] DD% visually distinct + “from peak” affordance
 - [x] Strip prefers engine JSON (`bankroll` / `risk` / `phase`)
-- [x] **capital_v2 surfaces (live):** SECURE, size_mode, unit, open room, day/week loss room, DD path, Unfreeze (confirm)
+- [x] **capital_v2 surfaces (live):** SECURE, size_mode, unit, open room, day/week loss room, DD path. **Unfreeze hidden on `host_kind=export` unless `capital_v2_enabled` and a freeze is actually set.**
 - [x] Dedicated **Plan / Bankroll** view (rules, live rooms, secure history, freeze audit, progress bars)
 - [x] **Shortlist** visual cards (Research) with EV/stake/size_mode + settle status reasons
 - [x] Desk Live Equity hero + Unfreeze + link to Plan
@@ -47,7 +47,7 @@ Package progression is **Exploration → Survival → Normal** (engine `bankroll
 
 - [x] Snapshot path + fingerprint include `data/state/coverage_health.json` (loader + content fingerprint)
 - [x] Typed `CoverageHealth` on snapshot (`level`, `shortlist_with_deep_n`, `empty_slip_risk`, COV FORCE flags, …)
-- [x] Deep-pack SSOT for empty-slip gate = **`shortlist_with_deep_n`** (not bare `deep_n`)
+- [x] Deep-pack chip still reads `shortlist_with_deep_n` when the file exists (optional; **not** empty-slip SSOT)
 - [x] Soft gate separate from Can bet on desk
 - [x] Shortlist critical callout when coverage is critical (partial)
 - [ ] Dedicated Coverage / research health panel (deep%, surv%, mid unresearched, COV FORCE, empty-slip class) | **Deferred PR8a**
@@ -55,20 +55,19 @@ Package progression is **Exploration → Survival → Normal** (engine `bankroll
 
 ## Empty-slip taxonomy
 
-Honest empty board vs process failure — helper `src/lib/emptySlip.ts` (`classifyEmptySlip`).
+Honest empty vs process miss — helper `src/lib/emptySlip.ts` (`classifyEmptySlip`). SSOT is the **coverage ledger**, not `coverage_health.shortlist_with_deep_n`.
 
 | Kind | When | Celebrate empty? |
 |------|------|------------------|
-| `has_picks` | Place slip has rows | n/a |
-| `process_miss` | Empty + critical level **or** `empty_slip_risk` | **No** |
-| `process_miss_soft` | Empty + warn / unknown non-ok with deep packs | **No** |
-| `no_research` | Empty + coverage ok-ish but `shortlist_with_deep_n` ≤ 0 | **No** |
-| `coverage_unavailable` | Empty + no Coverage Health payload (fail-closed) | **No** |
-| `honest_no_edge` | Empty + level ok + `shortlist_with_deep_n` ≥ 1 | **Yes** |
+| `has_picks` | PLACE_THESE has ≥1 place row | n/a |
+| `process_miss` | Empty **and** (`coverage_complete=false` **or** `n_unfinished>0` **or** wave2/rescan skipped) | **No** |
+| `coverage_unavailable` | Empty **and** no ledger on disk | **No** (fail closed) |
+| `honest_empty` | Empty **and** `coverage_complete` **and** (`full_coverage_empty` **or** `n_survivors=0` after a finished pass) | **Yes** — “file finished, 0 survivors” |
+| `waveL_empty` | Empty this pulse after U logged and L completed empty | Neutral |
 
-- [x] Taxonomy implemented and wired for Ops / Shortlist empty states
-- [x] README principle: empty slip is success **only** when coverage healthy and shortlist deep packs ≥ 1
-- [x] Primary CTAs push **board-first Ops** / Evidence when process-miss — not bare recommend
+- [x] Taxonomy implemented and wired on Today PLACE_THESE empty state
+- [x] Empty slip is success **only** when the ledger is finished and honestly empty
+- [x] `coverage_health.json` remains an optional chip, not empty-slip SSOT
 
 ## Board-first Ops (D14)
 

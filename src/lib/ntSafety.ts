@@ -39,6 +39,7 @@ export function mutationConfirmMessage(args: string[]): string {
   }
   if (cmd === "place-ack") {
     return (
+      "I placed this on NT.\n\n" +
       "place-ack marks bet(s) ConfirmedPlaced (open risk stays until settle).\n\n" +
       `Command: nt ${joined}`
     );

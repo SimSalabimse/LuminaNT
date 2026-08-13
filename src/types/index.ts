@@ -1,7 +1,9 @@
 export type ViewId =
   | "dashboard"
   | "performance"
+  | "simulator"
   | "calibration"
+  | "families"
   | "bets"
   | "odds"
   | "workflow"
@@ -12,6 +14,46 @@ export type ViewId =
   | "evidence"
   | "agent"
   | "settings";
+
+/** Loader host posture — export-first. */
+export type HostKind = "export" | "engine" | "unknown";
+
+/** Coverage ledger v1 pulse fields (parse-on-read; never invent). */
+export interface CoverageLedger {
+  schema?: string;
+  run_id?: string;
+  collection_path?: string | null;
+  path?: string | null;
+  n_events?: number | null;
+  coverage_complete?: boolean | null;
+  n_unfinished?: number | null;
+  unfinished_keys?: string[];
+  n_urgent?: number | null;
+  n_later?: number | null;
+  n_stale?: number | null;
+  wave?: string | null;
+  n_logged?: number | null;
+  n_logged_u?: number | null;
+  n_logged_l?: number | null;
+  n_survivors?: number | null;
+  full_coverage_empty?: boolean | null;
+  waveL_empty?: boolean | null;
+  wave2_ran?: boolean | null;
+  wave2_should_run?: boolean | null;
+  rescan_ran?: boolean | null;
+  rescan_should_run?: boolean | null;
+  reject_histogram?: Record<string, number>;
+  counts?: Record<string, number>;
+  events?: Array<Record<string, unknown>>;
+  [key: string]: unknown;
+}
+
+export interface OddsWindow {
+  from?: string | null;
+  to?: string | null;
+  live?: boolean | null;
+  day?: string | null;
+}
 
 /** Engine ledger result taxonomy (nt/bets_io.VALID_RESULTS + legacy aliases). */
 export type BetResult =
@@ -529,6 +571,8 @@ export interface OddsFilters {
 
 export interface TrackerSnapshot {
   meta: SnapshotMeta;
+  /** export | engine | unknown — set by loader heuristic */
+  host_kind?: HostKind;
   bankroll: BankrollState;
   phase: PhaseState;
   risk: RiskState;
@@ -557,6 +601,20 @@ export interface TrackerSnapshot {
   inbox: FileEntry[];
   outbox: FileEntry[];
   place_these: string;
+  /**
+   * Latest coverage ledger (`coverage_last.json` pointer or newest
+   * `outbox/coverage_ledger_*.json`). Missing → empty object.
+   */
+  coverage_ledger?: CoverageLedger | Record<string, unknown> | null;
+  coverage_ledger_path?: string | null;
+  /** Newest `outbox/board_coverage_*.json` body. Missing → empty object. */
+  board_coverage?: Record<string, unknown> | null;
+  board_coverage_path?: string | null;
+  /** Today's Oslo `outbox/DESK_RUN_YYYY-MM-DD.md` when present. */
+  desk_run_md?: string;
+  desk_run_md_path?: string | null;
+  /** Collection window when the chosen odds file carries it. */
+  odds_window?: OddsWindow | null;
   git: GitStatus;
   /** Raw structured odds JSON (artifacts/odds_structured.json) */
   odds_structured_json?: string;
@@ -590,6 +648,171 @@ export interface TrackerSnapshot {
    * Missing file → empty array from loader.
    */
   desk_run_events?: Array<Record<string, unknown>> | null;
+  /**
+   * Portfolio Monte Carlo SSOT (`data/state/simulator_last.json`, portfolio_sim_v1).
+   * Missing file → empty object from loader; UI must null-safe (no invented VaR/EV).
+   * Secondary to match_sim — shared-scoreline portfolio layer when from match-sim.
+   */
+  simulator?: PortfolioSimV1 | Record<string, unknown> | null;
+  /**
+   * Match-level simulation SSOT (`data/state/match_sim_last.json`, match_sim_v2).
+   * Primary generative engine; UI never invents λ/markets.
+   */
+  match_sim?: MatchSimV2 | Record<string, unknown> | null;
+}
+
+/** Mirrors data/state/match_sim_last.json — display only (Python SSOT). */
+export interface MatchSimV2 {
+  schema?: "match_sim_v2" | "match_sim_v1" | string;
+  generated_at?: string;
+  advisory?: boolean;
+  engine?: string;
+  sport_engines?: string[];
+  n_trials?: number;
+  seed?: number;
+  n_matches?: number;
+  n_ok?: number;
+  n_prior_only?: number;
+  disclaimer?: string;
+  summary_text?: string;
+  matches?: MatchSimMatch[];
+  portfolio?: {
+    engine?: string;
+    correlation?: string;
+    tickets?: unknown[];
+    metrics?: {
+      var_5?: number;
+      cvar_5?: number;
+      p_loss?: number;
+      mean_pl?: number;
+      e_equity?: number;
+    };
+    equity_fan?: Record<string, number | null | undefined>;
+    summary_text?: string;
+  } | null;
+  portfolio_layer?: PortfolioSimV1 | Record<string, unknown> | null;
+  [key: string]: unknown;
+}
+
+export interface MatchSimMatch {
+  match_id?: string;
+  match?: string;
+  home?: string;
+  away?: string;
+  sport?: string;
+  status?: string;
+  engine?: string;
+  data_quality?: "full" | "partial" | "prior_only" | "none" | string;
+  source_quality?: string;
+  data_sources?: unknown;
+  adjustments?: Record<string, unknown>;
+  goals?: {
+    lambda_home?: number;
+    lambda_away?: number;
+    rho?: number;
+    expected_goals_total?: number;
+    scoreline_matrix?: Record<string, number> | number[][];
+    scoreline_matrix_grid?: number[][];
+    markets?: Record<string, Record<string, number | null | undefined> | undefined>;
+    top_scorelines?: Array<{ score?: string; p?: number }>;
+    source?: string;
+  } | null;
+  corners?: {
+    expected?: number;
+    data_quality?: string;
+    markets?: Record<string, number>;
+    quantiles?: Record<string, number>;
+    [key: string]: unknown;
+  } | null;
+  cards?: {
+    expected?: number;
+    data_quality?: string;
+    markets?: Record<string, number>;
+    [key: string]: unknown;
+  } | null;
+  player_props?: Array<{
+    player?: string;
+    market?: string;
+    p?: number;
+    props?: unknown[];
+    data_quality?: string;
+    [key: string]: unknown;
+  }> | null;
+  sample_scorelines?: string[];
+  markets?: Record<string, number | null | undefined>;
+  top_scorelines?: Array<{ score?: string; p?: number }>;
+  lambda_home?: number;
+  lambda_away?: number;
+  warnings?: string[];
+  message?: string;
+  [key: string]: unknown;
+}
+
+/** Mirrors data/state/simulator_last.json — display only (Python SSOT). */
+export interface PortfolioSimV1 {
+  schema?: "portfolio_sim_v1" | string;
+  generated_at?: string;
+  advisory?: boolean;
+  engine?: string;
+  n_trials?: number;
+  seed?: number;
+  bankroll_context?: {
+    equity_nok?: number | null;
+    liquid_nok?: number | null;
+    open_pending_nok?: number | null;
+    proposed_stake_sum?: number | null;
+  };
+  tickets?: Array<{
+    match?: string;
+    selection?: string;
+    odds?: number;
+    stake?: number;
+    p_model?: number;
+    cat?: string;
+    structure?: string;
+    expected_pl?: number;
+    fair_odds?: number | null;
+    [key: string]: unknown;
+  }>;
+  model?: {
+    sum_expected_pl?: number;
+    sum_stake?: number;
+    /** Fraction of stake (e.g. 0.056 → display 5.6%) */
+    portfolio_ev_on_stake?: number;
+  };
+  sim?: {
+    mean_pl?: number;
+    median_pl?: number;
+    var_5pct?: number;
+    cvar_5pct?: number;
+    p_loss?: number;
+    p_lose_all_stake?: number;
+    p_loss_gt_25pct_liquid?: number | null;
+    p05_pl?: number;
+    p25_pl?: number;
+    p75_pl?: number;
+    p95_pl?: number;
+    min_pl?: number;
+    max_pl?: number;
+    n_wins_histogram?: number[];
+  } | null;
+  equity_fan?: {
+    p05?: number;
+    p25?: number;
+    p50?: number;
+    p75?: number;
+    p95?: number;
+    mean?: number;
+  } | null;
+  histogram?: { bin_edges?: number[]; counts?: number[] };
+  correlation?: {
+    mode?: string;
+    same_match_multi?: Record<string, string[]>;
+    note?: string;
+  };
+  summary_text?: string;
+  summary_md?: string;
+  [key: string]: unknown;
 }
 
 export interface LearningBucket {
@@ -821,4 +1044,14 @@ export interface AppSettings {
    * Default off. Demo mode never fires.
    */
   notifyStaleRisk?: boolean;
+  /**
+   * Phase 1 clarity — show top WorkspaceTabs under DeskStrip.
+   * Default off (sidebar is primary nav). Existing true in storage is respected.
+   */
+  showTopWorkspaceTabs?: boolean;
+  /**
+   * Phase 1 clarity — Research Agent tab.
+   * Default false for new installs; if already true in stored settings, respect true.
+   */
+  agentEnabled?: boolean;
 }

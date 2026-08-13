@@ -182,6 +182,34 @@ export function DeepQueuePanel({
       ? `file SSOT · source ${sourceRaw} · preferred ≥55% · short-main ≤25%`
       : "file SSOT · preferred ≥55% · short-main ≤25% (classic_skills or engine — see source when present)";
 
+  // Phase 2 FEH: demote engine-only deep-queue chrome entirely when bridge lacks data
+  // (no muted chrome block — keep Shortlist honest about skills-first desk)
+  if (!loaded) {
+    return null;
+  }
+
+  // Skills-mode payload without composition shares: keep a one-line note, not FEH bars
+  const hasShareSignal =
+    preferredShare != null ||
+    shortMainShare != null ||
+    (composition != null &&
+      (composition.preferred_share != null ||
+        composition.short_main_share != null));
+  if (skillsMode && !hasShareSignal && queue.length === 0 && (n == null || n === 0)) {
+    return (
+      <p
+        className={cn(
+          "text-[11px] text-muted-foreground leading-relaxed px-1",
+          className
+        )}
+        title="classic_skills source without FEH composition shares"
+      >
+        Deep-queue FEH bars not shown — skills snapshot has no composition shares
+        (bridge never invents preferred/short-main %).
+      </p>
+    );
+  }
+
   return (
     <div
       className={cn(
@@ -203,54 +231,39 @@ export function DeepQueuePanel({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {loaded ? (
-            emptyQueue ? (
-              <Badge variant="secondary" className="h-7 px-2.5 font-mono">
-                {n != null ? `n=${n}` : "empty"}
-              </Badge>
-            ) : (
-              <>
-                {n != null && (
-                  <Badge variant="secondary" className="h-7 px-2.5 font-mono">
-                    n={n}
-                  </Badge>
-                )}
-                {meetsPreferred != null && (
-                  <Badge
-                    variant={meetsPreferred ? "success" : "warning"}
-                    className="h-7 px-2.5 font-bold"
-                  >
-                    PREF {meetsPreferred ? "OK" : "LOW"}
-                  </Badge>
-                )}
-                {meetsShortMain != null && (
-                  <Badge
-                    variant={meetsShortMain ? "success" : "warning"}
-                    className="h-7 px-2.5 font-bold"
-                  >
-                    SM {meetsShortMain ? "OK" : "HIGH"}
-                  </Badge>
-                )}
-              </>
-            )
-          ) : (
-            <Badge variant="secondary" className="h-7 px-2.5 font-bold">
-              NOT LOADED
+          {emptyQueue ? (
+            <Badge variant="secondary" className="h-7 px-2.5 font-mono">
+              {n != null ? `n=${n}` : "empty"}
             </Badge>
+          ) : (
+            <>
+              {n != null && (
+                <Badge variant="secondary" className="h-7 px-2.5 font-mono">
+                  n={n}
+                </Badge>
+              )}
+              {meetsPreferred != null && (
+                <Badge
+                  variant={meetsPreferred ? "success" : "warning"}
+                  className="h-7 px-2.5 font-bold"
+                >
+                  PREF {meetsPreferred ? "OK" : "LOW"}
+                </Badge>
+              )}
+              {meetsShortMain != null && (
+                <Badge
+                  variant={meetsShortMain ? "success" : "warning"}
+                  className="h-7 px-2.5 font-bold"
+                >
+                  SM {meetsShortMain ? "OK" : "HIGH"}
+                </Badge>
+              )}
+            </>
           )}
         </div>
       </div>
 
-      {!loaded ? (
-        <div className="px-5 py-6 text-sm text-muted-foreground leading-relaxed">
-          No deep queue composition on this snapshot (
-          <span className="font-mono text-[12px]">
-            data/state/deep_queue.json
-          </span>
-          ). Bars stay empty until desk-run / refresh writes the file —
-          composition is never invented client-side.
-        </div>
-      ) : emptyQueue ? (
+      {emptyQueue ? (
         <div className="px-3 py-2">
           <EmptyState
             compact

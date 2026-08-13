@@ -432,7 +432,7 @@ export function CapitalPlanPanel() {
                   variant="default"
                   className="h-9 gap-1.5"
                   onClick={() => {
-                    setView("workflow");
+                    setView("dashboard");
                     focusSettleDesk();
                   }}
                 >
@@ -443,7 +443,7 @@ export function CapitalPlanPanel() {
                   size="sm"
                   variant="outline"
                   className="h-9 gap-1.5"
-                  onClick={() => setView("shortlist")}
+                  onClick={() => setView("dashboard")}
                 >
                   <ListChecks className="h-3.5 w-3.5" />
                   Free risk
@@ -736,7 +736,7 @@ export function CapitalPlanPanel() {
                 />
               </div>
             )}
-            {/* Weekly explore quota — engine used/max + EV window (Exploration only) */}
+            {/* Weekly explore quota — engine used/max + regime band (not place law) */}
             {exploreQuotaChip && (
               <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
                 <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
@@ -748,11 +748,18 @@ export function CapitalPlanPanel() {
                     {exploreQuotaChip.label}
                   </span>
                   {exploreQuotaChip.evWindowLabel && (
-                    <span className="text-[12px] text-muted-foreground font-mono">
+                    <span
+                      className="text-[12px] text-muted-foreground font-mono"
+                      title="Engine regime band — skills place bar EV>0 / explore ≥0.02"
+                    >
                       {exploreQuotaChip.evWindowLabel}
                     </span>
                   )}
                 </div>
+                <p className="text-[10px] text-muted-foreground leading-snug">
+                  Engine regime band only — skills place bar is EV&gt;0 / explore
+                  ≥0.02 (not this window as place law).
+                </p>
                 <ProgressTrack
                   value={
                     exploreQuotaChip.max > 0

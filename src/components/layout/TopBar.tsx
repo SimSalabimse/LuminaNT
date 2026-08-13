@@ -7,7 +7,9 @@ import {
   Loader2,
   RefreshCw,
   AlertTriangle,
+  Terminal,
 } from "lucide-react";
+import { BrandMark } from "@/components/layout/BrandMark";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useAppStore } from "@/stores/app-store";
@@ -21,15 +23,15 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Kbd } from "@/components/layout/Kbd";
-import { VIEW_META, workspaceOfView, WORKSPACES } from "@/lib/workspaces";
+import { DestinationTabs } from "@/components/layout/DestinationTabs";
 import { deriveRiskStatus } from "@/lib/riskStatus";
 
 export function TopBar() {
   const settings = useAppStore((s) => s.settings);
   const setError = useAppStore((s) => s.setError);
-  const view = useAppStore((s) => s.view);
   const toggleHelp = useAppStore((s) => s.toggleHelp);
   const toggleCommandPalette = useAppStore((s) => s.toggleCommandPalette);
+  const setCliDrawerOpen = useAppStore((s) => s.setCliDrawerOpen);
   const snap = useDataStore((s) => s.snapshot);
   const refreshing = useDataStore((s) => s.refreshing);
   const loading = useDataStore((s) => s.loading);
@@ -44,12 +46,6 @@ export function TopBar() {
   const busy = refreshing || loading;
   const forensicActive =
     (filters.betIds?.length || 0) > 0 || (filters.forensicTrail?.length || 0) > 0;
-  const meta = VIEW_META[view] || { label: view, blurb: "" };
-  const wsId = workspaceOfView(view);
-  const wsLabel =
-    wsId === "system"
-      ? "System"
-      : WORKSPACES.find((w) => w.id === wsId)?.label ?? "";
 
   const onPick = async () => {
     try {
@@ -73,29 +69,20 @@ export function TopBar() {
       : "No folder selected";
 
   return (
-    <header className="h-14 shrink-0 border-b border-white/[0.07] bg-[#070b12]/98 flex items-center gap-3 px-4 relative z-10">
+    <header className="h-[4.25rem] shrink-0 border-b chrome-bar flex items-center gap-4 px-5 relative z-10">
+      <BrandMark compact />
 
-      <div className="flex items-center gap-3 min-w-0 flex-1">
-        <div className="hidden md:flex flex-col min-w-0 pl-0.5">
-          <span className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground font-semibold">
-            {wsLabel}
-            {meta.blurb ? ` · ${meta.blurb}` : ""}
-          </span>
-          <span className="text-[15px] font-bold tracking-tight truncate leading-tight">
-            {meta.label}
-          </span>
-        </div>
+      <DestinationTabs />
 
-        <div className="h-7 w-px bg-white/[0.06] hidden md:block" />
-
+      <div className="flex items-center gap-2 min-w-0 flex-1 justify-end">
         <Button variant="outline" size="sm" onClick={onPick} className="shrink-0 h-8">
           <FolderOpen className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Open</span>
         </Button>
 
-        <div className="min-w-0 hidden lg:block">
+        <div className="min-w-0 hidden xl:block">
           <div
-            className="text-[11px] text-muted-foreground truncate font-mono max-w-[200px]"
+            className="text-[11px] text-muted-foreground truncate font-mono max-w-[180px]"
             title={settings.repoPath}
           >
             {pathLabel}
@@ -108,7 +95,7 @@ export function TopBar() {
               <Badge
                 variant="secondary"
                 className={cn(
-                  "gap-1 font-mono text-[10px] max-w-[180px] truncate",
+                  "gap-1 font-mono text-[10px] max-w-[160px] truncate",
                   git.behind > 0 && "border-pending/40 text-pending"
                 )}
               >
@@ -133,12 +120,11 @@ export function TopBar() {
           return (
             <Badge
               variant={st.gate === "FROZEN" || st.gate === "NO_ROOM" ? "warning" : "loss"}
-              className="gap-1.5 text-[11px] h-7 px-2.5"
+              className="gap-1.5 text-[11px] h-7 px-2.5 hidden md:inline-flex"
               title={st.reason}
             >
               <AlertTriangle className="h-3 w-3" />
               {st.betLabel}
-              {st.sizeMode !== "LEGACY" && st.sizeMode !== "NORMAL" ? ` · ${st.sizeMode}` : ""}
             </Badge>
           );
         })()}
@@ -147,7 +133,7 @@ export function TopBar() {
           <button
             type="button"
             onClick={() => clearForensic()}
-            className="forensic-banner !py-1 !px-2.5 text-xs max-w-[260px] truncate"
+            className="forensic-banner !py-1 !px-2.5 text-xs max-w-[220px] truncate"
             title="Clear forensic filter (Esc)"
           >
             <span className="font-semibold">Forensic</span>
@@ -157,7 +143,7 @@ export function TopBar() {
         )}
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1.5 shrink-0">
         {isTauri() && git?.is_repo && (
           <>
             <Tooltip>
@@ -167,7 +153,7 @@ export function TopBar() {
                   size="sm"
                   disabled={busy}
                   onClick={() => fetchGit()}
-                  className="h-8"
+                  className="h-8 hidden lg:inline-flex"
                 >
                   Fetch
                 </Button>
@@ -181,7 +167,7 @@ export function TopBar() {
                   size="sm"
                   disabled={busy}
                   onClick={() => pullGit()}
-                  className="h-8"
+                  className="h-8 hidden lg:inline-flex"
                 >
                   <GitPullRequestArrow className="h-3.5 w-3.5" />
                   Pull
@@ -191,6 +177,20 @@ export function TopBar() {
             </Tooltip>
           </>
         )}
+
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              onClick={() => setCliDrawerOpen(true)}
+            >
+              <Terminal className="h-4 w-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>CLI drawer</TooltipContent>
+        </Tooltip>
 
         <Tooltip>
           <TooltipTrigger asChild>
@@ -234,7 +234,7 @@ export function TopBar() {
               onClick={() =>
                 refresh({ runNtRefresh: !settings.demoMode && isTauri() })
               }
-              className="min-w-[112px] h-8"
+              className="min-w-[96px] h-8"
             >
               {busy ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />

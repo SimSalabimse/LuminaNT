@@ -34,6 +34,7 @@ interface DataStore {
   refreshing: boolean;
   lastFingerprint: string;
   lastLoadedAt: string | null;
+  lastCli: CommandResult | null;
 
   /** Latest NT Oddsen collection (not ledger bets) */
   odds: OddsCollection;
@@ -72,7 +73,10 @@ interface DataStore {
   connectRepo: (path: string) => Promise<void>;
   loadDemo: () => Promise<void>;
   refresh: (opts?: { runNtRefresh?: boolean }) => Promise<void>;
-  runNt: (args: string[]) => Promise<CommandResult>;
+  runNt: (
+    args: string[],
+    opts?: { silentToast?: boolean; skipConfirm?: boolean }
+  ) => Promise<CommandResult>;
   pullGit: () => Promise<CommandResult>;
   fetchGit: () => Promise<CommandResult>;
   checkFingerprint: () => Promise<boolean>;
@@ -110,6 +114,7 @@ export const useDataStore = create<DataStore>((set, get) => ({
   refreshing: false,
   lastFingerprint: "",
   lastLoadedAt: null,
+  lastCli: null,
 
   odds: emptyOddsCollection(),
   oddsFilters: emptyOddsFilters(),
@@ -371,7 +376,7 @@ export const useDataStore = create<DataStore>((set, get) => ({
     }
   },
 
-  runNt: async (args) => {
+  runNt: async (args, opts) => {
     if (!api.isTauri() || useAppStore.getState().settings.demoMode) {
       const fake: CommandResult = {
         ok: false,
@@ -383,8 +388,8 @@ export const useDataStore = create<DataStore>((set, get) => ({
       log(fake.stderr);
       return fake;
     }
-    // PR10: ledger mutations (live recommend / place-ack / abandon / settle) need confirm.
-    if (!confirmLedgerMutation(args)) {
+    // Caller already confirmed (Today place-ack / abandon).
+    if (!opts?.skipConfirm && !confirmLedgerMutation(args)) {
       const cancelled: CommandResult = {
         ok: false,
         exit_code: -1,
@@ -393,19 +398,23 @@ export const useDataStore = create<DataStore>((set, get) => ({
         command: `python -m nt ${args.join(" ")}`,
       };
       log(cancelled.stderr);
-      toast("Command cancelled");
+      if (!opts?.silentToast) toast("Command cancelled");
       return cancelled;
     }
     set({ refreshing: true });
     try {
       const result = await api.runNtCommand(args);
+      set({ lastCli: result });
       log(`${result.command} → exit ${result.exit_code}`);
       if (result.stdout) log(result.stdout.slice(0, 500));
       if (result.stderr) log(result.stderr.slice(0, 500));
       // Always reload files after CLI
       const snap = await api.loadSnapshot();
       get().applySnapshot(snap);
-      toast(result.ok ? `nt ${args[0]} OK` : `nt ${args[0]} failed`);
+      // D19: callers may silence store toast and emit a single operator summary
+      if (!opts?.silentToast) {
+        toast(result.ok ? `nt ${args[0]} OK` : `nt ${args[0]} failed`);
+      }
       return result;
     } catch (e) {
       set({ refreshing: false });

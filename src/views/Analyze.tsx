@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BarChart3, Crosshair, X } from "lucide-react";
+import { BarChart3, Crosshair, Layers, X } from "lucide-react";
 import { useAppStore } from "@/stores/app-store";
 import { useScopeBets, useScopeMetrics } from "@/hooks/use-tracker-data";
 import { useDataStore } from "@/stores/data-store";
@@ -7,11 +7,12 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { PerformancePanel } from "@/views/Performance";
 import { CalibrationPanel } from "@/views/Calibration";
+import { FamiliesPanel } from "@/views/Families";
 
-type AnalyzeTab = "performance" | "calibration";
+type AnalyzeTab = "performance" | "calibration" | "families";
 
 /**
- * Analyze workspace — Performance + Calibration under one roof.
+ * Analyze workspace — Performance + Calibration + Families under one roof.
  * Charts/KPIs honor Desk Strip Full book vs Filtered (same as Desk/Ledger).
  */
 export function Analyze() {
@@ -27,7 +28,11 @@ export function Analyze() {
   const clearForensic = useDataStore((s) => s.clearForensic);
 
   const tab: AnalyzeTab =
-    view === "calibration" ? "calibration" : "performance";
+    view === "calibration"
+      ? "calibration"
+      : view === "families"
+        ? "families"
+        : "performance";
 
   const forensicActive =
     (filters.betIds?.length || 0) > 0 ||
@@ -52,7 +57,7 @@ export function Analyze() {
         <div className="min-w-0">
           <h1 className="page-title">Analyze</h1>
           <p className="page-subtitle">
-            Performance &amp; calibration · forensic drill to Ledger
+            Performance · calibration · families · forensic drill to Ledger
             {" · "}
             <span
               className={
@@ -88,6 +93,12 @@ export function Analyze() {
             onClick={() => setView("calibration")}
             icon={<Crosshair className="h-3.5 w-3.5" />}
             label="Calibration"
+          />
+          <TabButton
+            active={tab === "families"}
+            onClick={() => setView("families")}
+            icon={<Layers className="h-3.5 w-3.5" />}
+            label="Families"
           />
         </div>
       </div>
@@ -177,7 +188,9 @@ export function Analyze() {
         </div>
       )}
 
-      {tab === "performance" ? <PerformancePanel /> : <CalibrationPanel />}
+      {tab === "performance" && <PerformancePanel />}
+      {tab === "calibration" && <CalibrationPanel />}
+      {tab === "families" && <FamiliesPanel />}
     </div>
   );
 }

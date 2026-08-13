@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Bot, FileSearch, GraduationCap, ListChecks } from "lucide-react";
 import { useAppStore } from "@/stores/app-store";
 import { useDataStore } from "@/stores/data-store";
@@ -7,21 +7,31 @@ import { LearningsPanel } from "@/views/Learnings";
 import { EvidencePanel } from "@/views/Evidence";
 import { Agent } from "@/views/Agent";
 import { ShortlistBoard } from "@/components/research/ShortlistBoard";
+import { BoardCoveragePanel } from "@/components/desk/BoardCoveragePanel";
+import { DeskRunTimeline } from "@/components/desk/DeskRunTimeline";
 
 type ResearchTab = "shortlist" | "learnings" | "evidence" | "agent";
 
 /**
- * Research workspace — Shortlist · Learnings · Evidence · Agent
+ * Research workspace — Shortlist · Learnings · Evidence · Agent (opt-in)
  */
 export function Research() {
   const view = useAppStore((s) => s.view);
   const setView = useAppStore((s) => s.setView);
+  const agentEnabled = useAppStore((s) => s.settings.agentEnabled === true);
   const filters = useDataStore((s) => s.filters);
+
+  // Agent disabled: bounce off the tab
+  useEffect(() => {
+    if (view === "agent" && !agentEnabled) {
+      setView("shortlist");
+    }
+  }, [view, agentEnabled, setView]);
 
   const tab: ResearchTab =
     view === "evidence"
       ? "evidence"
-      : view === "agent"
+      : view === "agent" && agentEnabled
         ? "agent"
         : view === "learnings"
           ? "learnings"
@@ -37,7 +47,8 @@ export function Research() {
         <div className="min-w-0">
           <h1 className="page-title">Research</h1>
           <p className="page-subtitle">
-            Ranked shortlist · multipliers · evidence · agent
+            Ranked shortlist · multipliers · evidence
+            {agentEnabled ? " · agent" : ""}
             {forensicActive && (
               <span className="text-primary"> · forensic active</span>
             )}
@@ -63,19 +74,29 @@ export function Research() {
             icon={<FileSearch className="h-3.5 w-3.5" />}
             label="Evidence"
           />
-          <TabButton
-            active={tab === "agent"}
-            onClick={() => setView("agent")}
-            icon={<Bot className="h-3.5 w-3.5" />}
-            label="Agent"
-          />
+          {agentEnabled && (
+            <TabButton
+              active={tab === "agent"}
+              onClick={() => setView("agent")}
+              icon={<Bot className="h-3.5 w-3.5" />}
+              label="Agent"
+            />
+          )}
         </div>
       </div>
 
-      {tab === "shortlist" && <ShortlistBoard />}
+      {tab === "shortlist" && (
+        <div className="space-y-4">
+          <div className="grid lg:grid-cols-2 gap-4">
+            <DeskRunTimeline compact />
+            <BoardCoveragePanel />
+          </div>
+          <ShortlistBoard />
+        </div>
+      )}
       {tab === "learnings" && <LearningsPanel />}
       {tab === "evidence" && <EvidencePanel />}
-      {tab === "agent" && (
+      {tab === "agent" && agentEnabled && (
         <div className="-mx-0">
           <Agent embedded />
         </div>

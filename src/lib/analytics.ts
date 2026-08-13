@@ -5,7 +5,9 @@ import type {
   DerivedMetrics,
   EquityPoint,
 } from "@/types";
+import { resolveFamilyKey } from "@/lib/familyPerformance";
 import { marketFamilyLabel } from "@/lib/markets";
+import { parseCat } from "@/lib/notesTokens";
 import {
   isLoss,
   isOpenRisk,
@@ -59,10 +61,21 @@ export function filterBets(bets: Bet[], f: BetFilters): Bet[] {
       const rawBlank = !(b.market_type || "").trim();
       const fam = b.market_family || (rawBlank ? "(empty)" : "Other");
       const raw = rawBlank ? "(empty)" : String(b.market_type).trim();
-      const label = marketFamilyLabel(fam);
+      const label = marketFamilyLabel(fam === "(empty)" ? "Other" : fam);
+      // Canonical key (cat= / mapped HUB|TOTALS|CS / …) — same as Ledger chips
+      const canon = resolveFamilyKey(b);
       const ok = f.marketTypes.some((t) => {
-        if (t === "(empty)") return rawBlank;
-        return t === fam || t === raw || t === label;
+        if (t === "(empty)") {
+          // Empty market only when no type, no usable family, no cat=
+          return rawBlank && !parseCat(b.notes) && canon === "Other";
+        }
+        return (
+          t === canon ||
+          t === fam ||
+          t === raw ||
+          t === label ||
+          t === marketFamilyLabel(canon)
+        );
       });
       if (!ok) return false;
     }
@@ -244,11 +257,20 @@ export function betIdsForDim(
       if (dim === "source") return (b.source || "(empty)") === value;
       if (dim === "market_family") {
         const rawBlank = !(b.market_type || "").trim();
-        if (value === "(empty)" || value === "") return rawBlank;
+        const canon = resolveFamilyKey(b);
+        if (value === "(empty)" || value === "") {
+          return rawBlank && !parseCat(b.notes) && canon === "Other";
+        }
         const fam = b.market_family || "Other";
-        const label = marketFamilyLabel(fam);
+        const label = marketFamilyLabel(fam === "(empty)" ? "Other" : fam);
         const raw = (b.market_type || "").trim();
-        return fam === value || label === value || raw === value;
+        return (
+          canon === value ||
+          fam === value ||
+          label === value ||
+          raw === value ||
+          marketFamilyLabel(canon) === value
+        );
       }
       if (dim === "high_odds") {
         const bucket = b.decimal_odds > 2.5 ? "odds > 2.5" : "odds ≤ 2.5";
@@ -261,25 +283,79 @@ export function betIdsForDim(
     .filter(Boolean);
 }
 
-/** Simple period window: last N days ending today vs prior N days. */
-export function periodWindows(days = 14): {
+/**
+ * Calendar YYYY-MM-DD in a timezone (default Europe/Oslo — same axis as
+ * settlement charts / kill-switch day). Avoids UTC drift from toISOString().
+ */
+export function calendarDayInTz(
+  date: Date = new Date(),
+  tz = "Europe/Oslo"
+): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+/** Add delta whole days to a YYYY-MM-DD string (UTC date arithmetic). */
+export function addCalendarDays(ymd: string, delta: number): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((ymd || "").slice(0, 10));
+  if (!m) return "";
+  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  dt.setUTCDate(dt.getUTCDate() + delta);
+  return dt.toISOString().slice(0, 10);
+}
+
+/**
+ * Period windows: last N calendar days ending “today” vs prior N days.
+ * Default “today” is Europe/Oslo so last-14d matches settlement-day charts.
+ *
+ * @param days window length (default 14)
+ * @param opts.now Date or YYYY-MM-DD override (tests / freeze)
+ * @param opts.tz timezone for live “today” (default Europe/Oslo)
+ */
+export function periodWindows(
+  days = 14,
+  opts?: { now?: Date | string; tz?: string }
+): {
   aFrom: string;
   aTo: string;
   bFrom: string;
   bTo: string;
 } {
-  const end = new Date();
-  const aTo = end.toISOString().slice(0, 10);
-  const aStart = new Date(end);
-  aStart.setDate(aStart.getDate() - (days - 1));
-  const aFrom = aStart.toISOString().slice(0, 10);
-  const bEnd = new Date(aStart);
-  bEnd.setDate(bEnd.getDate() - 1);
-  const bTo = bEnd.toISOString().slice(0, 10);
-  const bStart = new Date(bEnd);
-  bStart.setDate(bStart.getDate() - (days - 1));
-  const bFrom = bStart.toISOString().slice(0, 10);
+  const tz = opts?.tz ?? "Europe/Oslo";
+  let aTo: string;
+  if (typeof opts?.now === "string") {
+    aTo = opts.now.slice(0, 10);
+  } else {
+    aTo = calendarDayInTz(opts?.now ?? new Date(), tz);
+  }
+  const aFrom = addCalendarDays(aTo, -(days - 1));
+  const bTo = addCalendarDays(aFrom, -1);
+  const bFrom = addCalendarDays(bTo, -(days - 1));
   return { aFrom, aTo, bFrom, bTo };
+}
+
+/**
+ * True when settlement day would fall back to match `date` (updated_at missing
+ * or unparseable). Used for UI note on period compare / equity axis.
+ */
+export function missingSettlementTimestamp(b: {
+  updated_at?: string;
+}): boolean {
+  const ua = (b.updated_at || "").trim();
+  if (!ua) return true;
+  try {
+    const raw = ua.includes("T") ? ua : ua.replace(" ", "T");
+    const dt = new Date(
+      raw.endsWith("Z") || /[+-]\d{2}:\d{2}$/.test(raw) ? raw : `${raw}Z`
+    );
+    return Number.isNaN(dt.getTime());
+  } catch {
+    return true;
+  }
 }
 
 export function processHealthKpis(bets: Bet[]): {
@@ -485,6 +561,126 @@ export type OpenRiskMatchRow = {
   statuses: string[];
   betIds: string[];
 };
+
+/**
+ * Phase G process health from open seats (read-only UI).
+ * Mirrors nt_bridge.portfolio_gates.open_process_health signals.
+ */
+export type OpenProcessHealth = {
+  nOpen: number;
+  maxSameMatch: number;
+  sameMatchMulti: { match: string; n: number }[];
+  dogHcN: number;
+  dogHcShare: number;
+  sourcesMatchSpecific: number;
+  sourcesHomepage: number;
+  sourcesNoWeb: number;
+  sourcesMissing: number;
+  warnSameMatch: boolean;
+  warnDogHc: boolean;
+  warnSources: boolean;
+};
+
+function notesToken(notes: string, key: string): string | null {
+  const m = notes.match(new RegExp(`(?:^|;\\s*)${key}=([^;]+)`, "i"));
+  return m ? m[1].trim() : null;
+}
+
+function isHomepageUrl(url: string): boolean {
+  try {
+    const u = new URL(url.includes("://") ? url : `https://${url}`);
+    const path = (u.pathname || "").replace(/\/+$/, "") || "";
+    if (!path || path === "") return true;
+    const segs = path.split("/").filter(Boolean);
+    const host = u.hostname.replace(/^www\./, "");
+    const roots = new Set([
+      "hltv.org",
+      "lol.fandom.com",
+      "mlb.com",
+      "fotball.no",
+      "sofascore.com",
+      "flashscore.com",
+      "espn.com",
+      "fotmob.com",
+    ]);
+    if (roots.has(host) && segs.length <= 1) return true;
+    if (
+      roots.has(host) &&
+      segs.length === 1 &&
+      ["football", "tennis", "mlb", "esports", "gameday", "stats"].includes(segs[0])
+    )
+      return true;
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+function isDogHcFromBet(b: Bet): boolean {
+  const notes = b.notes || "";
+  const st = (notesToken(notes, "structure") || "").toLowerCase();
+  const cat = (notesToken(notes, "cat") || b.market_type || "").toUpperCase();
+  const sel = (b.selection || "").toLowerCase();
+  const hc =
+    /handikap|handicap|runline|map_hc|\+\d/.test(sel) ||
+    /HC|RUNLINE|MAP_HC|FRAMESHC|SETHC/.test(cat);
+  if (st === "dog" && hc) return true;
+  if (st === "dog" && /handikap|handicap|\+\d/.test(sel)) return true;
+  if (hc && Number(b.decimal_odds) >= 1.85) return true;
+  return false;
+}
+
+/** Phase G: concentration + sources quality of open risk. */
+export function openProcessHealth(bets: Bet[]): OpenProcessHealth {
+  const open = bets.filter((b) => isOpenRisk(b.result));
+  const matchCount = new Map<string, number>();
+  for (const b of open) {
+    const m = (b.match || "(empty)").trim() || "(empty)";
+    matchCount.set(m, (matchCount.get(m) || 0) + 1);
+  }
+  let maxSame = 0;
+  const multi: { match: string; n: number }[] = [];
+  for (const [match, n] of matchCount) {
+    if (n > maxSame) maxSame = n;
+    if (n >= 2) multi.push({ match, n });
+  }
+  multi.sort((a, b) => b.n - a.n);
+
+  let dogHcN = 0;
+  let srcMatch = 0;
+  let srcHome = 0;
+  let srcNoWeb = 0;
+  let srcMissing = 0;
+  for (const b of open) {
+    if (isDogHcFromBet(b)) dogHcN += 1;
+    const notes = b.notes || "";
+    const src = notesToken(notes, "sources");
+    const noWeb = notesToken(notes, "NO_WEB");
+    if (src) {
+      const urls = src.split("|").map((u) => u.trim()).filter(Boolean);
+      const good = urls.filter((u) => !isHomepageUrl(u));
+      if (good.length) srcMatch += 1;
+      else srcHome += 1;
+    } else if (noWeb) srcNoWeb += 1;
+    else srcMissing += 1;
+  }
+  const n = open.length;
+  const dogHcShare = n ? dogHcN / n : 0;
+  return {
+    nOpen: n,
+    maxSameMatch: maxSame,
+    sameMatchMulti: multi,
+    dogHcN,
+    dogHcShare,
+    sourcesMatchSpecific: srcMatch,
+    sourcesHomepage: srcHome,
+    sourcesNoWeb: srcNoWeb,
+    sourcesMissing: srcMissing,
+    warnSameMatch: maxSame > 2,
+    warnDogHc: n >= 3 && dogHcShare > 0.5,
+    warnSources: srcHome > 0 || srcMissing > 0,
+  };
+}
 
 /** Open risk concentration — Pending + ConfirmedPlaced only. */
 export function openRiskConcentration(bets: Bet[]): {

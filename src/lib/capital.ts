@@ -27,6 +27,52 @@ export type ShortlistCard = {
   sport?: string;
 };
 
+function splitMdRow(line: string): string[] {
+  return line
+    .split("|")
+    .map((p) => p.trim())
+    .filter((p, i, arr) => !(p === "" && (i === 0 || i === arr.length - 1)));
+}
+
+function headerIndex(headers: string[], ...names: string[]): number {
+  const lower = headers.map((h) => h.toLowerCase().replace(/\s+/g, " "));
+  for (const n of names) {
+    const target = n.toLowerCase();
+    const i = lower.findIndex(
+      (h) => h === target || h.replace(/[_-]/g, " ") === target
+    );
+    if (i >= 0) return i;
+  }
+  return -1;
+}
+
+function cleanBetId(raw: string | null | undefined): string | null {
+  const s = String(raw || "").trim();
+  if (!s || s === "—" || s === "-" || s === "–") return null;
+  if (/^bet_id$/i.test(s)) return null;
+  return s;
+}
+
+function betIdFromNotes(notes: string): string | null {
+  const m = notes.match(/bet_id\s*[:=]\s*([A-Za-z0-9_-]+)/i);
+  return m ? cleanBetId(m[1]) : null;
+}
+
+/** True when PLACE_THESE is a structured empty slip (NO BETS / header-only), not a parse miss. */
+export function isStructuredEmptyPlaceThese(md: string): boolean {
+  const t = (md || "").trim();
+  if (!t) return true;
+  if (/NO BETS/i.test(t)) return true;
+  const rows = t.split(/\r?\n/).filter((l) => l.trim().startsWith("|"));
+  if (!rows.length) return false;
+  const data = rows.filter(
+    (l) =>
+      !l.includes("---") &&
+      !(l.includes("Match") && l.includes("Selection"))
+  );
+  return data.length === 0;
+}
+
 export function parsePlaceTheseMd(md: string): ShortlistCard[] {
   if (!md?.trim()) return [];
   const lines = md.split(/\r?\n/);
@@ -49,37 +95,70 @@ export function parsePlaceTheseMd(md: string): ShortlistCard[] {
     }
   }
 
+  let cols = {
+    n: 0,
+    betId: -1,
+    match: 1,
+    selection: 2,
+    odds: 3,
+    stake: 4,
+    ev: 5,
+    grade: 6,
+    band: 7,
+  };
+
   for (const line of lines) {
     if (!line.startsWith("|")) continue;
-    if (line.includes("Match") && line.includes("Selection")) continue;
+    const parts = splitMdRow(line);
+    if (!parts.length) continue;
     if (line.includes("---")) continue;
     if (line.includes("NO BETS")) continue;
-    const parts = line
-      .split("|")
-      .map((p) => p.trim())
-      .filter(Boolean);
-    // # | Match | Selection | Odds | Stake | EV | Grade | Band
-    if (parts.length < 7) continue;
-    const n = Number(parts[0]);
-    if (!Number.isFinite(n)) continue;
-    const match = parts[1];
-    const selection = parts[2];
-    const odds = Number(parts[3]);
-    const stake = Number(parts[4]);
-    const ev = Number(parts[5]);
-    const grade = parts[6] || "";
-    const band = parts[7] || "";
+    const headerish =
+      parts.some((p) => /^match$/i.test(p)) &&
+      parts.some((p) => /^selection$/i.test(p));
+    if (headerish) {
+      cols = {
+        n: headerIndex(parts, "#", "n"),
+        betId: headerIndex(parts, "bet_id", "bet id"),
+        match: headerIndex(parts, "match"),
+        selection: headerIndex(parts, "selection"),
+        odds: headerIndex(parts, "odds"),
+        stake: headerIndex(parts, "stake nok", "stake"),
+        ev: headerIndex(parts, "ev"),
+        grade: headerIndex(parts, "grade"),
+        band: headerIndex(parts, "band", "odds band"),
+      };
+      if (cols.match < 0) cols.match = 1;
+      if (cols.selection < 0) cols.selection = 2;
+      continue;
+    }
+    const match = parts[cols.match] || "";
+    const selection = parts[cols.selection] || "";
+    if (!match || !selection) continue;
+    const nRaw = cols.n >= 0 ? parts[cols.n] : "";
+    let n = Number(nRaw);
+    if (!Number.isFinite(n)) n = cards.length + 1;
+    const odds = Number(parts[cols.odds]);
+    const stake = Number(parts[cols.stake]);
+    const ev = Number(parts[cols.ev]);
+    const grade = parts[cols.grade] || "";
+    const band = parts[cols.band] || "";
     const noteKey = `${match} / ${selection}`.toLowerCase();
     const notes =
       noteMap.get(noteKey) ||
-      [...noteMap.entries()].find(([k]) => k.includes(match.toLowerCase().slice(0, 18)))?.[1] ||
+      [...noteMap.entries()].find(([k]) =>
+        k.includes(match.toLowerCase().slice(0, 18))
+      )?.[1] ||
       "";
     const pm = notes.match(/p_model\s*=\s*([0-9.]+)/i);
     const sm = notes.match(/size_mode\s*=\s*([A-Za-z_]+)/i);
     const un = notes.match(/unit\s*=\s*([0-9.]+)/i);
     const rules = notes.match(/rules\s*=\s*([^\s;]+)/i);
+    const betId =
+      (cols.betId >= 0 ? cleanBetId(parts[cols.betId]) : null) ||
+      betIdFromNotes(notes);
     cards.push({
-      id: `place-${n}-${match.slice(0, 20)}`,
+      id: betId || `place-${n}-${match.slice(0, 20)}`,
       match,
       selection,
       odds: Number.isFinite(odds) ? odds : 0,
@@ -91,7 +170,7 @@ export function parsePlaceTheseMd(md: string): ShortlistCard[] {
       sizeMode: sm ? sm[1].toUpperCase() : null,
       unit: un ? Number(un[1]) : null,
       rules: rules ? rules[1] : null,
-      betId: null,
+      betId,
       result: null,
       status: "planned",
       statusReason: "On place slip — not yet matched to ledger",
@@ -109,10 +188,11 @@ export function buildShortlistCards(
   if (!snapshot) return [];
   const fromPlace = parsePlaceTheseMd(snapshot.place_these || "");
   const decisions = snapshot.stake_decisions || [];
+  const byId = new Map<string, Bet>();
   const byMatchSel = new Map<string, Bet>();
   for (const b of bets) {
+    if (b.bet_id) byId.set(String(b.bet_id), b);
     const k = `${(b.match || "").toLowerCase()}|${(b.selection || "").toLowerCase()}`;
-    // prefer newest
     byMatchSel.set(k, b);
   }
 
@@ -162,13 +242,13 @@ export function buildShortlistCards(
 
   for (const c of fromPlace) {
     const k = `${c.match.toLowerCase()}|${c.selection.toLowerCase()}`;
-    const bet = byMatchSel.get(k);
+    const bet = (c.betId && byId.get(c.betId)) || byMatchSel.get(k);
     if (bet) {
       const { status, statusReason } = outcomeStatus(bet, snapshot);
       merged.push({
         ...c,
         id: bet.bet_id,
-        betId: bet.bet_id,
+        betId: c.betId || bet.bet_id,
         result: bet.result,
         stake: bet.stake_nok || c.stake,
         status,

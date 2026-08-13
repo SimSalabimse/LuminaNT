@@ -52,30 +52,21 @@ pub fn read_text_file(path: String, state: State<'_, AppState>) -> AppResult<Str
     let root = state
         .repo()
         .ok_or_else(|| crate::error::AppError::msg("No repo folder selected"))?;
-    let safe = paths::resolve_under_root(&root, &path)
-        .map_err(crate::error::AppError::msg)?;
+    let safe = paths::resolve_under_root(&root, &path).map_err(crate::error::AppError::msg)?;
     loader::read_file_text(&safe.to_string_lossy())
 }
 
 #[tauri::command]
-pub fn write_text_file(
-    path: String,
-    content: String,
-    state: State<'_, AppState>,
-) -> AppResult<()> {
+pub fn write_text_file(path: String, content: String, state: State<'_, AppState>) -> AppResult<()> {
     let root = state
         .repo()
         .ok_or_else(|| crate::error::AppError::msg("No repo folder selected"))?;
-    let safe = paths::resolve_under_root(&root, &path)
-        .map_err(crate::error::AppError::msg)?;
+    let safe = paths::resolve_under_root(&root, &path).map_err(crate::error::AppError::msg)?;
     loader::write_file_text(&safe.to_string_lossy(), &content)
 }
 
 #[tauri::command]
-pub fn run_nt_command(
-    args: Vec<String>,
-    state: State<'_, AppState>,
-) -> AppResult<CommandResult> {
+pub fn run_nt_command(args: Vec<String>, state: State<'_, AppState>) -> AppResult<CommandResult> {
     let root = state
         .repo()
         .ok_or_else(|| crate::error::AppError::msg("No repo folder selected"))?;
@@ -169,9 +160,7 @@ pub fn collect_odds(state: State<'_, AppState>) -> AppResult<CommandResult> {
         .current_dir(&root)
         .env("PYTHONUTF8", "1")
         .output()
-        .map_err(|e| {
-            crate::error::AppError::msg(format!("Failed to run odds collector: {e}"))
-        })?;
+        .map_err(|e| crate::error::AppError::msg(format!("Failed to run odds collector: {e}")))?;
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     let ok = output.status.success();
@@ -187,8 +176,7 @@ pub fn collect_odds(state: State<'_, AppState>) -> AppResult<CommandResult> {
             let _ = std::fs::copy(&src, &latest);
             // Timestamped collection snapshot
             let stamp = chrono::Utc::now().format("%Y%m%d_%H%M%S");
-            let snap = paths::odds_collections_dir(&root)
-                .join(format!("odds_{stamp}.json"));
+            let snap = paths::odds_collections_dir(&root).join(format!("odds_{stamp}.json"));
             let _ = std::fs::copy(&src, &snap);
         }
     }

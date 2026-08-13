@@ -5,8 +5,8 @@
  */
 
 export const palette = {
-  /** Deep electric gold — primary signal, profit, live, God accent */
-  profit: "#C9A227",
+  /** Realized P/L / Win — never brand gold */
+  profit: "#3DDC97",
   primary: "#C9A227",
   /** Rich highlight (still warm, not pale) */
   accent: "#E0B83A",

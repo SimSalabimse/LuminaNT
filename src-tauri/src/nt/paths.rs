@@ -44,12 +44,8 @@ pub fn resolve_under_root(root: &Path, user_path: &str) -> Result<PathBuf, Strin
         return Err("Empty path".into());
     }
 
-    let root_canon = fs::canonicalize(root).map_err(|e| {
-        format!(
-            "Cannot resolve tracker root {}: {e}",
-            root.display()
-        )
-    })?;
+    let root_canon = fs::canonicalize(root)
+        .map_err(|e| format!("Cannot resolve tracker root {}: {e}", root.display()))?;
 
     let raw = PathBuf::from(user_path);
     let candidate = if raw.is_absolute() {
@@ -89,9 +85,8 @@ pub fn resolve_under_root(root: &Path, user_path: &str) -> Result<PathBuf, Strin
         ));
     }
 
-    let mut resolved = fs::canonicalize(&cur).map_err(|e| {
-        format!("Cannot resolve path {}: {e}", cur.display())
-    })?;
+    let mut resolved = fs::canonicalize(&cur)
+        .map_err(|e| format!("Cannot resolve path {}: {e}", cur.display()))?;
     for part in suffix.into_iter().rev() {
         resolved.push(part);
     }
@@ -116,10 +111,7 @@ mod path_allowlist_tests {
 
     #[test]
     fn allows_path_under_root() {
-        let dir = std::env::temp_dir().join(format!(
-            "luminant_allowlist_{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("luminant_allowlist_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("inbox")).unwrap();
         let root = fs::canonicalize(&dir).unwrap();
@@ -137,10 +129,8 @@ mod path_allowlist_tests {
 
     #[test]
     fn rejects_escape_with_dotdot() {
-        let dir = std::env::temp_dir().join(format!(
-            "luminant_allowlist_esc_{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("luminant_allowlist_esc_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("inbox")).unwrap();
         let root = fs::canonicalize(&dir).unwrap();
@@ -172,7 +162,9 @@ pub fn risk_json(root: &Path) -> PathBuf {
 }
 
 pub fn capital_segments_json(root: &Path) -> PathBuf {
-    root.join("data").join("state").join("capital_segments.json")
+    root.join("data")
+        .join("state")
+        .join("capital_segments.json")
 }
 
 pub fn stake_decisions_jsonl(root: &Path) -> PathBuf {
@@ -190,11 +182,15 @@ pub fn learning_json(root: &Path) -> PathBuf {
 }
 
 pub fn learning_history_jsonl(root: &Path) -> PathBuf {
-    root.join("data").join("state").join("learning_history.jsonl")
+    root.join("data")
+        .join("state")
+        .join("learning_history.jsonl")
 }
 
 pub fn learning_proposals_json(root: &Path) -> PathBuf {
-    root.join("data").join("state").join("learning_proposals.json")
+    root.join("data")
+        .join("state")
+        .join("learning_proposals.json")
 }
 
 pub fn settlement_reviews_jsonl(root: &Path) -> PathBuf {
@@ -210,16 +206,12 @@ pub fn control_signals_jsonl(root: &Path) -> PathBuf {
 }
 
 pub fn coverage_health_json(root: &Path) -> PathBuf {
-    root.join("data")
-        .join("state")
-        .join("coverage_health.json")
+    root.join("data").join("state").join("coverage_health.json")
 }
 
 /// Deep queue composition SSOT (`data/state/deep_queue.json`, D17).
 pub fn deep_queue_json(root: &Path) -> PathBuf {
-    root.join("data")
-        .join("state")
-        .join("deep_queue.json")
+    root.join("data").join("state").join("deep_queue.json")
 }
 
 /// Reasoning chains SSOT (`data/state/reasoning_chains.jsonl`).
@@ -236,6 +228,29 @@ pub fn desk_run_events_jsonl(root: &Path) -> PathBuf {
         .join("desk_run_events.jsonl")
 }
 
+/// Pointer to the latest coverage ledger (`data/state/coverage_last.json`).
+pub fn coverage_last_json(root: &Path) -> PathBuf {
+    root.join("data").join("state").join("coverage_last.json")
+}
+
+pub fn run_nt_py(root: &Path) -> PathBuf {
+    root.join("run_nt.py")
+}
+
+pub fn classic_bet_log(root: &Path) -> PathBuf {
+    root.join("nt-betting-tracker").join("bet_log.csv")
+}
+
+/// Portfolio Monte Carlo SSOT (`data/state/simulator_last.json`, portfolio_sim_v1).
+pub fn simulator_last_json(root: &Path) -> PathBuf {
+    root.join("data").join("state").join("simulator_last.json")
+}
+
+/// Match-level simulation SSOT (`data/state/match_sim_last.json`, match_sim_v2).
+pub fn match_sim_last_json(root: &Path) -> PathBuf {
+    root.join("data").join("state").join("match_sim_last.json")
+}
+
 pub fn edges_summary_md(root: &Path) -> PathBuf {
     root.join("data").join("state").join("edges_summary.md")
 }
@@ -245,15 +260,11 @@ pub fn edges_jsonl(root: &Path) -> PathBuf {
 }
 
 pub fn decisions_jsonl(root: &Path) -> PathBuf {
-    root.join("data")
-        .join("state")
-        .join("bet_decisions.jsonl")
+    root.join("data").join("state").join("bet_decisions.jsonl")
 }
 
 pub fn evidence_links_jsonl(root: &Path) -> PathBuf {
-    root.join("data")
-        .join("state")
-        .join("evidence_links.jsonl")
+    root.join("data").join("state").join("evidence_links.jsonl")
 }
 
 pub fn calibration_jsonl(root: &Path) -> PathBuf {
@@ -302,7 +313,7 @@ pub fn bankroll_plan_md(root: &Path) -> PathBuf {
     root.join("docs").join("BANKROLL_PLAN.md")
 }
 
-/// True when the folder looks like an nt-betting-tracker root.
+/// True when the folder looks like an nt-betting-export (or tracker) root.
 pub fn looks_like_nt_repo(root: &Path) -> bool {
     root.join("config.yaml").is_file()
         && (root.join("data").join("bets.csv").is_file()

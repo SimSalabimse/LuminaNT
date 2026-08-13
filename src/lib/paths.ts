@@ -91,3 +91,101 @@ export function formatPathDisplay(
   if (!path) return "";
   return truncatePathMiddle(collapseDuplicateTrailingSegment(path), maxLen);
 }
+
+/** Drop Win32 verbatim prefixes so `\\?\C:\…` compares as `C:\…`. */
+export function stripWinVerbatimPrefix(path: string): string {
+  const p = (path || "").trim();
+  if (!p) return p;
+  if (/^\\\\\?\\UNC\\/i.test(p)) {
+    return "\\\\" + p.slice("\\\\?\\UNC\\".length);
+  }
+  if (p.startsWith("\\\\?\\")) {
+    return p.slice(4);
+  }
+  const fwd = p.replace(/\\/g, "/");
+  if (/^\/\/\?\/UNC\//i.test(fwd)) {
+    return "//" + fwd.slice("//?/UNC/".length);
+  }
+  if (fwd.startsWith("//?/")) {
+    return fwd.slice(4);
+  }
+  return p;
+}
+
+export function isAbsoluteFsPath(path: string): boolean {
+  const p = stripWinVerbatimPrefix(path);
+  if (!p) return false;
+  if (/^[A-Za-z]:[\\/]/.test(p)) return true;
+  if (p.startsWith("\\\\")) return true;
+  if (p.startsWith("/")) return true;
+  return false;
+}
+
+function lexNormalizeAbs(path: string): string | null {
+  const raw = stripWinVerbatimPrefix(path || "").replace(/\\/g, "/");
+  const winDrive = raw.match(/^([A-Za-z]:)(\/.*)?$/);
+  const unc = raw.startsWith("//");
+  const segs = raw.split("/").filter((s) => s !== "" && s !== ".");
+  const out: string[] = [];
+  if (winDrive) {
+    out.push(winDrive[1]);
+    const rest = (winDrive[2] || "").split("/").filter((s) => s && s !== ".");
+    for (const s of rest) {
+      if (s === "..") {
+        if (out.length <= 1) return null;
+        out.pop();
+        continue;
+      }
+      out.push(s);
+    }
+    return out.length === 1 ? `${out[0]}/` : out.join("/");
+  }
+  for (const s of segs) {
+    if (s === "..") {
+      if (out.length === 0) return null;
+      out.pop();
+      continue;
+    }
+    out.push(s);
+  }
+  if (unc) return "//" + out.join("/");
+  return "/" + out.join("/");
+}
+
+function isUnderRootNorm(path: string, root: string): boolean {
+  const p = path.toLowerCase();
+  const r = root.toLowerCase().replace(/\/+$/, "");
+  const rootCmp = r.endsWith(":") ? `${r}/` : r;
+  return p === rootCmp || p === r || p.startsWith(`${r}/`);
+}
+
+/**
+ * Join `userPath` onto `root` and reject escape. Display/open only.
+ * Virtual roots like `(demo mode)` yield null.
+ */
+export function resolveUnderRepoRoot(
+  root: string,
+  userPath: string
+): string | null {
+  const r = stripWinVerbatimPrefix((root || "").trim());
+  const u = stripWinVerbatimPrefix((userPath || "").trim());
+  if (!r || !u) return null;
+  if (r.startsWith("(")) return null;
+
+  const rootNorm = lexNormalizeAbs(
+    isAbsoluteFsPath(r) ? r : `/${r.replace(/^\/+/, "")}`
+  );
+  if (!rootNorm) return null;
+
+  const joined = isAbsoluteFsPath(u)
+    ? u
+    : `${rootNorm.replace(/\/+$/, "")}/${u.replace(/^[/\\]+/, "")}`;
+  const cand = lexNormalizeAbs(joined);
+  if (!cand) return null;
+  if (!isUnderRootNorm(cand, rootNorm)) return null;
+
+  if (root.includes("\\") && !root.includes("/")) {
+    return cand.replace(/\//g, "\\");
+  }
+  return cand;
+}

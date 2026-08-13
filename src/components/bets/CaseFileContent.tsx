@@ -581,9 +581,9 @@ export function CaseFileContent({ bet }: { bet: Bet }) {
             size="sm"
             variant="outline"
             className="h-9"
-            onClick={() => setView("shortlist")}
+            onClick={() => setView("dashboard")}
           >
-            Shortlist
+            Today
           </Button>
           {dossier.evidenceFile && (
             <FileLink

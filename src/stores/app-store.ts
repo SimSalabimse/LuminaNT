@@ -8,6 +8,7 @@ import {
 } from "@/lib/aiModels";
 import {
   defaultViewForWorkspace,
+  normalizeDestinationView,
   type FilterScope,
   type WorkspaceId,
   workspaceOfView,
@@ -27,6 +28,10 @@ const defaultSettings: AppSettings = {
   /** D18 — opt-in; off by default */
   notifyCoverageCritical: false,
   notifyStaleRisk: false,
+  /** Phase 1: sidebar is primary nav; top tabs off by default */
+  showTopWorkspaceTabs: false,
+  /** Phase 1: Agent demoted — not a peer of Shortlist unless opted in */
+  agentEnabled: false,
 };
 
 /** D20: keep provider/model pair on the closed allowlist. */
@@ -76,13 +81,15 @@ interface AppStore {
   commandPaletteOpen: boolean;
   setCommandPaletteOpen: (v: boolean) => void;
   toggleCommandPalette: () => void;
+  cliDrawerOpen: boolean;
+  setCliDrawerOpen: (v: boolean) => void;
 }
 
 export const useAppStore = create<AppStore>()(
   persist(
     (set, get) => ({
       view: "dashboard",
-      setView: (view) => set({ view }),
+      setView: (view) => set({ view: normalizeDestinationView(view) }),
       setWorkspace: (w) => {
         const current = get().view;
         if (workspaceOfView(current) === w) return;
@@ -117,6 +124,8 @@ export const useAppStore = create<AppStore>()(
       setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
       toggleCommandPalette: () =>
         set((s) => ({ commandPaletteOpen: !s.commandPaletteOpen })),
+      cliDrawerOpen: false,
+      setCliDrawerOpen: (cliDrawerOpen) => set({ cliDrawerOpen }),
     }),
     {
       name: "luminant-settings",
@@ -140,6 +149,7 @@ export const useAppStore = create<AppStore>()(
           ...current,
           ...p,
           settings,
+          view: normalizeDestinationView((p.view as ViewId) || current.view),
         };
       },
     }

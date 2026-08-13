@@ -83,13 +83,20 @@ export async function collectOdds(): Promise<CommandResult> {
   return invoke<CommandResult>("collect_odds");
 }
 
+/** Reveal a local file in the OS (shell:allow-open). */
+export async function openLocalPath(path: string): Promise<void> {
+  if (!isTauri() || !path.trim()) return;
+  const { open } = await import("@tauri-apps/plugin-shell");
+  await open(path);
+}
+
 export async function pickFolder(): Promise<string | null> {
   if (!isTauri()) return null;
   const { open } = await import("@tauri-apps/plugin-dialog");
   const selected = await open({
     directory: true,
     multiple: false,
-    title: "Select nt-betting-tracker root folder",
+    title: "Select nt-betting-export root folder",
   });
   if (!selected || Array.isArray(selected)) return null;
   return selected;

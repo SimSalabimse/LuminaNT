@@ -2,18 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   BarChart3,
-  Bot,
+  BookOpen,
   Crosshair,
   Dices,
-  FileSearch,
-  GraduationCap,
   Keyboard,
   LayoutDashboard,
   RefreshCw,
   Search,
   Settings,
-  Table2,
-  Workflow,
+  Terminal,
 } from "lucide-react";
 import { useAppStore } from "@/stores/app-store";
 import { useDataStore } from "@/stores/data-store";
@@ -37,11 +34,22 @@ export function CommandPalette() {
   const setOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const setView = useAppStore((s) => s.setView);
   const toggleHelp = useAppStore((s) => s.toggleHelp);
+  const setCliDrawerOpen = useAppStore((s) => s.setCliDrawerOpen);
   const settings = useAppStore((s) => s.settings);
   const refresh = useDataStore((s) => s.refresh);
   const clearForensic = useDataStore((s) => s.clearForensic);
+  const bets = useDataStore((s) => s.bets);
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
+
+  const pending = useMemo(
+    () =>
+      bets.filter((b) => {
+        const r = String(b.result || "").toLowerCase().replace(/\s|_/g, "");
+        return r === "pending";
+      }),
+    [bets]
+  );
 
   const cmds: Cmd[] = useMemo(() => {
     const go = (v: ViewId) => () => {
@@ -49,18 +57,36 @@ export function CommandPalette() {
       setOpen(false);
     };
     return [
-      { id: "d", label: "Desk", hint: "Risk · pending · pulse", icon: LayoutDashboard, keys: "1", run: go("dashboard"), group: "Navigate" },
-      { id: "p", label: "Analyze · Performance", hint: "Charts & drill", icon: BarChart3, keys: "2", run: go("performance"), group: "Navigate" },
-      { id: "c", label: "Analyze · Calibration", hint: "p_model reliability", icon: Crosshair, keys: "3", run: go("calibration"), group: "Navigate" },
-      { id: "b", label: "Ledger", hint: "Blotter & Case File", icon: Table2, keys: "4", run: go("bets"), group: "Navigate" },
-      { id: "l", label: "Research · Learnings", hint: "Multipliers · drill", icon: GraduationCap, keys: "5", run: go("learnings"), group: "Navigate" },
-      { id: "o", label: "Odds", hint: "NT Oddsen board", icon: Dices, keys: "6", run: go("odds"), group: "Navigate" },
-      { id: "w", label: "Ops", hint: "CLI · place slips", icon: Workflow, keys: "7", run: go("workflow"), group: "Navigate" },
-      { id: "e", label: "Research · Evidence", hint: "Packs · edges", icon: FileSearch, keys: "8", run: go("evidence"), group: "Navigate" },
-      { id: "a", label: "Research · Agent", hint: "AI analysis", icon: Bot, keys: "9", run: go("agent"), group: "Navigate" },
+      { id: "d", label: "Today", hint: "Desk-run pulse", icon: LayoutDashboard, keys: "1", run: go("dashboard"), group: "Navigate" },
+      { id: "b", label: "Book", hint: "Ledger · case files", icon: BookOpen, keys: "2", run: go("bets"), group: "Navigate" },
+      { id: "o", label: "Odds", hint: "This-run collection", icon: Dices, keys: "3", run: go("odds"), group: "Navigate" },
+      { id: "r", label: "Review", hint: "Performance default", icon: BarChart3, keys: "4", run: go("performance"), group: "Navigate" },
       { id: "s", label: "Settings", icon: Settings, keys: "0", run: go("settings"), group: "Navigate" },
+      ...pending.map((b) => ({
+        id: `ack-${b.bet_id}`,
+        label: `Place-ack ${b.bet_id}`,
+        hint: b.match,
+        icon: LayoutDashboard,
+        keys: "",
+        run: () => {
+          setView("dashboard");
+          setOpen(false);
+        },
+        group: "Place-ack",
+      })),
       {
-        id: "r",
+        id: "cli",
+        label: "Open CLI drawer",
+        icon: Terminal,
+        keys: "",
+        run: () => {
+          setCliDrawerOpen(true);
+          setOpen(false);
+        },
+        group: "Actions",
+      },
+      {
+        id: "ref",
         label: "Refresh data",
         hint: "Reload ledger + state",
         icon: RefreshCw,
@@ -94,7 +120,16 @@ export function CommandPalette() {
         group: "Actions",
       },
     ];
-  }, [setView, setOpen, refresh, settings.demoMode, clearForensic, toggleHelp]);
+  }, [
+    setView,
+    setOpen,
+    refresh,
+    settings.demoMode,
+    clearForensic,
+    toggleHelp,
+    setCliDrawerOpen,
+    pending,
+  ]);
 
   const filtered = useMemo(() => {
     const qq = q.trim().toLowerCase();
@@ -143,19 +178,20 @@ export function CommandPalette() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
+          transition={{ duration: 0.15 }}
         >
           <button
             type="button"
-            className="absolute inset-0 bg-background/75 backdrop-blur-md"
+            className="absolute inset-0 bg-background/75"
             aria-label="Close command palette"
             onClick={() => setOpen(false)}
           />
           <motion.div
-            initial={{ opacity: 0, y: 16, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.97 }}
-            transition={{ type: "spring", stiffness: 400, damping: 28 }}
-            className="relative w-full max-w-lg glass-strong rounded-3xl shadow-glass-lg border-primary/25 overflow-hidden holo-border"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.15 }}
+            className="relative w-full max-w-lg glass-strong rounded-[10px] shadow-glass-lg border-primary/25 overflow-hidden"
           >
             <div className="flex items-center gap-3 px-4 py-3.5 border-b border-white/[0.06]">
               <Search className="h-4 w-4 text-primary shrink-0" />
@@ -163,7 +199,7 @@ export function CommandPalette() {
                 autoFocus
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Jump to view, refresh, clear forensic…"
+                placeholder="Jump to Today, Book, Odds, Review, place-ack…"
                 className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60"
               />
               <Kbd>Esc</Kbd>
@@ -183,9 +219,9 @@ export function CommandPalette() {
                     onClick={() => c.run()}
                     onMouseEnter={() => setActive(i)}
                     className={cn(
-                      "w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors",
+                      "w-full flex items-center gap-3 rounded-[6px] px-3 py-2.5 text-left text-sm transition-colors",
                       i === active
-                        ? "bg-primary/15 text-primary nav-active-glow"
+                        ? "bg-primary/15 text-primary"
                         : "text-muted-foreground hover:bg-white/[0.04] hover:text-foreground"
                     )}
                   >

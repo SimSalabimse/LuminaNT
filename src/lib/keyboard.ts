@@ -8,29 +8,21 @@ import { isTauri } from "@/lib/tauri";
 
 const VIEW_KEYS: Record<string, ViewId> = {
   "1": "dashboard",
-  "2": "performance",
-  "3": "calibration",
-  "4": "bets",
-  "5": "shortlist",
-  "6": "odds",
-  "7": "capital",
-  "8": "workflow",
-  "9": "evidence",
+  "2": "bets",
+  "3": "odds",
+  "4": "performance",
   "0": "settings",
 };
 
 const GO_MAP: Record<string, ViewId> = {
   d: "dashboard",
-  p: "performance",
-  c: "capital",
+  t: "dashboard",
   b: "bets",
   o: "odds",
-  l: "learnings",
-  w: "workflow",
-  e: "evidence",
-  a: "agent",
-  s: "shortlist",
+  r: "performance",
+  p: "performance",
   k: "settings",
+  s: "settings",
 };
 
 let goPending = false;
@@ -49,14 +41,12 @@ export function attachGlobalKeyboard(): () => void {
     const app = useAppStore.getState();
     const data = useDataStore.getState();
 
-    // Command palette — works from almost anywhere
     if ((e.key === "k" || e.key === "K") && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       app.toggleCommandPalette();
       return;
     }
 
-    // Help toggle works even in inputs when combined with shift+?
     if (e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       if (!isTypingTarget(e.target) || e.shiftKey) {
         e.preventDefault();
@@ -65,10 +55,13 @@ export function attachGlobalKeyboard(): () => void {
       }
     }
 
-    // Esc: palette → help → forensic → bet
     if (e.key === "Escape") {
       if (app.commandPaletteOpen) {
         app.setCommandPaletteOpen(false);
+        return;
+      }
+      if (app.cliDrawerOpen) {
+        app.setCliDrawerOpen(false);
         return;
       }
       if (app.helpOpen) {
@@ -93,7 +86,6 @@ export function attachGlobalKeyboard(): () => void {
 
     if (isTypingTarget(e.target)) return;
 
-    // Refresh
     if ((e.key === "r" || e.key === "R") && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       data.refresh({
@@ -102,7 +94,6 @@ export function attachGlobalKeyboard(): () => void {
       return;
     }
 
-    // Focus search — Odds if already there, else Ledger
     if (e.key === "/" && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       const onOdds = app.view === "odds";
@@ -118,7 +109,6 @@ export function attachGlobalKeyboard(): () => void {
       return;
     }
 
-    // Chord: g then letter
     if (goPending) {
       goPending = false;
       if (goTimer) clearTimeout(goTimer);
@@ -139,14 +129,12 @@ export function attachGlobalKeyboard(): () => void {
       return;
     }
 
-    // Number pad nav
     if (!e.ctrlKey && !e.metaKey && !e.altKey && VIEW_KEYS[e.key]) {
       e.preventDefault();
       app.setView(VIEW_KEYS[e.key]);
       return;
     }
 
-    // Comma → settings (legacy)
     if (e.key === ",") {
       e.preventDefault();
       app.setView("settings");

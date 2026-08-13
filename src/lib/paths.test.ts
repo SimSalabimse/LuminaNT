@@ -3,6 +3,7 @@ import {
   collapseDuplicateTrailingSegment,
   formatPathDisplay,
   formatRepoPathLabel,
+  resolveUnderRepoRoot,
   SETTINGS_PATH_DISPLAY_MAX_LEN,
   truncatePathMiddle,
 } from "./paths";
@@ -138,5 +139,47 @@ describe("formatPathDisplay", () => {
     expect(SETTINGS_PATH_DISPLAY_MAX_LEN).toBe(56);
     const long = "x".repeat(80);
     expect(formatPathDisplay(long).length).toBe(56);
+  });
+});
+
+describe("resolveUnderRepoRoot", () => {
+  it("joins a relative path onto the repo root", () => {
+    expect(
+      resolveUnderRepoRoot(
+        "C:\\Users\\Sander\\export",
+        "outbox\\coverage_ledger.json"
+      )
+    ).toBe("C:\\Users\\Sander\\export\\outbox\\coverage_ledger.json");
+  });
+
+  it("strips Windows verbatim prefixes before the under-root check", () => {
+    expect(
+      resolveUnderRepoRoot("C:\\export", "\\\\?\\C:\\export\\outbox\\x.json")
+    ).toBe("C:\\export\\outbox\\x.json");
+    expect(
+      resolveUnderRepoRoot("\\\\?\\C:\\export", "outbox\\x.json")
+    ).toBe("C:\\export\\outbox\\x.json");
+  });
+
+  it("accepts an absolute path still under the root", () => {
+    expect(
+      resolveUnderRepoRoot(
+        "C:\\Users\\Sander\\export",
+        "C:\\Users\\Sander\\export\\outbox\\x.json"
+      )
+    ).toBe("C:\\Users\\Sander\\export\\outbox\\x.json");
+  });
+
+  it("rejects escape and virtual/demo roots", () => {
+    expect(
+      resolveUnderRepoRoot(
+        "C:\\Users\\Sander\\export",
+        "C:\\Windows\\x.json"
+      )
+    ).toBeNull();
+    expect(
+      resolveUnderRepoRoot("C:\\Users\\Sander\\export", "..\\outside.txt")
+    ).toBeNull();
+    expect(resolveUnderRepoRoot("(demo mode)", "demo-data/x.json")).toBeNull();
   });
 });

@@ -1,47 +1,35 @@
 /**
- * Empty-slip taxonomy — process miss vs honest no-edge.
- *
- * Deep-packs SSOT is `shortlist_with_deep_n` only (count of shortlist rows
- * with researched/deep notes). Do **not** gate on bare `deep_n` (total packs
- * in health payload can diverge from shortlist coverage).
- *
- * Coverage Health file is SSOT (classic_skills on export bridge, or engine when
- * present). This helper only classifies for UX copy — never invents metrics.
- *
- * Loader: Tauri `load_snapshot` reads `data/state/coverage_health.json` into
- * `snapshot.coverage_health`. Missing/empty payload → `coverage_unavailable`
- * fail-closed (do not claim measured zero packs).
+ * Empty-slip taxonomy — coverage ledger + PLACE_THESE, not FEH shortlist.
+ * Celebrate only honest_empty (file finished, 0 survivors).
  */
-import type { CoverageHealth, ViewId } from "@/types";
+import type { CoverageHealth, CoverageLedger, ViewId } from "@/types";
+import {
+  isCoverageLedgerLoaded,
+  parseCoverageLedger,
+} from "@/lib/coverageLedger";
 
 export type EmptySlipKind =
   | "has_picks"
   | "process_miss"
-  | "process_miss_soft"
-  | "no_research"
   | "coverage_unavailable"
-  | "honest_no_edge";
+  | "honest_empty"
+  | "waveL_empty";
 
 export type EmptySlipInput = {
   /** PLACE_THESE has no place rows / NO BETS */
   placeEmpty: boolean;
-  /** coverage_health.level */
-  level: string;
-  /** coverage_health.empty_slip_risk */
-  empty_slip_risk: boolean;
-  /**
-   * coverage_health.shortlist_with_deep_n — SSOT for “deep packs on shortlist”.
-   * Missing / non-finite → treat as 0 for the numeric gate.
-   */
-  shortlist_with_deep_n: number;
-  /** Display context — shortlist size when present */
-  shortlist_n?: number;
-  /**
-   * True when a real coverage_health payload is present (has level /
-   * shortlist_with_deep_n / flags). False when snapshot field is null,
-   * undefined, or empty `{}` from an unwired loader.
-   */
+  /** Real coverage ledger payload present */
   coverageLoaded: boolean;
+  coverage_complete?: boolean | null;
+  n_unfinished?: number | null;
+  full_coverage_empty?: boolean | null;
+  n_survivors?: number | null;
+  waveL_empty?: boolean | null;
+  wave2_should_run?: boolean | null;
+  wave2_ran?: boolean | null;
+  rescan_should_run?: boolean | null;
+  rescan_ran?: boolean | null;
+  n_logged_u?: number | null;
 };
 
 export type EmptySlipCta = {
@@ -51,7 +39,6 @@ export type EmptySlipCta = {
 
 export type EmptySlipResult = {
   kind: EmptySlipKind;
-  /** Celebrate empty slip only for honest_no_edge */
   isSuccess: boolean;
   title: string;
   detail: string;
@@ -59,136 +46,103 @@ export type EmptySlipResult = {
   secondaryCta?: EmptySlipCta;
 };
 
-function hasDeepPacks(n: number): boolean {
-  return Number(n) > 0;
+function waveSkipped(input: EmptySlipInput): boolean {
+  return input.wave2_should_run === true && input.wave2_ran !== true;
 }
 
-function normDeepN(n: unknown): number {
-  const v = Number(n);
-  if (!Number.isFinite(v) || v < 0) return 0;
-  return v;
+function rescanSkipped(input: EmptySlipInput): boolean {
+  return input.rescan_should_run === true && input.rescan_ran !== true;
 }
 
-function normLevel(level: unknown): string {
-  return String(level ?? "")
-    .trim()
-    .toLowerCase();
+function unfinished(input: EmptySlipInput): boolean {
+  if (input.coverage_complete === false) return true;
+  if (input.n_unfinished != null && input.n_unfinished > 0) return true;
+  if (waveSkipped(input) || rescanSkipped(input)) return true;
+  return false;
 }
 
-function countSuffix(input: EmptySlipInput): string {
-  const parts: string[] = [];
-  if (input.coverageLoaded) {
-    parts.push(`shortlist_with_deep_n=${input.shortlist_with_deep_n}`);
-    if (input.shortlist_n != null) {
-      parts.push(`shortlist_n=${input.shortlist_n}`);
-    }
-  }
-  return parts.length ? ` (${parts.join(", ")})` : "";
-}
-
-/**
- * Classify empty-slip UX from place-slip emptiness + Coverage Health fields.
- *
- * Decision table (placeEmpty gate first):
- * | placeEmpty | level / flags                         | shortlist_with_deep_n | kind                  |
- * |------------|---------------------------------------|-----------------------|-----------------------|
- * | false      | any                                   | any                   | has_picks             |
- * | true       | critical OR empty_slip_risk           | any                   | process_miss          |
- * | true       | warn                                  | any                   | process_miss_soft     |
- * | true       | coverage not loaded                   | any                   | coverage_unavailable  |
- * | true       | ok (or other non-warn/critical)       | ≤ 0                   | no_research           |
- * | true       | ok                                    | ≥ 1                   | honest_no_edge        |
- * | true       | non-ok / unknown (not warn/critical)  | ≥ 1                   | process_miss_soft     |
- */
+/** Fail-closed unless the coverage ledger says the file is finished and empty. */
 export function classifyEmptySlip(input: EmptySlipInput): EmptySlipResult {
   const placeEmpty = Boolean(input.placeEmpty);
-  const level = normLevel(input.level);
-  const emptySlipRisk = Boolean(input.empty_slip_risk);
-  const deepN = normDeepN(input.shortlist_with_deep_n);
-  const counts = countSuffix(input);
 
   if (!placeEmpty) {
     return {
       kind: "has_picks",
       isSuccess: false,
       title: "Place slip has picks",
-      detail: "Shortlist cards ready — place on NT then place-ack.",
-      primaryCta: { label: "Open Shortlist", view: "shortlist" },
+      detail: "PLACE_THESE has rows — place on NT, then place-ack.",
+      primaryCta: { label: "Open Today", view: "dashboard" },
     };
   }
 
-  // Critical / empty_slip_risk always process miss — never celebrate empty
-  if (level === "critical" || emptySlipRisk) {
-    return {
-      kind: "process_miss",
-      isSuccess: false,
-      title: "Process miss — under-researched mid-price",
-      detail: `Coverage critical or empty-slip risk flag. Finish /desk-run Stage 1–2 with real sources= on survivable prices before PLACE_THESE. Do not treat this empty board as discipline.${counts}`,
-      primaryCta: { label: "Open Ops (Board first)", view: "workflow" },
-      secondaryCta: { label: "Evidence packs", view: "evidence" },
-    };
-  }
-
-  if (level === "warn") {
-    return {
-      kind: "process_miss_soft",
-      isSuccess: false,
-      title: "Coverage thin — do not treat as success",
-      detail: `Coverage health is warn. Prefer desk-run research + more mid-band sources= notes over celebrating an empty slip.${counts}`,
-      primaryCta: { label: "Open Ops (Board)", view: "workflow" },
-      secondaryCta: { label: "More deep packs", view: "evidence" },
-    };
-  }
-
-  // Missing / empty coverage payload — fail closed without claiming measured zero
   if (!input.coverageLoaded) {
     return {
       kind: "coverage_unavailable",
       isSuccess: false,
-      title: "No coverage signal yet",
+      title: "No coverage ledger yet",
       detail:
-        "Coverage Health is not on this snapshot yet. Fail-closed: empty is not success until desk-run / refresh writes classic_skills health.",
-      primaryCta: { label: "Open Ops (Board first)", view: "workflow" },
-      secondaryCta: { label: "Evidence packs", view: "evidence" },
+        "No coverage_ledger on this snapshot. Fail-closed: empty is not success until /desk-run writes the ledger.",
+      primaryCta: { label: "Open Today", view: "dashboard" },
+      secondaryCta: { label: "Open Odds", view: "odds" },
     };
   }
 
-  // Zero shortlist deep packs → no_research (SSOT: shortlist_with_deep_n, not deep_n)
-  if (!hasDeepPacks(deepN)) {
+  if (unfinished(input)) {
+    const n =
+      input.n_unfinished != null && Number.isFinite(input.n_unfinished)
+        ? ` n_unfinished=${input.n_unfinished}.`
+        : "";
     return {
-      kind: "no_research",
+      kind: "process_miss",
       isSuccess: false,
-      title: "Blocked — zero researched shortlist rows",
-      detail: `No shortlist rows carry researched notes/packs${counts || " (shortlist_with_deep_n = 0)"}. Run /desk-run Stage 1–2 research first — Ops Recommend does not invent picks; bare PLACE without research is a process failure.`,
-      primaryCta: { label: "Open Ops (Board first)", view: "workflow" },
-      secondaryCta: { label: "Evidence packs", view: "evidence" },
+      title: "Coverage unfinished",
+      detail: `Desk-run file is not finished.${n} Empty slip is not success.`,
+      primaryCta: { label: "Open Today", view: "dashboard" },
+      secondaryCta: { label: "Open Odds", view: "odds" },
     };
   }
 
-  // Honest no-edge only when coverage ok + deep packs present on shortlist
-  if (level === "ok") {
+  if (input.waveL_empty === true && (input.n_logged_u ?? 0) > 0) {
     return {
-      kind: "honest_no_edge",
-      isSuccess: true,
-      title: "Empty slip is success — no edge after research",
-      detail: `Coverage healthy and shortlist research present${counts}; skills/desk-run found nothing that clears the bar. Wait for the next odds dump.`,
-      primaryCta: { label: "Next odds", view: "odds" },
-      secondaryCta: { label: "Ops / status", view: "workflow" },
+      kind: "waveL_empty",
+      isSuccess: false,
+      title: "L empty after a real pass",
+      detail:
+        "Wave L completed empty after U logged. Neutral — not a failed night.",
+      primaryCta: { label: "Open Today", view: "dashboard" },
+      secondaryCta: { label: "Next odds", view: "odds" },
     };
   }
 
-  // Unknown / non-ok level with deep packs — never celebrate
+  const finishedEmpty =
+    input.coverage_complete === true &&
+    (input.full_coverage_empty === true ||
+      (input.n_survivors != null && input.n_survivors === 0));
+
+  if (finishedEmpty) {
+    return {
+      kind: "honest_empty",
+      isSuccess: true,
+      title: "File finished, 0 survivors",
+      detail:
+        "Coverage complete and the pipeline is honestly empty. Not a failed night.",
+      primaryCta: { label: "Next odds", view: "odds" },
+      secondaryCta: { label: "Open Today", view: "dashboard" },
+    };
+  }
+
   return {
-    kind: "process_miss_soft",
+    kind: "process_miss",
     isSuccess: false,
-    title: "Coverage unknown — do not treat empty as success",
-    detail: `Research notes exist but coverage level is not ok. Confirm Coverage Health / Board before PLACE_THESE.${counts}`,
-    primaryCta: { label: "Open Ops (Board)", view: "workflow" },
-    secondaryCta: { label: "Evidence packs", view: "evidence" },
+    title: "Coverage unfinished",
+    detail:
+      "Empty slip without a finished honest-empty ledger. Do not treat as discipline.",
+    primaryCta: { label: "Open Today", view: "dashboard" },
+    secondaryCta: { label: "Open Odds", view: "odds" },
   };
 }
 
-/** True when payload carries a real Coverage Health signal (not null / {}). */
+/** True when payload carries a real Coverage Health signal (optional chip). */
 export function isCoverageHealthLoaded(
   coverage: CoverageHealth | Record<string, unknown> | null | undefined
 ): boolean {
@@ -204,22 +158,27 @@ export function isCoverageHealthLoaded(
   );
 }
 
-/** Build helper input from place emptiness + raw coverage_health payload. */
-export function emptySlipInputFromCoverage(
+/** Build empty-slip input from PLACE_THESE emptiness + coverage ledger. */
+export function emptySlipInputFromLedger(
   placeEmpty: boolean,
-  coverage: CoverageHealth | Record<string, unknown> | null | undefined
+  ledger: CoverageLedger | Record<string, unknown> | null | undefined
 ): EmptySlipInput {
-  const loaded = isCoverageHealthLoaded(coverage);
-  const c = (coverage || {}) as Record<string, unknown>;
+  const loaded = isCoverageLedgerLoaded(ledger);
+  const parsed = parseCoverageLedger(ledger);
   return {
     placeEmpty,
-    level: String(c.level ?? ""),
-    empty_slip_risk: Boolean(c.empty_slip_risk),
-    shortlist_with_deep_n: normDeepN(c.shortlist_with_deep_n),
-    shortlist_n:
-      c.shortlist_n != null && Number.isFinite(Number(c.shortlist_n))
-        ? Number(c.shortlist_n)
-        : undefined,
     coverageLoaded: loaded,
+    coverage_complete: parsed.coverage_complete,
+    n_unfinished: parsed.n_unfinished,
+    full_coverage_empty: parsed.full_coverage_empty,
+    n_survivors: parsed.n_survivors,
+    waveL_empty: parsed.waveL_empty,
+    wave2_should_run: parsed.wave2_should_run,
+    wave2_ran: parsed.wave2_ran,
+    rescan_should_run: parsed.rescan_should_run,
+    rescan_ran: parsed.rescan_ran,
+    n_logged_u: parsed.n_logged_u,
   };
 }
+
+

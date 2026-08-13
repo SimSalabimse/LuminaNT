@@ -23,7 +23,7 @@ export function PageHeader({
     <header className={cn("page-header", className)}>
       <div className="min-w-0 flex items-start gap-3">
         {icon && (
-          <div className="mt-0.5 h-10 w-10 shrink-0 rounded-xl bg-primary/12 border border-primary/20 flex items-center justify-center text-primary">
+          <div className="mt-1 h-11 w-11 shrink-0 rounded-2xl bg-primary/12 border border-primary/20 flex items-center justify-center text-primary shadow-[0_12px_28px_-16px_hsl(var(--primary)/0.8)]">
             {icon}
           </div>
         )}

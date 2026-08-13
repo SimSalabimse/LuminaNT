@@ -15,6 +15,7 @@ import { useDataStore } from "@/stores/data-store";
 import { useAppStore } from "@/stores/app-store";
 import { useScopeBets } from "@/hooks/use-tracker-data";
 import { uniqueValues } from "@/lib/parse-bets";
+import { canonicalMarketFilterOptions } from "@/lib/familyPerformance";
 import { BetDetailModal } from "@/components/bets/BetDetailModal";
 import { CaseFileContent } from "@/components/bets/CaseFileContent";
 import type { Bet } from "@/types";
@@ -335,8 +336,10 @@ export function BetsExplorer() {
     (s) => s || "(empty)"
   );
   const bandOpts = uniqueValues(allBets, "odds_band").map((s) => s || "(empty)");
-  const marketOpts = uniqueValues(allBets, "market_type").map(
-    (s) => s || "(empty)"
+  // Canonical family labels (group raw NT market_type string duplicates)
+  const marketOpts = useMemo(
+    () => canonicalMarketFilterOptions(allBets),
+    [allBets]
   );
 
   const showDock = wide && !!selected;
@@ -355,7 +358,7 @@ export function BetsExplorer() {
             <Table2 className="h-4.5 w-4.5" />
           </div>
           <div>
-            <h1 className="page-title !text-xl md:!text-2xl">Ledger</h1>
+            <h1 className="page-title !text-xl md:!text-2xl">Book</h1>
             <p className="text-xs text-muted-foreground mt-0.5">
               {scoped.length} of {allBets.length} bets
               {filterScope === "filtered" ? (

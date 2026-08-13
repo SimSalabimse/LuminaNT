@@ -1,5 +1,6 @@
 /**
  * PR12: settlement-day forensic drill + chart day axis coherence.
+ * Phase 1 PR-B: periodWindows uses Europe/Oslo settlement axis.
  */
 import { describe, expect, it } from "vitest";
 import type { Bet } from "@/types";
@@ -14,7 +15,12 @@ import {
   filterBets,
   emptyFilters,
   DEFAULT_ERA_START,
+  periodWindows,
+  addCalendarDays,
+  missingSettlementTimestamp,
+  computeMetrics,
 } from "./analytics";
+import { isSettled } from "./utils";
 
 function bet(partial: Partial<Bet> & Pick<Bet, "bet_id" | "date" | "result">): Bet {
   return {
@@ -191,5 +197,97 @@ describe("eraDayIndex + edgeDecaySeries (bankroll era days)", () => {
     expect(series[1].n).toBe(1);
     expect(series[1].pl).toBe(10);
     expect(series[1].roi).toBe(0.5); // 10/20
+  });
+});
+
+describe("periodWindows (Europe/Oslo settlement axis)", () => {
+  it("builds last-N and prior-N from a fixed end day", () => {
+    const w = periodWindows(14, { now: "2026-08-06" });
+    expect(w.aTo).toBe("2026-08-06");
+    expect(w.aFrom).toBe(addCalendarDays("2026-08-06", -13));
+    expect(w.bTo).toBe(addCalendarDays(w.aFrom, -1));
+    expect(w.bFrom).toBe(addCalendarDays(w.bTo, -13));
+  });
+
+  it("includes Oslo-dated settles in last 14d (N > 0)", () => {
+    // Freeze “today” so the fixture is stable regardless of wall clock
+    const today = "2026-08-06";
+    const w = periodWindows(14, { now: today });
+
+    const book: Bet[] = [
+      bet({
+        bet_id: "oslo-recent",
+        // Match was earlier; settlement updated_at lands in last 14d Oslo
+        date: "2026-07-20",
+        result: "Win",
+        p_l_nok: 12,
+        // 2026-08-01 evening UTC → still 2026-08-01 or 02 Oslo (within window)
+        updated_at: "2026-08-01T18:00:00Z",
+      }),
+      bet({
+        bet_id: "oslo-midnight-edge",
+        date: "2026-07-28",
+        result: "Loss",
+        p_l_nok: -8,
+        // 23:30 UTC 2026-08-05 → 01:30 Oslo 2026-08-06 (inside last 14d)
+        updated_at: "2026-08-05T23:30:00Z",
+      }),
+      bet({
+        bet_id: "old-settle",
+        date: "2026-06-01",
+        result: "Win",
+        p_l_nok: 5,
+        updated_at: "2026-06-02T12:00:00Z",
+      }),
+      bet({
+        bet_id: "pending",
+        date: "2026-08-05",
+        result: "Pending",
+        p_l_nok: 0,
+        updated_at: "2026-08-05T10:00:00Z",
+      }),
+    ];
+
+    const inWin = (b: Bet, from: string, to: string) => {
+      const d = betCalendarDay(b, "settlement");
+      return !!d && d >= from && d <= to;
+    };
+
+    const last14 = book.filter((b) => inWin(b, w.aFrom, w.aTo));
+    const settledLast14 = last14.filter((b) => isSettled(b.result));
+    expect(settledLast14.map((b) => b.bet_id).sort()).toEqual([
+      "oslo-midnight-edge",
+      "oslo-recent",
+    ]);
+    expect(settledLast14.length).toBeGreaterThan(0);
+
+    const metrics = computeMetrics(last14, 500);
+    expect(metrics.settledCount).toBe(2);
+    expect(metrics.totalPl).toBe(4); // 12 - 8
+  });
+
+  it("flags missing updated_at for match-date fallback note", () => {
+    expect(missingSettlementTimestamp({ updated_at: "" })).toBe(true);
+    expect(missingSettlementTimestamp({ updated_at: "not-a-date" })).toBe(true);
+    expect(
+      missingSettlementTimestamp({ updated_at: "2026-08-01T12:00:00Z" })
+    ).toBe(false);
+  });
+
+  it("period compare uses settlement day not match date alone", () => {
+    const w = periodWindows(14, { now: "2026-08-06" });
+    // Match date outside window, settlement inside
+    const b = bet({
+      bet_id: "lag",
+      date: "2026-07-01",
+      result: "Win",
+      updated_at: "2026-08-03T15:00:00Z",
+    });
+    expect(betCalendarDay(b, "match")).toBe("2026-07-01");
+    expect(betCalendarDay(b, "settlement")).toBe("2026-08-03");
+    expect(betCalendarDay(b, "settlement") >= w.aFrom).toBe(true);
+    expect(betCalendarDay(b, "settlement") <= w.aTo).toBe(true);
+    // Match-date filter would wrongly exclude
+    expect(b.date >= w.aFrom && b.date <= w.aTo).toBe(false);
   });
 });

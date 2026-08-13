@@ -16,6 +16,7 @@ import {
   betCalendarDay,
   periodWindows,
   computeMetrics,
+  missingSettlementTimestamp,
   type EquityDateMode,
 } from "@/lib/analytics";
 import {
@@ -31,6 +32,7 @@ import {
   ROLLING_MIN_N,
 } from "@/lib/charts";
 import { marketFamilyLabel } from "@/lib/markets";
+import { resolveFamilyKey } from "@/lib/familyPerformance";
 import {
   downloadJson,
   downloadText,
@@ -58,7 +60,8 @@ type BreakdownKey =
 
 function dimKey(b: Bet, dim: BreakdownKey): string {
   if (dim === "market_family") {
-    return b.market_family || marketFamilyLabel(b.market_type) || "(empty)";
+    // Prefer notes cat= / selection inference (ExactSets, HUB, …) — not raw Other
+    return resolveFamilyKey(b);
   }
   const v = b[dim as keyof Bet];
   return String(v ?? "").trim() || "(empty)";
@@ -240,7 +243,7 @@ export function PerformancePanel() {
       phase: breakdownBarOption(breakdownBy(settled, "phase"), "roi"),
       grade: breakdownBarOption(breakdownBy(settled, "research_grade"), "pl"),
       market: breakdownBarOption(
-        breakdownBy(settled, (b) => b.market_family || "Other").map((r) => ({
+        breakdownBy(settled, (b) => resolveFamilyKey(b)).map((r) => ({
           ...r,
           key: marketFamilyLabel(r.key),
         })),
@@ -255,7 +258,11 @@ export function PerformancePanel() {
     };
   }, [bets, baseline, dim, dateMode, dateModeLabel]);
 
-  /** Period compare uses the SAME scoped bet set + day axis as charts. */
+  /**
+   * Period compare — same scoped set + day axis as equity/daily charts.
+   * Windows use Europe/Oslo calendar “today” (see periodWindows).
+   * N = settled tickets in window (Pending/ConfirmedPlaced not wins).
+   */
   const compare = useMemo(() => {
     if (!showCompare) return null;
     const w = periodWindows(14);
@@ -267,7 +274,20 @@ export function PerformancePanel() {
     const b = bets.filter((b) => inWin(b, w.bFrom, w.bTo));
     const ma = computeMetrics(a, baseline);
     const mb = computeMetrics(b, baseline);
-    return { w, ma, mb, aN: a.length, bN: b.length };
+    const aSettled = a.filter((x) => isSettled(x.result));
+    const bSettled = b.filter((x) => isSettled(x.result));
+    const usedMatchFallback = [...aSettled, ...bSettled].some((x) =>
+      missingSettlementTimestamp(x)
+    );
+    return {
+      w,
+      ma,
+      mb,
+      aN: aSettled.length,
+      bN: bSettled.length,
+      usedMatchFallback,
+      dateMode,
+    };
   }, [showCompare, bets, baseline, dateMode]);
 
   const exportReport = () => {
@@ -283,7 +303,7 @@ export function PerformancePanel() {
       breakdowns: {
         phase: breakdownBy(bets, "phase"),
         sport: breakdownBy(bets, "sport"),
-        market_family: breakdownBy(bets, (b) => b.market_family || "Other"),
+        market_family: breakdownBy(bets, (b) => resolveFamilyKey(b)),
         odds_band: breakdownBy(bets, "odds_band"),
         research_grade: breakdownBy(bets, "research_grade"),
       },
@@ -421,10 +441,27 @@ export function PerformancePanel() {
 
       {/* Period compare — clearly visible when enabled */}
       {compare && (
-        <div className="panel-tight holo-border grid sm:grid-cols-2 gap-4 text-sm">
+        <div className="panel-tight holo-border space-y-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+            <span>
+              Day axis:{" "}
+              <strong className="text-foreground/80">
+                {compare.dateMode === "settlement"
+                  ? "settlement (Europe/Oslo)"
+                  : "match kickoff"}
+              </strong>
+            </span>
+            {compare.usedMatchFallback && compare.dateMode === "settlement" && (
+              <span className="text-pending">
+                · settlement time missing on some tickets — using match date
+              </span>
+            )}
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <div className="section-label mb-1.5">
-              Last 14d ({compare.w.aFrom} → {compare.w.aTo}) · n={compare.aN}
+              Last 14d ({compare.w.aFrom} → {compare.w.aTo}) · settled n=
+              {compare.aN}
             </div>
             <div className="flex flex-wrap gap-4 text-[13px]">
               <span className={cn("font-semibold tabular-nums", plColor(compare.ma.totalPl))}>
@@ -440,7 +477,8 @@ export function PerformancePanel() {
           </div>
           <div>
             <div className="section-label mb-1.5">
-              Prior 14d ({compare.w.bFrom} → {compare.w.bTo}) · n={compare.bN}
+              Prior 14d ({compare.w.bFrom} → {compare.w.bTo}) · settled n=
+              {compare.bN}
             </div>
             <div className="flex flex-wrap gap-4 text-[13px]">
               <span className={cn("font-semibold tabular-nums", plColor(compare.mb.totalPl))}>
@@ -457,6 +495,7 @@ export function PerformancePanel() {
               Δ P/L {formatNokPlain(compare.ma.totalPl - compare.mb.totalPl)} · Δ ROI{" "}
               {formatPct(compare.ma.roi - compare.mb.roi)}
             </div>
+          </div>
           </div>
         </div>
       )}

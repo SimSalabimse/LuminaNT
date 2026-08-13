@@ -1,0 +1,881 @@
+{
+  "schema": "match_sim_v2",
+  "generated_at": "2026-08-11T20:42:38Z",
+  "advisory": true,
+  "engine": "match_sim_dispatcher_v2",
+  "sport_engines": [
+    "football_dc_v1"
+  ],
+  "n_trials": 1500,
+  "seed": 11,
+  "disclaimer": "Match simulation is not ground truth. Goals markets come from Dixon\u2013Coles scoreline matrices (\u03bb/xG). Corners/cards/player props use separate rate models and are null when data quality is insufficient \u2014 never invented. prior_only goals = league average without FBref/Understat. Portfolio block is secondary (shared scoreline draws).",
+  "n_matches": 1,
+  "n_ok": 1,
+  "n_prior_only": 0,
+  "matches": [
+    {
+      "match_id": "54e4aed37f85",
+      "match": "Bodo/Glimt vs Brann",
+      "home": "Bodo/Glimt",
+      "away": "Brann",
+      "sport": "football",
+      "status": "ok",
+      "engine": "football_dc_v1",
+      "data_quality": "full",
+      "source_quality": "high",
+      "data_sources": [],
+      "adjustments": {
+        "hfa": 1.08,
+        "form_home": 1.0,
+        "form_away": 1.0,
+        "injury_home": 1.0,
+        "injury_away": 1.0,
+        "motivation_home": 1.0,
+        "motivation_away": 1.0,
+        "rest_home": 1.0,
+        "rest_away": 1.0,
+        "injuries": []
+      },
+      "goals": {
+        "lambda_home": 2.204,
+        "lambda_away": 0.9259,
+        "rho": -0.05,
+        "expected_goals_total": 3.1299,
+        "scoreline_matrix": {
+          "0-0": 0.048183,
+          "0-1": 0.036022,
+          "0-2": 0.018742,
+          "0-3": 0.005785,
+          "0-4": 0.001339,
+          "0-5": 0.000248,
+          "0-6": 3.8e-05,
+          "0-7": 5e-06,
+          "0-8": 1e-06,
+          "0-9": 0.0,
+          "1-0": 0.091902,
+          "1-1": 0.093686,
+          "1-2": 0.041308,
+          "1-3": 0.012749,
+          "1-4": 0.002951,
+          "1-5": 0.000547,
+          "1-6": 8.4e-05,
+          "1-7": 1.1e-05,
+          "1-8": 1e-06,
+          "1-9": 0.0,
+          "1-10": 0.0,
+          "2-0": 0.106192,
+          "2-1": 0.098326,
+          "2-2": 0.045521,
+          "2-3": 0.01405,
+          "2-4": 0.003252,
+          "2-5": 0.000602,
+          "2-6": 9.3e-05,
+          "2-7": 1.2e-05,
+          "2-8": 1e-06,
+          "2-9": 0.0,
+          "2-10": 0.0,
+          "3-0": 0.078016,
+          "3-1": 0.072237,
+          "3-2": 0.033443,
+          "3-3": 0.010322,
+          "3-4": 0.002389,
+          "3-5": 0.000442,
+          "3-6": 6.8e-05,
+          "3-7": 9e-06,
+          "3-8": 1e-06,
+          "3-9": 0.0,
+          "4-0": 0.042987,
+          "4-1": 0.039803,
+          "4-2": 0.018427,
+          "4-3": 0.005687,
+          "4-4": 0.001317,
+          "4-5": 0.000244,
+          "4-6": 3.8e-05,
+          "4-7": 5e-06,
+          "4-8": 1e-06,
+          "4-9": 0.0,
+          "5-0": 0.018949,
+          "5-1": 0.017545,
+          "5-2": 0.008123,
+          "5-3": 0.002507,
+          "5-4": 0.00058,
+          "5-5": 0.000107,
+          "5-6": 1.7e-05,
+          "5-7": 2e-06,
+          "5-8": 0.0,
+          "5-9": 0.0,
+          "6-0": 0.00696,
+          "6-1": 0.006445,
+          "6-2": 0.002984,
+          "6-3": 0.000921,
+          "6-4": 0.000213,
+          "6-5": 3.9e-05,
+          "6-6": 6e-06,
+          "6-7": 1e-06,
+          "6-8": 0.0,
+          "7-0": 0.002192,
+          "7-1": 0.002029,
+          "7-2": 0.000939,
+          "7-3": 0.00029,
+          "7-4": 6.7e-05,
+          "7-5": 1.2e-05,
+          "7-6": 2e-06,
+          "7-7": 0.0,
+          "7-8": 0.0,
+          "8-0": 0.000604,
+          "8-1": 0.000559,
+          "8-2": 0.000259,
+          "8-3": 8e-05,
+          "8-4": 1.8e-05,
+          "8-5": 3e-06,
+          "8-6": 1e-06,
+          "8-7": 0.0,
+          "9-0": 0.000148,
+          "9-1": 0.000137,
+          "9-2": 6.3e-05,
+          "9-3": 2e-05,
+          "9-4": 5e-06,
+          "9-5": 1e-06,
+          "9-6": 0.0,
+          "9-7": 0.0,
+          "10-0": 3.3e-05,
+          "10-1": 3e-05,
+          "10-2": 1.4e-05,
+          "10-3": 4e-06,
+          "10-4": 1e-06,
+          "10-5": 0.0,
+          "10-6": 0.0
+        },
+        "scoreline_matrix_grid": [
+          [
+            0.04818317,
+            0.036022,
+            0.01874225,
+            0.00578464,
+            0.00133904,
+            0.00024797,
+            3.827e-05,
+            5.06e-06,
+            5.9e-07,
+            6e-08,
+            1e-08
+          ],
+          [
+            0.09190185,
+            0.09368635,
+            0.04130791,
+            0.01274936,
+            0.00295124,
+            0.00054653,
+            8.434e-05,
+            1.116e-05,
+            1.29e-06,
+            1.3e-07,
+            1e-08
+          ],
+          [
+            0.10619214,
+            0.09832605,
+            0.04552132,
+            0.01404979,
+            0.00325227,
+            0.00060227,
+            9.294e-05,
+            1.229e-05,
+            1.42e-06,
+            1.5e-07,
+            1e-08
+          ],
+          [
+            0.07801582,
+            0.07223687,
+            0.033443,
+            0.01032191,
+            0.00238933,
+            0.00044247,
+            6.828e-05,
+            9.03e-06,
+            1.05e-06,
+            1.1e-07,
+            1e-08
+          ],
+          [
+            0.04298672,
+            0.03980252,
+            0.01842709,
+            0.00568737,
+            0.00131652,
+            0.0002438,
+            3.762e-05,
+            4.98e-06,
+            5.8e-07,
+            6e-08,
+            1e-08
+          ],
+          [
+            0.01894855,
+            0.01754495,
+            0.00812266,
+            0.00250699,
+            0.00058032,
+            0.00010747,
+            1.658e-05,
+            2.19e-06,
+            2.5e-07,
+            3e-08,
+            0.0
+          ],
+          [
+            0.00696043,
+            0.00644484,
+            0.00298372,
+            0.0009209,
+            0.00021317,
+            3.948e-05,
+            6.09e-06,
+            8.1e-07,
+            9e-08,
+            1e-08,
+            0.0
+          ],
+          [
+            0.00219154,
+            0.00202921,
+            0.00093945,
+            0.00028995,
+            6.712e-05,
+            1.243e-05,
+            1.92e-06,
+            2.5e-07,
+            3e-08,
+            0.0,
+            0.0
+          ],
+          [
+            0.00060377,
+            0.00055905,
+            0.00025882,
+            7.988e-05,
+            1.849e-05,
+            3.42e-06,
+            5.3e-07,
+            7e-08,
+            1e-08,
+            0.0,
+            0.0
+          ],
+          [
+            0.00014786,
+            0.0001369,
+            6.338e-05,
+            1.956e-05,
+            4.53e-06,
+            8.4e-07,
+            1.3e-07,
+            2e-08,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            3.259e-05,
+            3.017e-05,
+            1.397e-05,
+            4.31e-06,
+            1e-06,
+            1.8e-07,
+            3e-08,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        "markets": {
+          "1x2": {
+            "home": 0.659797,
+            "draw": 0.199143,
+            "away": 0.14106
+          },
+          "btts": {
+            "yes": 0.541656,
+            "no": 0.458344
+          },
+          "ou_05": {
+            "over": 0.951817,
+            "under": 0.048183
+          },
+          "ou_15": {
+            "over": 0.823893,
+            "under": 0.176107
+          },
+          "ou_25": {
+            "over": 0.605272,
+            "under": 0.394728
+          },
+          "ou_35": {
+            "over": 0.381838,
+            "under": 0.618162
+          },
+          "dnb": {
+            "home": 0.823863,
+            "away": 0.176137
+          },
+          "double_chance": {
+            "1x": 0.85894,
+            "x2": 0.340203,
+            "12": 0.800857
+          },
+          "first_goal": {
+            "home": 0.670247,
+            "away": 0.28157,
+            "none": 0.048183
+          }
+        },
+        "top_scorelines": [
+          {
+            "score": "2-0",
+            "p": 0.10619
+          },
+          {
+            "score": "2-1",
+            "p": 0.09833
+          },
+          {
+            "score": "1-1",
+            "p": 0.09369
+          },
+          {
+            "score": "1-0",
+            "p": 0.0919
+          },
+          {
+            "score": "3-0",
+            "p": 0.07802
+          },
+          {
+            "score": "3-1",
+            "p": 0.07224
+          },
+          {
+            "score": "0-0",
+            "p": 0.04818
+          },
+          {
+            "score": "2-2",
+            "p": 0.04552
+          }
+        ],
+        "source": "simulation"
+      },
+      "corners": {
+        "model": "poisson_corners_v1",
+        "data_quality": "full",
+        "expected": 10.4228,
+        "expected_home": 6.8327,
+        "expected_away": 3.5901,
+        "lambda_total": 10.4228,
+        "markets": {
+          "over_75": 0.815477,
+          "under_75": 0.184523,
+          "over_85": 0.712725,
+          "under_85": 0.287275,
+          "over_95": 0.593729,
+          "under_95": 0.406271,
+          "over_105": 0.469701,
+          "under_105": 0.530299,
+          "over_115": 0.352182,
+          "under_115": 0.647818,
+          "over_125": 0.25011,
+          "under_125": 0.74989
+        },
+        "quantiles": {
+          "p10": 6,
+          "p25": 8,
+          "p50": 10,
+          "p75": 13,
+          "p90": 15
+        },
+        "warnings": [],
+        "sources_note": "FBref team corners for/against preferred; league avg fallback only when partial"
+      },
+      "cards": {
+        "model": "poisson_cards_v1",
+        "data_quality": "full",
+        "expected": 4.0,
+        "lambda_total": 4.0,
+        "referee_avg": 4.0,
+        "markets": {
+          "over_25": 0.761897,
+          "under_25": 0.238103,
+          "over_35": 0.56653,
+          "under_35": 0.43347,
+          "over_45": 0.371163,
+          "under_45": 0.628837,
+          "over_55": 0.21487,
+          "under_55": 0.78513,
+          "over_65": 0.110674,
+          "under_65": 0.889326,
+          "red_card_yes": 0.085714,
+          "red_card_no": 0.914286
+        },
+        "quantiles": {
+          "p10": 2,
+          "p50": 4,
+          "p90": 7
+        },
+        "warnings": [],
+        "sources_note": "Referee avg strongest; FBref yellows + fouls; Transfermarkt suspensions qualitative",
+        "independence": "scoreline_independent_v1"
+      },
+      "player_props": [
+        {
+          "player": "Hogh",
+          "side": "home",
+          "start_p": 0.92,
+          "expected_minutes": 88.0,
+          "data_quality": "full",
+          "props": [
+            {
+              "market": "anytime_scorer",
+              "p": 0.374581,
+              "xg_expected": 0.4693
+            }
+          ],
+          "market": "anytime_scorer",
+          "p": 0.374581
+        }
+      ],
+      "sample_scorelines": [
+        "4-0",
+        "2-0",
+        "2-1",
+        "1-1",
+        "2-0",
+        "3-3",
+        "3-0",
+        "1-0",
+        "0-2",
+        "1-0",
+        "2-0",
+        "2-0"
+      ],
+      "lambda_home": 2.204,
+      "lambda_away": 0.9259,
+      "rho": -0.05,
+      "expected_goals_total": 3.1299,
+      "confidence": "high",
+      "warnings": [
+        "lambdas derived from xG for/against \u2014 verify sample sizes on FBref"
+      ],
+      "markets": {
+        "home_win": 0.659797,
+        "draw": 0.199143,
+        "away_win": 0.14106,
+        "over_0.5": 0.951817,
+        "under_0.5": 0.048183,
+        "over_1.5": 0.823893,
+        "under_1.5": 0.176107,
+        "over_2.5": 0.605272,
+        "under_2.5": 0.394728,
+        "over_3.5": 0.381838,
+        "under_3.5": 0.618162,
+        "btts_yes": 0.541656,
+        "btts_no": 0.458344,
+        "dnb_home": 0.823863,
+        "dnb_away": 0.176137,
+        "double_chance_1x": 0.85894,
+        "double_chance_x2": 0.340203,
+        "double_chance_12": 0.800857,
+        "home_first_goal": 0.670247,
+        "away_first_goal": 0.28157,
+        "no_goal": 0.048183
+      },
+      "market_rows": [
+        {
+          "market": "1X2",
+          "selection_hint": "Bodo/Glimt to Win",
+          "p_model": 0.659797,
+          "fair_odds": 1.516
+        },
+        {
+          "market": "1X2",
+          "selection_hint": "Uavgjort",
+          "p_model": 0.199143,
+          "fair_odds": 5.022
+        },
+        {
+          "market": "1X2",
+          "selection_hint": "Brann to Win",
+          "p_model": 0.14106,
+          "fair_odds": 7.089
+        },
+        {
+          "market": "OU",
+          "selection_hint": "Over 2.5",
+          "p_model": 0.605272,
+          "fair_odds": 1.652
+        },
+        {
+          "market": "OU",
+          "selection_hint": "Under 2.5",
+          "p_model": 0.394728,
+          "fair_odds": 2.533
+        },
+        {
+          "market": "OU",
+          "selection_hint": "Over 1.5",
+          "p_model": 0.823893,
+          "fair_odds": 1.214
+        },
+        {
+          "market": "OU",
+          "selection_hint": "Under 3.5",
+          "p_model": 0.618162,
+          "fair_odds": 1.618
+        },
+        {
+          "market": "BTTS",
+          "selection_hint": "BTTS Ja",
+          "p_model": 0.541656,
+          "fair_odds": 1.846
+        },
+        {
+          "market": "BTTS",
+          "selection_hint": "BTTS Nei",
+          "p_model": 0.458344,
+          "fair_odds": 2.182
+        },
+        {
+          "market": "DNB",
+          "selection_hint": "DNB Bodo/Glimt",
+          "p_model": 0.823863,
+          "fair_odds": 1.214
+        },
+        {
+          "market": "DNB",
+          "selection_hint": "DNB Brann",
+          "p_model": 0.176137,
+          "fair_odds": 5.677
+        }
+      ],
+      "top_scorelines": [
+        {
+          "score": "2-0",
+          "p": 0.10619
+        },
+        {
+          "score": "2-1",
+          "p": 0.09833
+        },
+        {
+          "score": "1-1",
+          "p": 0.09369
+        },
+        {
+          "score": "1-0",
+          "p": 0.0919
+        },
+        {
+          "score": "3-0",
+          "p": 0.07802
+        },
+        {
+          "score": "3-1",
+          "p": 0.07224
+        },
+        {
+          "score": "0-0",
+          "p": 0.04818
+        },
+        {
+          "score": "2-2",
+          "p": 0.04552
+        }
+      ],
+      "scoreline_matrix": [
+        [
+          0.04818317,
+          0.036022,
+          0.01874225,
+          0.00578464,
+          0.00133904,
+          0.00024797,
+          3.827e-05,
+          5.06e-06,
+          5.9e-07,
+          6e-08,
+          1e-08
+        ],
+        [
+          0.09190185,
+          0.09368635,
+          0.04130791,
+          0.01274936,
+          0.00295124,
+          0.00054653,
+          8.434e-05,
+          1.116e-05,
+          1.29e-06,
+          1.3e-07,
+          1e-08
+        ],
+        [
+          0.10619214,
+          0.09832605,
+          0.04552132,
+          0.01404979,
+          0.00325227,
+          0.00060227,
+          9.294e-05,
+          1.229e-05,
+          1.42e-06,
+          1.5e-07,
+          1e-08
+        ],
+        [
+          0.07801582,
+          0.07223687,
+          0.033443,
+          0.01032191,
+          0.00238933,
+          0.00044247,
+          6.828e-05,
+          9.03e-06,
+          1.05e-06,
+          1.1e-07,
+          1e-08
+        ],
+        [
+          0.04298672,
+          0.03980252,
+          0.01842709,
+          0.00568737,
+          0.00131652,
+          0.0002438,
+          3.762e-05,
+          4.98e-06,
+          5.8e-07,
+          6e-08,
+          1e-08
+        ],
+        [
+          0.01894855,
+          0.01754495,
+          0.00812266,
+          0.00250699,
+          0.00058032,
+          0.00010747,
+          1.658e-05,
+          2.19e-06,
+          2.5e-07,
+          3e-08,
+          0.0
+        ],
+        [
+          0.00696043,
+          0.00644484,
+          0.00298372,
+          0.0009209,
+          0.00021317,
+          3.948e-05,
+          6.09e-06,
+          8.1e-07,
+          9e-08,
+          1e-08,
+          0.0
+        ],
+        [
+          0.00219154,
+          0.00202921,
+          0.00093945,
+          0.00028995,
+          6.712e-05,
+          1.243e-05,
+          1.92e-06,
+          2.5e-07,
+          3e-08,
+          0.0,
+          0.0
+        ],
+        [
+          0.00060377,
+          0.00055905,
+          0.00025882,
+          7.988e-05,
+          1.849e-05,
+          3.42e-06,
+          5.3e-07,
+          7e-08,
+          1e-08,
+          0.0,
+          0.0
+        ],
+        [
+          0.00014786,
+          0.0001369,
+          6.338e-05,
+          1.956e-05,
+          4.53e-06,
+          8.4e-07,
+          1.3e-07,
+          2e-08,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          3.259e-05,
+          3.017e-05,
+          1.397e-05,
+          4.31e-06,
+          1e-06,
+          1.8e-07,
+          3e-08,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "max_goals": 10,
+      "tickets": [
+        {
+          "match": "Bodo/Glimt vs Brann",
+          "match_id": "54e4aed37f85",
+          "selection": "Over/Under 2.5: Over 2.5",
+          "odds": 1.85,
+          "stake": 10.0,
+          "p_model_from_match_sim": 0.605272,
+          "p_model_input": null,
+          "mapped": true,
+          "cat": ""
+        }
+      ],
+      "summary": "Football Poisson/DC sim for Bodo/Glimt vs Brann: \u03bb_home=2.20, \u03bb_away=0.93. 1X2 \u2248 66.0%/19.9%/14.1%; O2.5=60.5%, BTTS_Y=54.2%. Confidence=high. NOT ground truth \u2014 feed evidence after human review.",
+      "failure_modes": "Model \u03bb=(2.20,0.93); variance high in knockout/cup. Red card / early goal flips script vs Poisson independence. xG sample noise; lineup late changes; weather/pitch. Over lean: risk of cagey first half / parking bus.",
+      "nt_selection_map": {
+        "home_win": "Bodo/Glimt to Win",
+        "draw": "Uavgjort",
+        "away_win": "Brann to Win",
+        "over_2.5": "Totalt antall m\u00e5l - Over/Under 2.5: Over 2.5",
+        "under_2.5": "Totalt antall m\u00e5l - Over/Under 2.5: Under 2.5",
+        "over_1.5": "Totalt antall m\u00e5l - Over/Under 1.5: Over 1.5",
+        "under_1.5": "Totalt antall m\u00e5l - Over/Under 1.5: Under 1.5",
+        "over_3.5": "Totalt antall m\u00e5l - Over/Under 3.5: Over 3.5",
+        "under_3.5": "Totalt antall m\u00e5l - Over/Under 3.5: Under 3.5",
+        "btts_yes": "BTTS Ja",
+        "btts_no": "BTTS Nei"
+      },
+      "inputs": {
+        "lambda_home": null,
+        "lambda_away": null,
+        "home_xg_for": 1.9,
+        "home_xg_against": 1.0,
+        "away_xg_for": 1.25,
+        "away_xg_against": 1.45,
+        "multipliers": {
+          "form_home": 1.0,
+          "form_away": 1.0,
+          "injury_home": 1.0,
+          "injury_away": 1.0,
+          "motivation_home": 1.0,
+          "motivation_away": 1.0,
+          "rest_home": 1.0,
+          "rest_away": 1.0
+        },
+        "league": ""
+      }
+    }
+  ],
+  "portfolio": {
+    "engine": "match_scoreline_mc_v1",
+    "correlation": "shared_match_scoreline",
+    "tickets": [
+      {
+        "match": "Bodo/Glimt vs Brann",
+        "selection": "Over/Under 2.5: Over 2.5",
+        "odds": 1.85,
+        "stake": 10.0,
+        "p_model": 0.605272,
+        "source": "match_sim"
+      }
+    ],
+    "metrics": {
+      "var_5": -10.0,
+      "cvar_5": -10.0,
+      "p_loss": 0.401333,
+      "mean_pl": 1.0753,
+      "e_equity": 621.0753333333333
+    },
+    "equity_fan": {
+      "p05": 610.0,
+      "p25": 610.0,
+      "p50": 628.5,
+      "p75": 628.5,
+      "p95": 628.5,
+      "mean": 621.0753333333333
+    },
+    "summary_text": "Match-scoreline MC n=1500 seed=11 \u00b7 tickets_bound=1 unbound=0 \u00b7 stake=10 \u00b7 model_EV=+1.20 \u00b7 sim_mean=+1.08 \u00b7 VaR5%=-10.00 \u00b7 P(loss)=40.1% \u00b7 engine=match_scoreline_mc_v1 (NOT independent Bernoulli)"
+  },
+  "portfolio_layer": {
+    "schema": "portfolio_sim_v1",
+    "generated_at": "2026-08-11T20:42:38Z",
+    "advisory": true,
+    "engine": "match_scoreline_mc_v1",
+    "parent_schema": "match_sim_v2",
+    "n_trials": 1500,
+    "seed": 11,
+    "bankroll_context": {
+      "equity_nok": 620.0,
+      "liquid_nok": null,
+      "proposed_stake_sum": 10.0
+    },
+    "tickets": [
+      {
+        "match": "Bodo/Glimt vs Brann",
+        "selection": "Over/Under 2.5: Over 2.5",
+        "odds": 1.85,
+        "stake": 10.0,
+        "p_model": 0.605272,
+        "source": "match_sim"
+      }
+    ],
+    "unbound_tickets": [],
+    "model": {
+      "sum_expected_pl": 1.1975,
+      "sum_stake": 10.0,
+      "portfolio_ev_on_stake": 0.119753
+    },
+    "sim": {
+      "mean_pl": 1.0753,
+      "median_pl": 8.5,
+      "p05_pl": -10.0,
+      "p25_pl": -10.0,
+      "p75_pl": 8.5,
+      "p95_pl": 8.5,
+      "var_5pct": -10.0,
+      "cvar_5pct": -10.0,
+      "p_loss": 0.401333,
+      "p_lose_all_stake": 0.401333,
+      "min_pl": -10.0,
+      "max_pl": 8.5
+    },
+    "equity_fan": {
+      "p05": 610.0,
+      "p25": 610.0,
+      "p50": 628.5,
+      "p75": 628.5,
+      "p95": 628.5,
+      "mean": 621.0753333333333
+    },
+    "correlation": {
+      "mode": "shared_match_scoreline",
+      "note": "Each trial draws one scoreline per match from Dixon\u2013Coles matrix; all tickets on that match settle from the same scoreline."
+    },
+    "summary_text": "Match-scoreline MC n=1500 seed=11 \u00b7 tickets_bound=1 unbound=0 \u00b7 stake=10 \u00b7 model_EV=+1.20 \u00b7 sim_mean=+1.08 \u00b7 VaR5%=-10.00 \u00b7 P(loss)=40.1% \u00b7 engine=match_scoreline_mc_v1 (NOT independent Bernoulli)",
+    "summary_md": "- Match-scoreline MC n=1500 seed=11 \u00b7 tickets_bound=1 unbound=0 \u00b7 stake=10 \u00b7 model_EV=+1.20 \u00b7 sim_mean=+1.08 \u00b7 VaR5%=-10.00 \u00b7 P(loss)=40.1% \u00b7 engine=match_scoreline_mc_v1 (NOT independent Bernoulli)"
+  },
+  "summary_text": "match_sim_v2 \u00b7 engines=football_dc_v1 \u00b7 matches=1 ok=1 prior_only=0 \u00b7 secondary corners=1 cards=1 props=1 \u00b7 portfolio=match_scoreline_mc",
+  "summary_md": "- match_sim_v2 \u00b7 engines=football_dc_v1 \u00b7 matches=1 ok=1 prior_only=0 \u00b7 secondary corners=1 cards=1 props=1 \u00b7 portfolio=match_scoreline_mc"
+}

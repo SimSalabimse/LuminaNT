@@ -34,6 +34,9 @@ import { scrubDebugText } from "@/lib/presentation";
 import { CollapsibleSection } from "@/components/layout/CollapsibleSection";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { SettleDesk } from "@/components/ops/SettleDesk";
+import { LearnSettlePanel } from "@/components/ops/LearnSettlePanel";
+import { DeskRunTimeline } from "@/components/desk/DeskRunTimeline";
+import { BoardCoveragePanel } from "@/components/desk/BoardCoveragePanel";
 import {
   evaluateBoardFreshness,
   oddsMtimeFromInbox,
@@ -44,10 +47,13 @@ import {
 /** Default odds path used when sticky is missing (real expected pattern). */
 const DEFAULT_ODDS_PATH = "inbox/current_odds_01.txt";
 
-type CmdGroup = "core" | "place" | "aux";
+type CmdGroup = "diagnostics" | "guidance" | "place" | "aux";
 
-/** Board-first hierarchy: core path → place lifecycle · aux diagnostics.
- * Hints describe bridge/skills-mode honesty (export root) — not full engine FEH. */
+/**
+ * Board-first hierarchy (Phase 1 clarity):
+ * Diagnostics (Board/Ready) → Guidance (PLACE_THESE preview) → Place lifecycle → Aux.
+ * Skills /desk-run author picks; Ops guidance does not invent or mutate the ledger.
+ */
 const COMMANDS: {
   id: string;
   label: string;
@@ -60,20 +66,20 @@ const COMMANDS: {
     label: "Board",
     hint: "bridge sticky · structured odds n_events (not engine shortlist)",
     primary: true,
-    group: "core",
+    group: "diagnostics",
   },
   {
     id: "ready",
     label: "Ready",
     hint: "open pending · sources= / NO_WEB inventory + risk gate",
-    group: "core",
+    group: "diagnostics",
   },
   {
     id: "recommend",
-    label: "Recommend",
-    hint: "skills PLACE_THESE guidance only · zero ledger mutations",
+    label: "PLACE_THESE preview",
+    hint: "zero ledger mutations · skills/desk-run author picks",
     primary: true,
-    group: "core",
+    group: "guidance",
   },
   {
     id: "place-ack",
@@ -142,8 +148,8 @@ function inboxDayKey(modified?: string | null): string {
 
 /**
  * Ops workspace — board-first CLI + phase management dock.
- * PR5 / desk-run hybrid: Board → Ready → Recommend (bridge soft honesty) →
- * place-ack / abandon (D14 freshness). Recommend does not invent picks.
+ * PR5 / desk-run hybrid: Board → Ready → PLACE_THESE preview (bridge soft honesty) →
+ * place-ack / abandon (D14 freshness). Preview does not invent picks.
  */
 export function Ops() {
   const snapshot = useDataStore((s) => s.snapshot);
@@ -160,7 +166,7 @@ export function Ops() {
 
   const [oddsPath, setOddsPath] = useState(DEFAULT_ODDS_PATH);
   const [resultsPath, setResultsPath] = useState("inbox/results_template.yaml");
-  /** Dry-run default — live recommend only after operator unchecks. */
+  /** Dry-run default — live PLACE_THESE preview only after operator unchecks. */
   const [dryRun, setDryRun] = useState(true);
   /** Soft-gate override — requires confirm at run time. */
   const [allowLowCoverage, setAllowLowCoverage] = useState(false);
@@ -169,7 +175,7 @@ export function Ops() {
   const [abandonReason, setAbandonReason] = useState("not_placed");
   /** D14 sticky: set only after successful research board. */
   const [boardSticky, setBoardSticky] = useState<BoardSticky | null>(null);
-  /** One-shot override when board is stale (live recommend only). */
+  /** One-shot override when board is stale (live PLACE_THESE preview only). */
   const [forceStaleBoard, setForceStaleBoard] = useState(false);
   const [lastOutput, setLastOutput] = useState("");
   const [lastRuns, setLastRuns] = useState<Record<string, LastRun>>({});
@@ -219,7 +225,7 @@ export function Ops() {
       const expected = oddsPath.trim() || DEFAULT_ODDS_PATH;
       return {
         ...base,
-        reason: `No board sticky — run Board on ${expected} first (then Ready → Recommend).`,
+        reason: `No board sticky — run Board on ${expected} first (then Ready → PLACE_THESE preview).`,
       };
     }
     return base;
@@ -295,11 +301,11 @@ export function Ops() {
     } else if (id === "ready") {
       args = ["research", "ready", "--odds", oddsPath];
     } else if (id === "recommend") {
-      // D14: live recommend requires fresh board sticky (or explicit force).
+      // D14: live PLACE_THESE preview requires fresh board sticky (or explicit force).
       if (!dryRun && !boardFreshness.fresh && !forceStaleBoard) {
         setError(
           `Board not fresh (${boardFreshness.label}): ${boardFreshness.reason} ` +
-            `Run Board first, or enable “Force recommend without fresh board”.`
+            `Run Board first, or enable “Force PLACE_THESE preview without fresh board”.`
         );
         return;
       }
@@ -310,7 +316,7 @@ export function Ops() {
             "This does not soften EV/haircut/capital rails."
         );
         if (!ok) {
-          setToast("Recommend cancelled — allow-low-coverage not confirmed");
+          setToast("PLACE_THESE preview cancelled — allow-low-coverage not confirmed");
           return;
         }
       }
@@ -460,7 +466,7 @@ export function Ops() {
                   checked={forceStaleBoard}
                   onChange={(e) => setForceStaleBoard(e.target.checked)}
                 />
-                Force live recommend without fresh board (D14 override)
+                Force live PLACE_THESE preview without fresh board (D14 override)
               </label>
             )}
           </div>
@@ -559,7 +565,7 @@ export function Ops() {
             Ops · CLI
           </h1>
           <p className="page-subtitle">
-            Board · Ready · Recommend (bridge/skills honesty) · place-ack · settle
+            Board · Ready · PLACE_THESE preview · place-ack · settle
             {filterScope === "filtered" && (
               <span className="text-primary">
                 {" "}
@@ -604,7 +610,7 @@ export function Ops() {
       <div className="glass rounded-xl p-3 holo-border flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex-1 min-w-0 space-y-1.5">
           <Label className="text-[10px] uppercase text-muted-foreground">
-            Odds file (board · ready · recommend)
+            Odds file (board · ready · PLACE_THESE preview)
           </Label>
           <Input
             className="h-8 font-mono text-[11px]"
@@ -643,19 +649,30 @@ export function Ops() {
         <div className="lg:col-span-7 flex flex-col gap-3 min-w-0">
           <div className="section-label flex items-center gap-1.5">
             <Layers className="h-3.5 w-3.5 text-primary" />
-            Core path · Board → Ready → Recommend
+            Diagnostics · Board · Ready
           </div>
           <p className="text-[11px] text-muted-foreground -mt-1 mb-0.5 leading-snug">
             On export/bridge root: Board stamps sticky + structured odds count;
             Ready inventories open notes (<span className="font-mono">sources=</span>
             {" "}/{" "}
             <span className="font-mono">NO_WEB</span>) — not engine FEH shortlist.
-            Recommend is guidance only;{" "}
-            <span className="font-mono">/desk-run</span> or skills write{" "}
+            Skills <span className="font-mono">/desk-run</span> authors{" "}
             <span className="font-mono">PLACE_THESE.md</span>.
           </p>
           <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
-            {COMMANDS.filter((c) => c.group === "core").map(renderCmdCard)}
+            {COMMANDS.filter((c) => c.group === "diagnostics").map(renderCmdCard)}
+          </div>
+
+          <div className="section-label flex items-center gap-1.5 mt-1">
+            <Target className="h-3.5 w-3.5 text-muted-foreground" />
+            Guidance · PLACE_THESE preview
+          </div>
+          <p className="text-[11px] text-muted-foreground -mt-1 mb-0.5 leading-snug">
+            Preview only — zero ledger mutations. Does not invent picks;
+            skills/desk-run remains the place author.
+          </p>
+          <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
+            {COMMANDS.filter((c) => c.group === "guidance").map(renderCmdCard)}
           </div>
 
           <div className="section-label flex items-center gap-1.5 mt-1">
@@ -668,7 +685,7 @@ export function Ops() {
 
           <div className="section-label flex items-center gap-1.5 mt-1">
             <Terminal className="h-3.5 w-3.5 text-muted-foreground" />
-            Aux · diagnostics and settle file
+            Aux · status · settle file
           </div>
           <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
             {COMMANDS.filter((c) => c.group === "aux").map(renderCmdCard)}
@@ -681,6 +698,12 @@ export function Ops() {
           </datalist>
 
           <SettleDesk />
+
+          <LearnSettlePanel />
+
+          <DeskRunTimeline />
+
+          <BoardCoveragePanel />
 
           {lastOutput && (
             <div className="glass rounded-xl p-3 holo-border">
@@ -777,7 +800,7 @@ export function Ops() {
                       tone="neutral"
                       icon={FileOutput}
                       title="No place slip yet"
-                      description="Skills /desk-run write outbox/PLACE_THESE.md after research. Ops Recommend only previews guidance (zero mutations) — it does not invent picks."
+                      description="Skills /desk-run write outbox/PLACE_THESE.md after research. Ops PLACE_THESE preview only shows guidance (zero mutations) — it does not invent picks."
                       className="!py-6 !border-0 !bg-transparent"
                     />
                   )}

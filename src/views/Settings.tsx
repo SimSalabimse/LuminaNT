@@ -43,6 +43,7 @@ import { ensureNotificationPermission } from "@/lib/osNotify";
 import { formatPathDisplay } from "@/lib/paths";
 import { scrubDebugText } from "@/lib/presentation";
 import type { AiProvider, AppSettings } from "@/types";
+import { Agent } from "@/views/Agent";
 
 /** Stable fingerprint for dirty detection (local component state only). */
 function settingsFingerprint(
@@ -59,6 +60,8 @@ function settingsFingerprint(
     | "simpleMode"
     | "notifyCoverageCritical"
     | "notifyStaleRisk"
+    | "showTopWorkspaceTabs"
+    | "agentEnabled"
   >
 ): string {
   return JSON.stringify({
@@ -73,6 +76,8 @@ function settingsFingerprint(
     simpleMode: s.simpleMode !== false,
     notifyCoverageCritical: s.notifyCoverageCritical === true,
     notifyStaleRisk: s.notifyStaleRisk === true,
+    showTopWorkspaceTabs: s.showTopWorkspaceTabs === true,
+    agentEnabled: s.agentEnabled === true,
   });
 }
 
@@ -120,7 +125,6 @@ export function Settings() {
   const isDirtyRef = useRef(isDirty);
   isDirtyRef.current = isDirty;
 
-  // Issue 3: warn on leave with unsaved draft (tab close + in-app unmount)
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (!isDirtyRef.current) return;
@@ -376,15 +380,16 @@ export function Settings() {
                 }));
                 setRepoValid(null);
               }}
-              placeholder="C:\Users\...\nt-betting-tracker"
+              placeholder="C:\Users\...\nt-betting-export"
             />
             <Button variant="outline" onClick={browse}>
               Browse
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            Must contain <code>config.yaml</code> and <code>data/bets.csv</code>{" "}
-            (or <code>nt/</code>).
+            Select the <strong>nt-betting-export</strong> root (folder with{" "}
+            <code>config.yaml</code>, <code>run_nt.py</code>, and <code>data/</code>
+            ).
           </p>
           {repoValid === true && (
             <p className="text-xs text-profit flex items-center gap-1.5">
@@ -406,8 +411,6 @@ export function Settings() {
             size="sm"
             variant="outline"
             onClick={async () => {
-              // Issue 1: loadDemo patches store demoMode:true — sync local draft
-              // so dirty badge / Save cannot wipe demoMode back to false.
               await loadDemo();
               setLocal((s) => ({ ...s, demoMode: true }));
               setRepoValid(null);
@@ -536,16 +539,41 @@ export function Settings() {
           <p className="text-xs text-muted-foreground leading-relaxed">
             Auto-refresh only reloads when file fingerprints change — it does{" "}
             <strong className="text-foreground/90 font-medium">not</strong>{" "}
-            re-run engine jobs. For a full reprocess use{" "}
-            <strong className="text-foreground/90 font-medium">Ops</strong>:{" "}
-            Board / Refresh CLI commands, or{" "}
-            <strong className="text-foreground/90 font-medium">
-              Collect odds
-            </strong>{" "}
-            to rebuild the odds board from the collector. Settings never mutates
-            ledger or risk files.
+            re-run desk-run. Use Refresh or the CLI drawer (status / validate /
+            settle). Settings never mutates ledger or risk files.
           </p>
         </div>
+      </section>
+
+      <section className="glass rounded-xl p-5 space-y-4">
+        <h2 className="text-sm font-semibold flex items-center gap-2">
+          <Info className="h-4 w-4 text-primary" />
+          Navigation &amp; Research
+        </h2>
+        <p className="text-xs text-muted-foreground leading-relaxed">
+          Destinations: Today · Book · Odds · Review · Settings. Agent is a
+          Settings toggle only — default off on export.
+        </p>
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <Label>Enable Research Agent</Label>
+            <p className="text-xs text-muted-foreground">
+              Optional AI — not a Review peer. Off by default.
+            </p>
+          </div>
+          <Switch
+            checked={local.agentEnabled === true}
+            onCheckedChange={(agentEnabled) => {
+              setLocal((s) => ({ ...s, agentEnabled }));
+              patchSettings({ agentEnabled });
+            }}
+          />
+        </div>
+        {local.agentEnabled === true && (
+          <div className="rounded-[10px] border border-white/[0.08] overflow-hidden">
+            <Agent embedded />
+          </div>
+        )}
       </section>
 
       <section className="glass rounded-xl p-5 space-y-4">
@@ -555,7 +583,7 @@ export function Settings() {
         </h2>
         <p className="text-xs text-muted-foreground leading-relaxed">
           Progressive disclosure for engine ReasoningChain SSOT. When on
-          (default), Case File and Shortlist show a one-line traffic-light
+          (default), Case File and Today cards show a one-line traffic-light
           verdict first; expand for the full chain. When off, full chain is
           always open.
         </p>
@@ -563,7 +591,7 @@ export function Settings() {
           <div>
             <MetricLabel
               label={<Label className="cursor-help">Simple Mode</Label>}
-              tooltip="When on (default): Case File and Shortlist open with a one-line traffic-light verdict; expand for Why / full ReasoningChain. When off: full chain is always expanded. Display-only — does not change engine output."
+              tooltip="When on (default): Case File and Today cards open with a one-line traffic-light verdict; expand for Why / full ReasoningChain. When off: full chain is always expanded. Display-only — does not change engine output."
             />
             <p className="text-xs text-muted-foreground">
               One sentence + light → Why / full chain

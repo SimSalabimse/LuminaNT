@@ -52,6 +52,14 @@ const tooltipBase = {
   confine: true,
 };
 
+/** Shared ECharts tooltip chrome (exported for Simulator / portfolio charts). */
+export function chartTooltip(): typeof tooltipBase {
+  return { ...tooltipBase };
+}
+
+/** @deprecated Prefer chartTooltip() — kept for internal call sites. */
+export { tooltipBase };
+
 /** Always show NOK/P/L with 2 decimals */
 export function fmt2(n: number | null | undefined): string {
   if (n == null || Number.isNaN(Number(n))) return "—";

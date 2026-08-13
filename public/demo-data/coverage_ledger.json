@@ -1,0 +1,24 @@
+{
+  "schema": "coverage_ledger_v1",
+  "run_id": "demo-20260813",
+  "n_events": 8,
+  "coverage_complete": true,
+  "n_unfinished": 0,
+  "n_urgent": 2,
+  "n_later": 5,
+  "n_stale": 1,
+  "wave": "L",
+  "n_logged": 1,
+  "n_logged_u": 0,
+  "n_logged_l": 1,
+  "n_survivors": 1,
+  "full_coverage_empty": false,
+  "waveL_empty": false,
+  "wave2_ran": true,
+  "rescan_ran": false,
+  "reject_histogram": {
+    "no_honest_ev": 5,
+    "untradable": 1,
+    "already_open": 1
+  }
+}

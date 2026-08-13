@@ -289,35 +289,26 @@ export function FluidPlChart({ points, height = 380, className }: Props) {
         onMouseLeave={() => setHover(null)}
       >
         <defs>
-          {/* Deep God gold stroke — antique → rich gold → warm highlight */}
           <linearGradient id={`${uid}-stroke`} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#8B6914" />
-            <stop offset="18%" stopColor="#A67C1A" />
-            <stop offset="40%" stopColor="#C9A227" />
-            <stop offset="65%" stopColor="#D4B04A" />
-            <stop offset="88%" stopColor="#E0B83A" />
-            <stop offset="100%" stopColor="#E8C86A" />
+            <stop offset="0%" stopColor={model?.positive !== false ? "#1FA86A" : "#C94A56"} />
+            <stop offset="50%" stopColor={model?.positive !== false ? palette.profit : palette.loss} />
+            <stop offset="100%" stopColor={model?.positive !== false ? "#6EE7B7" : "#FF8A95"} />
           </linearGradient>
 
           <linearGradient id={`${uid}-fill`} x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#E0B83A" stopOpacity="0.36" />
-            <stop offset="12%" stopColor="#C9A227" stopOpacity="0.28" />
-            <stop offset="30%" stopColor="#C9A227" stopOpacity="0.14" />
-            <stop offset="52%" stopColor="#A67C1A" stopOpacity="0.07" />
-            <stop offset="75%" stopColor="#6B5210" stopOpacity="0.025" />
+            <stop offset="0%" stopColor={glowCore} stopOpacity="0.36" />
+            <stop offset="30%" stopColor={glowCore} stopOpacity="0.14" />
             <stop offset="100%" stopColor="#070c16" stopOpacity="0" />
           </linearGradient>
 
           <linearGradient id={`${uid}-fill-glow`} x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#E8C86A" stopOpacity="0.18" />
-            <stop offset="25%" stopColor="#C9A227" stopOpacity="0.1" />
-            <stop offset="60%" stopColor="#E0B83A" stopOpacity="0.04" />
+            <stop offset="0%" stopColor={glowIce} stopOpacity="0.18" />
+            <stop offset="40%" stopColor={glowCore} stopOpacity="0.08" />
             <stop offset="100%" stopColor="#070c16" stopOpacity="0" />
           </linearGradient>
 
           <linearGradient id={`${uid}-under`} x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#D4B04A" stopOpacity="0.08" />
-            <stop offset="40%" stopColor="#C9A227" stopOpacity="0.035" />
+            <stop offset="0%" stopColor={glowCore} stopOpacity="0.08" />
             <stop offset="100%" stopColor="#070c16" stopOpacity="0" />
           </linearGradient>
 
@@ -517,7 +508,7 @@ export function FluidPlChart({ points, height = 380, className }: Props) {
           className={cn(
             "absolute right-3 top-2 rounded-lg border px-2.5 py-1 text-[11px] font-mono tabular-nums backdrop-blur-md",
             model.positive
-              ? "border-primary/45 bg-primary/15 text-primary shadow-[0_0_32px_-4px_rgba(201,162,39,0.7)]"
+              ? "border-profit/45 bg-profit/15 text-profit shadow-[0_0_32px_-4px_rgba(61,220,151,0.45)]"
               : "border-loss/40 bg-loss/15 text-loss shadow-[0_0_28px_-4px_rgba(255,107,122,0.5)]"
           )}
         >

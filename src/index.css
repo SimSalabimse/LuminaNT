@@ -2,52 +2,45 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   LuminaNT · Capital Desk
-   Deep navy void · restrained electric gold (#C9A227) · coral loss · amber pending
-   Gold only for primary status/actions — never decoration competing with data
-   ═══════════════════════════════════════════════════════════════════════════ */
+/* LuminaNT — ink, gold light, editorial type. Profit stays green. */
 
 @layer base {
   :root {
-    /* Surfaces — deep navy void */
-    --background: 222 48% 4.2%;
-    --foreground: 210 20% 96%;
-    --card: 220 36% 7.5%;
-    --card-foreground: 210 20% 96%;
-    --popover: 220 38% 8.5%;
-    --popover-foreground: 210 20% 96%;
-    /* Brand — electric gold, used sparingly */
-    --primary: 44 68% 47%;
-    --primary-foreground: 222 52% 6%;
-    --secondary: 220 28% 11%;
-    --secondary-foreground: 210 16% 92%;
-    --muted: 220 24% 12%;
-    --muted-foreground: 215 14% 62%;
-    --accent: 44 70% 52%;
-    --accent-foreground: 222 52% 6%;
-    --violet: 230 55% 68%;
+    --background: 222 52% 3.4%;
+    --foreground: 40 18% 96%;
+    --card: 222 36% 7.2%;
+    --card-foreground: 40 18% 96%;
+    --popover: 222 38% 6.5%;
+    --popover-foreground: 40 18% 96%;
+    --primary: 42 72% 48%;
+    --primary-foreground: 32 40% 8%;
+    --secondary: 222 28% 10%;
+    --secondary-foreground: 40 12% 92%;
+    --muted: 222 24% 11%;
+    --muted-foreground: 220 12% 62%;
+    --accent: 42 78% 56%;
+    --accent-foreground: 32 40% 8%;
+    --violet: 230 52% 70%;
     --violet-foreground: 230 40% 12%;
     --magenta: 230 55% 64%;
     --destructive: 4 86% 62%;
     --destructive-foreground: 0 0% 100%;
-    --border: 220 22% 15%;
-    --input: 220 24% 14%;
-    --ring: 44 68% 47%;
-    --radius: 0.9rem;
-    --glow: 44 68% 47%;
-    --glow-soft: 44 60% 52%;
-    --profit: 44 68% 47%;
-    --profit-foreground: 40 90% 8%;
-    --loss: 4 86% 64%;
+    --border: 222 20% 16%;
+    --input: 222 22% 14%;
+    --ring: 42 72% 48%;
+    --radius: 1rem;
+    --glow: 42 72% 48%;
+    --glow-soft: 42 70% 58%;
+    --profit: 154 69% 55%;
+    --profit-foreground: 154 40% 10%;
+    --loss: 354 100% 71%;
     --loss-foreground: 0 0% 100%;
     --pending: 32 92% 50%;
-    --surface-elevated: 218 32% 10%;
-    --panel-shine: 44 40% 40%;
-    --rail: 222 50% 3.6%;
-    --grid-line: 214 22% 16%;
-    --indigo: 230 55% 64%;
-    /* Spacing scale reference: 4 / 8 / 12 / 16 / 24 / 32 */
+    --surface-elevated: 220 30% 9%;
+    --panel-shine: 42 50% 48%;
+    --rail: 222 54% 3%;
+    --grid-line: 220 18% 18%;
+    --indigo: 230 52% 68%;
   }
 
   * {
@@ -63,31 +56,28 @@
   body {
     @apply bg-background text-foreground font-sans antialiased;
     background-color: hsl(var(--background));
-    /* Calm void — almost flat; data must win */
-    background-image: linear-gradient(
-      180deg,
-      hsl(222 48% 4.8%) 0%,
-      hsl(222 50% 3.6%) 100%
-    );
+    background-image:
+      radial-gradient(1200px 700px at 8% -10%, hsl(42 70% 28% / 0.18), transparent 55%),
+      radial-gradient(900px 600px at 100% 0%, hsl(230 50% 28% / 0.16), transparent 50%),
+      linear-gradient(180deg, hsl(222 50% 4.2%) 0%, hsl(222 54% 2.8%) 100%);
     background-attachment: fixed;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
-    letter-spacing: -0.012em;
+    font-feature-settings: "ss01", "cv11";
+    letter-spacing: -0.011em;
     -webkit-font-smoothing: antialiased;
   }
 
-  /* Extremely subtle grid — readability first */
   body::before {
     content: "";
     position: fixed;
     inset: 0;
     pointer-events: none;
     z-index: 0;
-    opacity: 0.08;
+    opacity: 0.09;
     background-image:
-      linear-gradient(hsl(var(--grid-line) / 0.35) 1px, transparent 1px),
-      linear-gradient(90deg, hsl(var(--grid-line) / 0.35) 1px, transparent 1px);
-    background-size: 64px 64px;
-    mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, black 10%, transparent 70%);
+      linear-gradient(hsl(var(--grid-line) / 0.45) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(var(--grid-line) / 0.45) 1px, transparent 1px);
+    background-size: 72px 72px;
+    mask-image: radial-gradient(ellipse 75% 60% at 50% 20%, black 0%, transparent 72%);
   }
 
   body::after {
@@ -132,23 +122,53 @@
 }
 
 @layer components {
-  /* ── Capital desk surfaces — restrained elevation, no gold bloom ── */
+  .atmosphere-noise {
+    position: absolute;
+    inset: 0;
+    opacity: 0.035;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .atmosphere-vignette {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, transparent 40%, hsl(222 54% 2% / 0.55) 100%);
+  }
+
   .glass {
-    background: hsl(var(--card) / 0.92);
-    @apply border border-white/[0.07];
-    box-shadow: 0 1px 0 hsl(0 0% 100% / 0.03) inset, 0 12px 32px -16px rgba(0, 0, 0, 0.45);
+    background: linear-gradient(
+      180deg,
+      hsl(222 32% 10% / 0.78) 0%,
+      hsl(222 36% 7% / 0.88) 100%
+    );
+    @apply border border-white/[0.08] backdrop-blur-xl;
+    box-shadow:
+      0 1px 0 hsl(0 0% 100% / 0.06) inset,
+      0 20px 50px -24px rgba(0, 0, 0, 0.7);
   }
 
   .glass-strong {
-    background: hsl(var(--card) / 0.96);
-    @apply border border-white/[0.08];
-    box-shadow: 0 1px 0 hsl(0 0% 100% / 0.04) inset, 0 16px 40px -18px rgba(0, 0, 0, 0.55);
+    background: linear-gradient(
+      165deg,
+      hsl(222 30% 11% / 0.92) 0%,
+      hsl(222 38% 6.5% / 0.96) 100%
+    );
+    @apply border border-white/[0.1] backdrop-blur-2xl;
+    box-shadow:
+      0 1px 0 hsl(0 0% 100% / 0.08) inset,
+      0 28px 64px -28px rgba(0, 0, 0, 0.75);
   }
 
   .glass-hero {
-    background: hsl(220 36% 8% / 0.96);
-    @apply border border-white/[0.08] rounded-2xl;
-    box-shadow: 0 1px 0 hsl(0 0% 100% / 0.04) inset, 0 20px 48px -20px rgba(0, 0, 0, 0.55);
+    background: linear-gradient(
+      155deg,
+      hsl(42 40% 16% / 0.14) 0%,
+      hsl(222 36% 8% / 0.9) 38%,
+      hsl(222 40% 6% / 0.94) 100%
+    );
+    @apply border border-white/[0.1] rounded-[1.35rem] backdrop-blur-2xl;
+    box-shadow:
+      0 1px 0 hsl(42 80% 70% / 0.12) inset,
+      0 30px 70px -30px rgba(0, 0, 0, 0.8);
   }
 
   .glass-rail {
@@ -161,29 +181,57 @@
   }
 
   .panel {
-    @apply glass rounded-2xl p-4 md:p-5 relative overflow-hidden;
+    @apply glass rounded-2xl p-5 md:p-6 relative overflow-hidden;
   }
 
   .panel::before {
-    content: none;
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(0 0% 100% / 0.18),
+      transparent
+    );
+    pointer-events: none;
   }
 
   .panel-tight {
-    @apply glass rounded-xl p-3 md:p-4 relative overflow-hidden;
+    @apply glass rounded-2xl p-4 md:p-5 relative overflow-hidden;
   }
 
   .panel-glow {
     @apply panel;
     box-shadow:
-      0 0 0 1px hsl(var(--primary) / 0.12),
-      0 16px 40px -18px rgba(0, 0, 0, 0.5);
+      0 0 0 1px hsl(var(--primary) / 0.16),
+      0 1px 0 hsl(42 80% 70% / 0.1) inset,
+      0 24px 56px -22px rgba(0, 0, 0, 0.7);
   }
 
   .holo-border {
     position: relative;
   }
   .holo-border::after {
-    content: none;
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      135deg,
+      hsl(42 80% 70% / 0.45),
+      transparent 38%,
+      transparent 62%,
+      hsl(230 60% 70% / 0.28)
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
   }
 
   /* size_mode shell — dominant app language */
@@ -206,7 +254,7 @@
 
   /* ── Layout ───────────────────────────────────────────────── */
   .page-shell {
-    @apply space-y-6 md:space-y-7 max-w-[1680px] mx-auto pb-14 px-0.5;
+    @apply space-y-5 w-full max-w-none mx-0 pb-8 px-0;
   }
 
   .page-section {
@@ -226,9 +274,10 @@
   }
 
   .page-title {
-    @apply text-2xl md:text-[1.85rem] font-bold tracking-tight text-foreground;
-    letter-spacing: -0.04em;
-    line-height: 1.1;
+    @apply font-display text-[2.15rem] md:text-[2.55rem] tracking-tight text-foreground;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+    font-weight: 400;
   }
 
   .page-subtitle {
@@ -236,30 +285,29 @@
   }
 
   .section-label {
-    @apply text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground;
+    @apply text-[11px] font-medium uppercase tracking-[0.2em] text-muted-foreground/90;
   }
 
   /* Design-system metric value */
   .metric-value {
-    @apply text-[1.85rem] font-bold tabular-nums tracking-tight leading-none;
+    @apply font-display text-[2.4rem] tabular-nums tracking-tight leading-none;
     letter-spacing: -0.03em;
   }
   .metric-value-lg {
-    @apply text-4xl font-bold tabular-nums tracking-tight leading-none;
+    @apply font-display text-[3.25rem] md:text-[3.6rem] tabular-nums tracking-tight leading-none;
     letter-spacing: -0.035em;
   }
-  /* Dense terminal: color only — no neon text-shadow */
   .metric-glow-profit {
     color: hsl(var(--profit));
-    text-shadow: none;
+    text-shadow: 0 0 28px hsl(var(--profit) / 0.28);
   }
   .metric-glow-loss {
     color: hsl(var(--loss));
-    text-shadow: none;
+    text-shadow: 0 0 28px hsl(var(--loss) / 0.25);
   }
   .metric-glow-cyan {
     color: hsl(var(--primary));
-    text-shadow: none;
+    text-shadow: 0 0 24px hsl(var(--primary) / 0.28);
   }
 
   .card-hover {
@@ -279,7 +327,7 @@
   }
 
   .chip {
-    @apply inline-flex items-center gap-1 rounded-lg border border-white/[0.07]
+    @apply inline-flex items-center gap-1 rounded-[6px] border border-white/[0.07]
       bg-secondary/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground
       transition-all duration-200;
   }
@@ -301,8 +349,8 @@
 
   /* ── Metrics ──────────────────────────────────────────────── */
   .metric-card {
-    @apply glass rounded-2xl p-4 relative overflow-hidden;
-    transition: border-color 0.2s ease;
+    @apply glass rounded-2xl p-5 relative overflow-hidden;
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
   }
   .metric-card:hover {
     border-color: hsl(var(--primary) / 0.28);
@@ -442,6 +490,37 @@
     z-index: 1;
   }
 
+  .chrome-bar {
+    background: linear-gradient(
+      180deg,
+      hsl(222 46% 5.5% / 0.82) 0%,
+      hsl(222 50% 4% / 0.72) 100%
+    );
+    @apply backdrop-blur-xl border-white/[0.07];
+  }
+
+  .nav-capsule {
+    @apply relative flex items-center rounded-full p-1;
+    background: hsl(222 30% 8% / 0.65);
+    border: 1px solid hsl(0 0% 100% / 0.07);
+    box-shadow: 0 1px 0 hsl(0 0% 100% / 0.04) inset;
+  }
+
+  .ticket-foil {
+    @apply relative overflow-hidden rounded-2xl glass;
+  }
+  .ticket-foil::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 3px;
+    background: linear-gradient(
+      180deg,
+      hsl(var(--primary)),
+      hsl(42 80% 62% / 0.2)
+    );
+  }
+
   .shimmer-bg {
     background: linear-gradient(
       90deg,
@@ -455,6 +534,17 @@
 
   .prose-invert-soft {
     @apply text-sm text-muted-foreground leading-relaxed;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

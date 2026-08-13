@@ -46,6 +46,9 @@ pub struct SnapshotMeta {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TrackerSnapshot {
     pub meta: SnapshotMeta,
+    /// export | engine | unknown
+    #[serde(default)]
+    pub host_kind: String,
     pub bankroll: Value,
     pub phase: Value,
     pub risk: Value,
@@ -68,6 +71,24 @@ pub struct TrackerSnapshot {
     pub inbox: Vec<FileEntry>,
     pub outbox: Vec<FileEntry>,
     pub place_these: String,
+    /// Latest coverage ledger JSON (pointer or newest outbox file)
+    #[serde(default)]
+    pub coverage_ledger: Value,
+    #[serde(default)]
+    pub coverage_ledger_path: Option<String>,
+    /// Newest outbox/board_coverage_*.json
+    #[serde(default)]
+    pub board_coverage: Value,
+    #[serde(default)]
+    pub board_coverage_path: Option<String>,
+    /// Today's Oslo DESK_RUN_YYYY-MM-DD.md
+    #[serde(default)]
+    pub desk_run_md: String,
+    #[serde(default)]
+    pub desk_run_md_path: Option<String>,
+    /// Collection window when present on the chosen odds file
+    #[serde(default)]
+    pub odds_window: Value,
     pub git: GitStatus,
     /// Raw JSON array from artifacts/odds_structured.json (or data/odds/latest.json)
     #[serde(default)]
@@ -100,4 +121,10 @@ pub struct TrackerSnapshot {
     /// Desk-run progress (`data/state/desk_run_events.jsonl`, Phase F)
     #[serde(default)]
     pub desk_run_events: Vec<Value>,
+    /// Portfolio Monte Carlo SSOT (`data/state/simulator_last.json`, portfolio_sim_v1)
+    #[serde(default)]
+    pub simulator: Value,
+    /// Match-level Dixon–Coles + secondary markets (`data/state/match_sim_last.json`, match_sim_v2)
+    #[serde(default)]
+    pub match_sim: Value,
 }

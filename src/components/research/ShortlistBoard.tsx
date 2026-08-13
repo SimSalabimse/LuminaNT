@@ -5,6 +5,7 @@
  */
 import { useMemo, useState } from "react";
 import {
+  Activity,
   CheckCircle2,
   CircleDot,
   ExternalLink,
@@ -46,7 +47,7 @@ import {
 } from "@/lib/riskStatus";
 import {
   classifyEmptySlip,
-  emptySlipInputFromCoverage,
+  emptySlipInputFromLedger,
 } from "@/lib/emptySlip";
 import { coverageChipModel } from "@/lib/coverageChip";
 import { humanizeTag } from "@/lib/presentation";
@@ -55,6 +56,12 @@ import { DeepQueuePanel } from "@/components/research/DeepQueuePanel";
 import { SimpleModeCard } from "@/components/reasoning/SimpleModeCard";
 import { NearMissList } from "@/components/reasoning/NearMissList";
 import { resolveReasoningChain } from "@/lib/resolveReasoningChain";
+import {
+  normalizePortfolioSim,
+  formatVar,
+  formatPLoss,
+  hasUsableSim,
+} from "@/lib/portfolioSim";
 
 /** Ledger Pending (intent) — place-ack target. Not ConfirmedPlaced. */
 function isLedgerPending(result: string | null | undefined): boolean {
@@ -286,7 +293,7 @@ export function ShortlistBoard() {
   const emptySlip = useMemo(() => {
     if (cards.length > 0) return null;
     return classifyEmptySlip(
-      emptySlipInputFromCoverage(true, snapshot?.coverage_health)
+      emptySlipInputFromLedger(true, snapshot?.coverage_ledger)
     );
   }, [cards.length, snapshot]);
 
@@ -305,6 +312,19 @@ export function ShortlistBoard() {
     () => coverageChipModel(snapshot?.coverage_health),
     [snapshot?.coverage_health]
   );
+
+  const sim = useMemo(
+    () => normalizePortfolioSim(snapshot?.simulator),
+    [snapshot?.simulator]
+  );
+  const simChip =
+    hasUsableSim(sim) && sim?.sim
+      ? {
+          var5: sim.sim.var_5pct,
+          pLoss: sim.sim.p_loss,
+          advisory: sim.advisory !== false,
+        }
+      : null;
 
   const openCard = (c: ShortlistCard) => {
     if (c.betId) {
@@ -465,6 +485,25 @@ export function ShortlistBoard() {
           >
             {covChip.label}
           </Badge>
+          {simChip && (
+            <button
+              type="button"
+              onClick={() => setView("simulator")}
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-primary/25 bg-primary/[0.06] text-[11px] font-mono text-primary hover:bg-primary/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+              title="Match / portfolio simulator (advisory) — inspect simulation"
+            >
+              <Activity className="h-3.5 w-3.5" />
+              <span>
+                VaR {formatVar(simChip.var5)} · P(loss){" "}
+                {formatPLoss(simChip.pLoss)}
+              </span>
+              {simChip.advisory && (
+                <span className="text-[9px] uppercase tracking-wider opacity-80">
+                  ADV
+                </span>
+              )}
+            </button>
+          )}
           <Badge
             variant={status.canBet ? "success" : "loss"}
             className="h-8 px-3 font-bold"
@@ -518,6 +557,7 @@ export function ShortlistBoard() {
       </div>
 
       <CoverageHealthPanel placeEmpty={cards.length === 0} />
+      {/* FEH deep-queue: only when snapshot has real deep_queue data (panel self-hides otherwise) */}
       <DeepQueuePanel />
       <NearMissList chains={reasoningChains} simpleMode={simpleMode} />
 
@@ -529,8 +569,8 @@ export function ShortlistBoard() {
               ? "border-profit/25 bg-profit/5"
               : emptySlip.kind === "process_miss"
                 ? "border-loss/30 bg-loss/5"
-                : emptySlip.kind === "process_miss_soft"
-                  ? "border-pending/30 bg-pending/5"
+                : emptySlip.kind === "waveL_empty"
+                  ? "border-white/[0.1] bg-card/50"
                   : "border-white/[0.1] bg-card/50"
           )}
         >

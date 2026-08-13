@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { useDataStore } from "@/stores/data-store";
 import {
   classifyEmptySlip,
-  emptySlipInputFromCoverage,
+  emptySlipInputFromLedger,
   isCoverageHealthLoaded,
   type EmptySlipKind,
 } from "@/lib/emptySlip";
@@ -53,14 +53,12 @@ function emptySlipTone(kind: EmptySlipKind): {
   label: string;
 } {
   switch (kind) {
-    case "honest_no_edge":
-      return { variant: "success", label: "Honest no-edge" };
+    case "honest_empty":
+      return { variant: "success", label: "File finished" };
     case "process_miss":
       return { variant: "loss", label: "Process miss" };
-    case "process_miss_soft":
-      return { variant: "warning", label: "Soft process miss" };
-    case "no_research":
-      return { variant: "loss", label: "No research" };
+    case "waveL_empty":
+      return { variant: "secondary", label: "L empty" };
     case "coverage_unavailable":
       return { variant: "secondary", label: "Coverage unavailable" };
     case "has_picks":
@@ -90,9 +88,9 @@ export function CoverageHealthPanel({
   const emptySlip = useMemo(
     () =>
       classifyEmptySlip(
-        emptySlipInputFromCoverage(placeEmpty, snapshot?.coverage_health)
+        emptySlipInputFromLedger(placeEmpty, snapshot?.coverage_ledger)
       ),
-    [placeEmpty, snapshot?.coverage_health]
+    [placeEmpty, snapshot?.coverage_ledger]
   );
 
   const level = String(coverage.level ?? "").trim() || "—";
@@ -248,7 +246,7 @@ export function CoverageHealthPanel({
             <Metric
               label="Deep packs"
               value={formatCount(coverage.shortlist_with_deep_n)}
-              hint="shortlist_with_deep_n (empty-slip SSOT)"
+              hint="shortlist_with_deep_n (optional chip — empty-slip SSOT is the coverage ledger)"
             />
           </div>
 

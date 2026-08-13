@@ -65,9 +65,12 @@ export function ChartPanel({
 
   const mergedOption = useMemo(() => {
     if (showEmpty) return option;
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const base: any = {
-      animationDuration: 750,
+      animationDuration: reduceMotion ? 0 : 750,
       animationEasing: "cubicOut",
       textStyle: {
         fontFamily: "Inter, system-ui, sans-serif",

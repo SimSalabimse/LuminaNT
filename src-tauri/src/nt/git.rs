@@ -30,19 +30,15 @@ pub fn status(root: &Path) -> GitStatus {
         };
     }
 
-    let branch = run_git(root, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_else(|_| "—".into());
+    let branch =
+        run_git(root, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_else(|_| "—".into());
     let porcelain = run_git(root, &["status", "--porcelain"]).unwrap_or_default();
     let dirty = !porcelain.is_empty();
 
     // Local ahead/behind vs existing upstream tracking refs (no network).
     let counts = run_git(
         root,
-        &[
-            "rev-list",
-            "--left-right",
-            "--count",
-            "HEAD...@{upstream}",
-        ],
+        &["rev-list", "--left-right", "--count", "HEAD...@{upstream}"],
     )
     .unwrap_or_else(|_| "0\t0".into());
 

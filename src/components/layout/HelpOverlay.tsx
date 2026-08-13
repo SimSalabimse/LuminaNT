@@ -34,7 +34,7 @@ const DAILY_FLOW: { step: string; detail: string }[] = [
   {
     step: "Research",
     detail:
-      "/desk-run Stage 1 light research after collect. Ops Board stamps sticky + n_events (not engine FEH shortlist).",
+      "/desk-run Stage 1 light research after collect. Coverage ledger + board_coverage files — not engine FEH shortlist.",
   },
   {
     step: "Deep",
@@ -44,7 +44,7 @@ const DAILY_FLOW: { step: string; detail: string }[] = [
   {
     step: "PLACE_THESE",
     detail:
-      "Skills /desk-run author outbox/PLACE_THESE.md. Ops Recommend is guidance only (zero ledger mutations).",
+      "Skills /desk-run author outbox/PLACE_THESE.md. Lumina never invents picks.",
   },
   {
     step: "PLACE",
@@ -135,22 +135,17 @@ const SKILLS: {
 const KEY_SECTIONS: { title: string; rows: { keys: string[]; action: string }[] }[] =
   [
     {
-      title: "Workspaces",
+      title: "Destinations",
       rows: [
-        { keys: ["1"], action: "Desk" },
-        { keys: ["2"], action: "Analyze · Performance" },
-        { keys: ["3"], action: "Analyze · Calibration" },
-        { keys: ["4"], action: "Ledger" },
-        { keys: ["5"], action: "Research · Learnings" },
-        { keys: ["6"], action: "Odds (NT board)" },
-        { keys: ["7"], action: "Ops" },
-        { keys: ["8"], action: "Research · Evidence" },
-        { keys: ["9"], action: "Research · Agent" },
+        { keys: ["1"], action: "Today" },
+        { keys: ["2"], action: "Book" },
+        { keys: ["3"], action: "Odds" },
+        { keys: ["4"], action: "Review" },
         { keys: ["0"], action: "Settings" },
-        { keys: ["g", "d"], action: "Go Desk" },
-        { keys: ["g", "b"], action: "Go Ledger" },
+        { keys: ["g", "d"], action: "Go Today" },
+        { keys: ["g", "b"], action: "Go Book" },
         { keys: ["g", "o"], action: "Go Odds" },
-        { keys: ["g", "p"], action: "Go Analyze" },
+        { keys: ["g", "r"], action: "Go Review" },
       ],
     },
     {
@@ -303,9 +298,9 @@ export function HelpOverlay() {
                     ))}
                   </ol>
                   <p className="text-[11px] text-muted-foreground">
-                    UI path: Desk · Shortlist · Ops Board/Ready/Recommend/Settle ·
-                    Odds · Case File. Never invent p_model, equity, or
-                    hand-softened min_EV. Ops Recommend ≠ engine pick generator.
+                    UI path: Today · Book · Odds · Review · Settings. Settle lives
+                    in the CLI drawer. Never invent p_model, equity, or
+                    hand-softened min_EV. Skills /desk-run author picks.
                   </p>
                 </div>
               )}
@@ -331,9 +326,8 @@ export function HelpOverlay() {
                     ))}
                   </ul>
                   <p className="text-[11px] text-muted-foreground">
-                    Also on strip: Equity · Liquid · Open risk · DD% · Regime
-                    (Exploration→Survival→Normal) · Mode (NORMAL/REDUCED/FROZEN)
-                    · Can bet.
+                    Strip: Equity · Liquid · Open risk · Remaining · Phase ·
+                    Can bet. Engine regime / MODE chips stay hidden on export.
                   </p>
                 </div>
               )}

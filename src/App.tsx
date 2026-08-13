@@ -1,19 +1,15 @@
 import { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Sidebar } from "@/components/layout/Sidebar";
+import { AmbientOrbs } from "@/components/layout/AmbientOrbs";
 import { TopBar } from "@/components/layout/TopBar";
 import { DeskStrip } from "@/components/layout/DeskStrip";
-import { WorkspaceTabs } from "@/components/layout/WorkspaceTabs";
 import { Onboarding } from "@/components/layout/Onboarding";
 import { HelpOverlay } from "@/components/layout/HelpOverlay";
 import { CommandPalette } from "@/components/layout/CommandPalette";
-import { AmbientOrbs } from "@/components/layout/AmbientOrbs";
+import { CliDrawer } from "@/components/desk/CliDrawer";
 import { Dashboard } from "@/views/Dashboard";
-import { Analyze } from "@/views/Analyze";
+import { Review } from "@/views/Review";
 import { BetsExplorer } from "@/views/BetsExplorer";
-import { Ops } from "@/views/Ops";
-import { CapitalPlan } from "@/views/CapitalPlan";
-import { Research } from "@/views/Research";
 import { Odds } from "@/views/Odds";
 import { Settings } from "@/views/Settings";
 import { useAppStore } from "@/stores/app-store";
@@ -22,6 +18,7 @@ import { isTauri } from "@/lib/tauri";
 import { attachGlobalKeyboard } from "@/lib/keyboard";
 import { useOsNotifications } from "@/hooks/use-os-notifications";
 import { scrubDebugText } from "@/lib/presentation";
+import { isReviewView } from "@/lib/workspaces";
 import { cn } from "@/lib/utils";
 import { X, Loader2 } from "lucide-react";
 
@@ -42,20 +39,22 @@ function ToastHost() {
       <AnimatePresence>
         {toast && (
           <motion.div
-            initial={{ opacity: 0, y: 14, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.97 }}
-            className="pointer-events-auto glass-strong rounded-2xl px-4 py-3 text-sm shadow-glow border-primary/30 holo-border"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 6 }}
+            transition={{ duration: 0.15 }}
+            className="pointer-events-auto glass-strong rounded-[10px] px-4 py-3 text-sm border-primary/30"
           >
             {toast}
           </motion.div>
         )}
         {lastError && (
           <motion.div
-            initial={{ opacity: 0, y: 12 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-            className="pointer-events-auto glass-strong rounded-2xl px-4 py-3 text-sm border-loss/40 text-loss flex gap-2"
+            exit={{ opacity: 0, y: 6 }}
+            transition={{ duration: 0.15 }}
+            className="pointer-events-auto glass-strong rounded-[10px] px-4 py-3 text-sm border-loss/40 text-loss flex gap-2"
           >
             <span className="flex-1 break-words">
               {scrubDebugText(lastError)}
@@ -72,31 +71,12 @@ function ToastHost() {
 
 function ViewRouter() {
   const view = useAppStore((s) => s.view);
-  switch (view) {
-    case "dashboard":
-      return <Dashboard />;
-    case "performance":
-    case "calibration":
-      return <Analyze />;
-    case "bets":
-      return <BetsExplorer />;
-    case "odds":
-      return <Odds />;
-    case "capital":
-    case "plans":
-      return <CapitalPlan />;
-    case "workflow":
-      return <Ops />;
-    case "shortlist":
-    case "learnings":
-    case "evidence":
-    case "agent":
-      return <Research />;
-    case "settings":
-      return <Settings />;
-    default:
-      return <Dashboard />;
-  }
+  if (view === "dashboard") return <Dashboard />;
+  if (view === "bets") return <BetsExplorer />;
+  if (view === "odds") return <Odds />;
+  if (isReviewView(view)) return <Review />;
+  if (view === "settings") return <Settings />;
+  return <Dashboard />;
 }
 
 export default function App() {
@@ -107,7 +87,6 @@ export default function App() {
   const view = useAppStore((s) => s.view);
   const loading = useDataStore((s) => s.loading);
 
-  // D18 � opt-in OS toasts for COV CRITICAL / stale risk (demo no-op)
   useOsNotifications();
 
   useEffect(() => {
@@ -147,10 +126,10 @@ export default function App() {
         <AmbientOrbs />
         {loading ? (
           <div className="h-full flex flex-col items-center justify-center gap-4 text-sm text-muted-foreground relative z-10">
-            <div className="h-12 w-12 rounded-2xl brand-orb flex items-center justify-center animate-pulse-glow">
+            <div className="h-12 w-12 rounded-[10px] brand-orb flex items-center justify-center">
               <Loader2 className="h-5 w-5 animate-spin text-slate-950" />
             </div>
-            <span className="tracking-wide">Loading forensic ledger…</span>
+            <span className="tracking-wide">Loading desk…</span>
           </div>
         ) : (
           <Onboarding />
@@ -162,53 +141,46 @@ export default function App() {
     );
   }
 
+  const fullBleed = view === "bets" || view === "odds" || view === "dashboard";
+
   return (
     <div className="h-full w-full min-h-screen flex overflow-hidden bg-background relative">
       <AmbientOrbs />
-      <div className="relative z-10 flex h-full w-full min-h-0">
-        <Sidebar />
-        <div className="flex-1 flex flex-col min-w-0 min-h-0">
-          <TopBar />
-          <DeskStrip />
-          <WorkspaceTabs />
-          {/* Ledger / Odds need overflow-hidden so only the blotter scrolls */}
-          <main
+      <div className="relative z-10 flex h-full w-full min-h-0 flex-col">
+        <TopBar />
+        {view !== "settings" && <DeskStrip />}
+        <main
+          className={cn(
+            "flex-1 min-h-0",
+            fullBleed ? "overflow-hidden" : "overflow-y-auto"
+          )}
+        >
+          <div
             className={cn(
-              "flex-1 min-h-0",
-              view === "bets" || view === "odds"
-                ? "overflow-hidden"
-                : "overflow-y-auto"
+              fullBleed
+                ? "h-full min-h-0 p-3 md:p-4 flex flex-col"
+                : "p-4 md:p-5"
             )}
           >
-            <div
-              className={cn(
-                view === "bets" || view === "odds"
-                  ? "h-full min-h-0 p-3 md:p-4 flex flex-col"
-                  : "p-4 md:p-5 lg:p-6"
-              )}
-            >
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={view}
-                  initial={{ opacity: 0, y: 10, filter: "blur(4px)" }}
-                  animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                  exit={{ opacity: 0, y: -8, filter: "blur(3px)" }}
-                  transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                  className={cn(
-                    (view === "bets" || view === "odds") &&
-                      "flex-1 min-h-0 flex flex-col"
-                  )}
-                >
-                  <ViewRouter />
-                </motion.div>
-              </AnimatePresence>
-            </div>
-          </main>
-        </div>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={isReviewView(view) ? "review" : view}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className={cn("min-h-0", fullBleed && "flex-1 flex flex-col h-full")}
+              >
+                <ViewRouter />
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </main>
       </div>
       <ToastHost />
       <HelpOverlay />
       <CommandPalette />
+      <CliDrawer />
     </div>
   );
 }

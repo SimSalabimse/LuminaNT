@@ -7,7 +7,6 @@ import {
   ChevronRight,
   Clock,
   Filter,
-  FlaskConical,
   Loader2,
   RefreshCw,
   Search,
@@ -27,6 +26,9 @@ import {
 } from "@/lib/odds";
 import type { OddsLine, OddsTimeWindow } from "@/types";
 import { cn, formatPctPoints, truncate } from "@/lib/utils";
+import { parseBoardCoverageJson, topFamilyEntries } from "@/lib/boardCoverage";
+import { FileLink } from "@/components/layout/FileLink";
+import { normalizeDeskRunEvents } from "@/lib/deskRunEvents";
 
 const TIME_WINDOWS: { id: OddsTimeWindow; label: string }[] = [
   { id: "all", label: "All" },
@@ -119,13 +121,11 @@ function OddsDetailPanel({
   line,
   siblings,
   onClose,
-  onSend,
   onSelectSibling,
 }: {
   line: OddsLine;
   siblings: OddsLine[];
   onClose: () => void;
-  onSend: () => void;
   onSelectSibling: (id: string) => void;
 }) {
   const ko = formatKickoffDisplay(line);
@@ -224,13 +224,9 @@ function OddsDetailPanel({
         </div>
       </div>
 
-      <div className="p-4 border-t border-white/[0.06] flex flex-col gap-2">
-        <Button className="w-full gap-2" onClick={onSend}>
-          <FlaskConical className="h-4 w-4" />
-          Send to Research
-        </Button>
+      <div className="p-4 border-t border-white/[0.06]">
         <p className="text-[11px] text-muted-foreground text-center">
-          Adds to Research shortlist
+          Lines are display-only — skills / desk-run author picks.
         </p>
       </div>
     </div>
@@ -248,9 +244,18 @@ export function Odds() {
   const collecting = useDataStore((s) => s.oddsCollecting);
   const refresh = useDataStore((s) => s.refresh);
   const refreshing = useDataStore((s) => s.refreshing);
-  const shortlist = useDataStore((s) => s.researchShortlist);
-  const addToShortlist = useDataStore((s) => s.addToResearchShortlist);
   const snapshot = useDataStore((s) => s.snapshot);
+  const boardCov = useMemo(
+    () =>
+      snapshot?.board_coverage
+        ? parseBoardCoverageJson(
+            JSON.stringify(snapshot.board_coverage),
+            snapshot.board_coverage_path
+          )
+        : null,
+    [snapshot?.board_coverage, snapshot?.board_coverage_path]
+  );
+  const midFamilies = boardCov ? topFamilyEntries(boardCov.family_counts, 6) : [];
 
   const [showFilters, setShowFilters] = useState(true);
   const [boardMode, setBoardMode] = useState<OddsBoardMode>("matches");
@@ -346,6 +351,13 @@ export function Odds() {
           <p className="page-subtitle flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>
               {odds.n_events} matches · {odds.n_lines} lines
+              {midFamilies.length > 0 && (
+                <span className="text-muted-foreground">
+                  {" "}
+                  · mid{" "}
+                  {midFamilies.map(([k, n]) => `${k} ${n}`).join(" · ")}
+                </span>
+              )}
               {hasFilters && (
                 <span className="text-primary">
                   {" "}
@@ -366,13 +378,74 @@ export function Odds() {
                 </span>
               </>
             )}
+            {snapshot?.odds_window &&
+              (snapshot.odds_window.from || snapshot.odds_window.to) && (
+                <>
+                  <span className="text-muted-foreground/50">·</span>
+                  <span className="font-mono text-[11px]">
+                    {String(snapshot.odds_window.from || "—")}
+                    {" → "}
+                    {String(snapshot.odds_window.to || "—")}
+                    {snapshot.odds_window.live ? " · live" : ""}
+                  </span>
+                </>
+              )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {shortlist.length > 0 && (
-            <Badge variant="outline" className="border-cyan-500/40 text-cyan-300">
-              Shortlist {shortlist.length}
-            </Badge>
+          {(() => {
+            if (!snapshot) return null;
+            const today = new Date().toLocaleDateString("en-CA", {
+              timeZone: "Europe/Oslo",
+            });
+            const day = snapshot.odds_window?.day;
+            if (day && String(day) < today) {
+              return (
+                <Badge variant="warning" className="h-7">
+                  Stale collection
+                </Badge>
+              );
+            }
+            const to = snapshot.odds_window?.to;
+            if (day && String(day) === today && to && /^\d{1,2}:\d{2}/.test(String(to))) {
+              const now = new Date().toLocaleTimeString("en-GB", {
+                timeZone: "Europe/Oslo",
+                hour12: false,
+                hour: "2-digit",
+                minute: "2-digit",
+              });
+              if (now > String(to).slice(0, 5)) {
+                return (
+                  <Badge variant="warning" className="h-7">
+                    Window ended
+                  </Badge>
+                );
+              }
+            }
+            const collects = normalizeDeskRunEvents(snapshot.desk_run_events).filter(
+              (e) => e.stage === "collect" && e.ts
+            );
+            const lastCollect = collects[collects.length - 1];
+            const collectedAt = snapshot.odds_collected_at;
+            if (
+              lastCollect?.ts &&
+              collectedAt &&
+              Date.parse(collectedAt) + 1000 < Date.parse(lastCollect.ts)
+            ) {
+              return (
+                <Badge variant="warning" className="h-7">
+                  Stale vs desk-run
+                </Badge>
+              );
+            }
+            return null;
+          })()}
+          {snapshot?.coverage_ledger_path && (
+            <FileLink
+              path={snapshot.coverage_ledger_path}
+              label="Open coverage ledger"
+              className="h-7 px-2 border border-white/[0.1] rounded-[6px]"
+            />
           )}
           <div className="inline-flex items-center rounded-md border border-border p-0.5">
             {(
@@ -572,9 +645,7 @@ export function Odds() {
                     // Event-scoped: stay active when a sibling market is selected in detail
                     const active =
                       selected != null && selected.event_id === row.event_id;
-                    const onShortlist = row.lines.some((l) =>
-                      shortlist.some((s) => s.id === l.id)
-                    );
+                    const onShortlist = false;
                     const extra =
                       row.lineCount > 1 ? `+${row.lineCount - 1}` : "";
                     return (
@@ -651,7 +722,7 @@ export function Odds() {
                   const line = filteredLines[vr.index];
                   const ko = formatKickoffDisplay(line);
                   const active = line.id === selectedId;
-                  const onShortlist = shortlist.some((s) => s.id === line.id);
+                  const onShortlist = false;
                   return (
                     <button
                       key={line.id}
@@ -722,7 +793,6 @@ export function Odds() {
               line={selected}
               siblings={siblings}
               onClose={() => setSelectedId(null)}
-              onSend={() => addToShortlist(selected)}
               onSelectSibling={(id) => setSelectedId(id)}
             />
           </div>
@@ -747,9 +817,7 @@ export function Odds() {
             <Button size="sm" variant="outline" onClick={() => setSelectedId(null)}>
               Close
             </Button>
-            <Button size="sm" onClick={() => addToShortlist(selected)}>
-              Research
-            </Button>
+            <span />
           </div>
         </div>
       )}

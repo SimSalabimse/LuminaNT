@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
-import { FolderOpen, Sparkles, Play, Shield, Crosshair, HardDrive } from "lucide-react";
+import { FolderOpen, Play, Shield, Crosshair, HardDrive, Sparkles } from "lucide-react";
+import { BrandMark } from "@/components/layout/BrandMark";
 import { Button } from "@/components/ui/button";
 import { isTauri, pickFolder } from "@/lib/tauri";
 import { useDataStore } from "@/stores/data-store";
@@ -38,15 +39,6 @@ export function Onboarding() {
     }
   };
 
-  const tryKnownLocal = async () => {
-    const guess = "C:\\Users\\Sander\\Documents\\GitHub\\nt-betting-tracker";
-    try {
-      await connectRepo(guess);
-    } catch {
-      await openFolder();
-    }
-  };
-
   return (
     <div className="h-full flex items-center justify-center p-6 md:p-10 relative overflow-hidden">
       <div className="pointer-events-none absolute inset-0">
@@ -63,32 +55,28 @@ export function Onboarding() {
       >
         <div className="absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
 
-        <div className="flex items-center gap-4 mb-8">
-          <div className="relative">
-            <div className="h-14 w-14 rounded-2xl bg-brand-gradient flex items-center justify-center shadow-glow ring-1 ring-white/20">
-              <Sparkles className="h-7 w-7 text-slate-950" />
-            </div>
-            <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-primary ring-2 ring-card shadow-[0_0_12px_hsl(var(--primary))]" />
-          </div>
+        <div className="mb-8 space-y-5">
+          <BrandMark />
           <div>
-            <h1 className="text-2xl md:text-3xl font-bold tracking-tight leading-none">
-              Welcome to <span className="text-gradient-brand">LuminaNT</span>
+            <h1 className="font-display text-[2.4rem] md:text-[2.8rem] tracking-tight leading-[0.95]">
+              Welcome to <span className="text-gradient-brand italic">LuminaNT</span>
             </h1>
             <p className="text-sm text-muted-foreground mt-2">
-              Premium forensic desk for NT Betting Tracker
+              Day shell for /desk-run on NT Betting Export
             </p>
           </div>
         </div>
 
         <p className="text-sm text-muted-foreground leading-relaxed mb-5">
-          Connect your local{" "}
+          Select your{" "}
           <code className="text-primary text-xs font-mono bg-primary/10 px-1.5 py-0.5 rounded-md">
-            nt-betting-tracker
+            nt-betting-export
           </code>{" "}
-          root — the folder with{" "}
-          <code className="text-xs font-mono bg-muted px-1 rounded">config.yaml</code> and{" "}
-          <code className="text-xs font-mono bg-muted px-1 rounded">data/bets.csv</code>. Live equity,
-          forensic charts, Case Files, calibration — engines stay in Python.
+          root (folder with{" "}
+          <code className="text-xs font-mono bg-muted px-1 rounded">config.yaml</code>,{" "}
+          <code className="text-xs font-mono bg-muted px-1 rounded">run_nt.py</code>, and{" "}
+          <code className="text-xs font-mono bg-muted px-1 rounded">data/</code>
+          ). Lumina displays and invokes CLI — it never invents bankroll, EV floors, or coverage.
         </p>
 
         <div className="mb-6 rounded-xl border border-white/[0.06] bg-muted/25 px-3.5 py-3 text-[11px] text-muted-foreground flex flex-wrap gap-x-5 gap-y-2">
@@ -115,7 +103,7 @@ export function Onboarding() {
             disabled={loading}
           >
             <FolderOpen className="h-4 w-4" />
-            Select tracker folder
+            Select export folder
           </Button>
 
           {settings.repoPath && isTauri() && (
@@ -128,19 +116,6 @@ export function Onboarding() {
             >
               <Play className="h-4 w-4" />
               Reopen: {settings.repoPath}
-            </Button>
-          )}
-
-          {isTauri() && !settings.repoPath && (
-            <Button
-              size="lg"
-              variant="secondary"
-              className="w-full justify-start font-mono text-xs h-11"
-              disabled={loading}
-              onClick={tryKnownLocal}
-            >
-              <Play className="h-4 w-4" />
-              Try local: Documents\GitHub\nt-betting-tracker
             </Button>
           )}
 

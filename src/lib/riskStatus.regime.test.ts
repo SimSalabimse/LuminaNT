@@ -214,7 +214,7 @@ describe("weeklyExploreQuotaChip", () => {
     expect(chip!.max).toBe(2);
     expect(chip!.quotaLabel).toBe("0/2");
     expect(chip!.label).toBe("Explore 0/2");
-    expect(chip!.evWindowLabel).toBe("EV 2%–4%");
+    expect(chip!.evWindowLabel).toBe("regime 2%–4%");
     expect(chip!.minEv).toBe(0.02);
     expect(chip!.maxEv).toBe(0.04);
     expect(chip!.derived).toBe(false);
@@ -281,7 +281,7 @@ describe("weeklyExploreQuotaChip", () => {
         regime_weekly_explore_used: 1,
         regime_explore_min_ev: 0.02,
       })!.evWindowLabel
-    ).toBe("EV ≥2%");
+    ).toBe("regime ≥2%");
     expect(
       weeklyExploreQuotaChip({
         bankroll_regime: "exploration",
@@ -289,7 +289,7 @@ describe("weeklyExploreQuotaChip", () => {
         regime_weekly_explore_used: 1,
         regime_explore_max_ev: 0.04,
       })!.evWindowLabel
-    ).toBe("EV ≤4%");
+    ).toBe("regime ≤4%");
   });
 
   it("matches exploration via nested regime id", () => {

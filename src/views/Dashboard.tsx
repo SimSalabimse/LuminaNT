@@ -1,774 +1,616 @@
-import { motion } from "framer-motion";
-import ReactECharts from "echarts-for-react";
-import {
-  ChevronDown,
-  Flame,
-  Shield,
-  TrendingUp,
-  Trophy,
-  Unlock,
-  Wallet,
-  ArrowRight,
-  ListChecks,
-} from "lucide-react";
-import { ChartPanel } from "@/components/charts/ChartPanel";
-import { FluidPlChart } from "@/components/charts/FluidPlChart";
+import { useMemo, useState } from "react";
+import { ArrowRight, FileText, Terminal } from "lucide-react";
 import { OpenRiskConcentration } from "@/components/dashboard/OpenRiskConcentration";
-import { focusSettleDesk } from "@/components/ops/SettleDesk";
-import { MetricLabel } from "@/components/layout/MetricLabel";
+import { DeskRunTimeline } from "@/components/desk/DeskRunTimeline";
+import { EmptyState } from "@/components/layout/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { useMemo, useState } from "react";
 import { useDataStore } from "@/stores/data-store";
 import { useAppStore } from "@/stores/app-store";
-import { useScopeBets, useScopeMetrics } from "@/hooks/use-tracker-data";
-import {
-  equityCurve,
-  breakdownBy,
-  calendarHeatmap,
-  processHealthKpis,
-  betIdsForDim,
-  edgeDecaySeries,
-  type EquityDateMode,
-} from "@/lib/analytics";
-import {
-  sportBreakdownOption,
-  heatmapSparkOption,
-  edgeDecayOption,
-} from "@/lib/charts";
 import {
   formatNokPlain,
-  formatPct,
   cn,
   isOpenRisk,
   isSettled,
   resultDisplayLabel,
   resultBadgeClass,
+  settlementCalendarDay,
 } from "@/lib/utils";
 import { isTauri } from "@/lib/tauri";
+import { deriveRiskStatus } from "@/lib/riskStatus";
+import { nextActionToday } from "@/lib/nextAction";
 import {
-  deriveRiskStatus,
-  gateBadgeVariant,
-  modeHeroClass,
-  nextActionFor,
-  strandedRemainder,
-} from "@/lib/riskStatus";
+  classifyEmptySlip,
+  emptySlipInputFromLedger,
+} from "@/lib/emptySlip";
+import {
+  isStructuredEmptyPlaceThese,
+  parsePlaceTheseMd,
+  type ShortlistCard,
+} from "@/lib/capital";
+import {
+  parseCoverageLedger,
+  isCoverageLedgerLoaded,
+  topRejectEntries,
+} from "@/lib/coverageLedger";
+import { buildLastRunTimeline, normalizeDeskRunEvents } from "@/lib/deskRunEvents";
+import { FileLink } from "@/components/layout/FileLink";
+import {
+  allPlaceRowsAcked,
+  isPendingResult,
+  kickoffLabel,
+  stalePlaceIds,
+} from "@/lib/placeSlip";
 
-/** Compact KPI cell for Desk row */
-function KpiCell({
-  label,
-  value,
-  hint,
-  tone = "neutral",
-  onClick,
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-  tone?: "profit" | "loss" | "gold" | "neutral";
-  onClick?: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={!onClick}
-      className={cn(
-        "rounded-xl border border-white/[0.08] bg-card/60 px-3.5 py-3 text-left min-w-0",
-        "transition-colors duration-150",
-        onClick && "hover:bg-white/[0.04] cursor-pointer",
-        !onClick && "cursor-default"
-      )}
-    >
-      <div className="section-label">{label}</div>
-      <div
-        className={cn(
-          "mt-1.5 text-xl font-bold tabular-nums tracking-tight leading-none",
-          tone === "profit" && "metric-glow-profit",
-          tone === "loss" && "metric-glow-loss",
-          tone === "gold" && "metric-glow-profit",
-          tone === "neutral" && "text-foreground"
-        )}
-      >
-        {value}
-      </div>
-      {hint && (
-        <div className="mt-1.5 text-[11px] text-muted-foreground truncate">{hint}</div>
-      )}
-    </button>
-  );
-}
-
-/**
- * Desk — performance overview + current risk status / next action.
- * Capital metrics live in the global strip; Desk does not re-state them.
- * Plan holds full bankroll rules; Desk answers: status, next move, open risk, P/L.
- */
 export function Dashboard() {
   const snapshot = useDataStore((s) => s.snapshot);
   const allBets = useDataStore((s) => s.bets);
-  const bets = useScopeBets();
-  const metrics = useScopeMetrics();
-  const filterScope = useAppStore((s) => s.filterScope);
+  const lastLoadedAt = useDataStore((s) => s.lastLoadedAt);
+  const runNt = useDataStore((s) => s.runNt);
+  const refreshing = useDataStore((s) => s.refreshing);
   const setView = useAppStore((s) => s.setView);
   const setToast = useAppStore((s) => s.setToast);
+  const setError = useAppStore((s) => s.setError);
+  const setCliDrawerOpen = useAppStore((s) => s.setCliDrawerOpen);
   const demo = useAppStore((s) => s.settings.demoMode);
   const drillForensic = useDataStore((s) => s.drillForensic);
-  const refresh = useDataStore((s) => s.refresh);
-  const processKpis = useMemo(() => processHealthKpis(bets), [bets]);
-  const [showFluid, setShowFluid] = useState(false);
-  const [dateMode, setDateMode] = useState<EquityDateMode>("settlement");
-
-  const baseline = Number(snapshot?.bankroll?.baseline_nok) || 500;
-
-  const chartData = useMemo(() => {
-    const equityPts = equityCurve(bets, baseline, dateMode);
-    const settled = bets.filter((b) => isSettled(b.result));
-    const bySport = breakdownBy(settled, "sport");
-    const heat = calendarHeatmap(bets, dateMode);
-    return { equityPts, bySport, heat };
-  }, [bets, baseline, dateMode]);
-
-  const pending = useMemo(() => {
-    const list = allBets.filter((b) => isOpenRisk(b.result));
-    return [...list].sort((a, b) =>
-      (b.date + (b.created_at || "")).localeCompare(a.date + (a.created_at || ""))
-    );
-  }, [allBets]);
-  const pendingStake = useMemo(
-    () => pending.reduce((s, b) => s + (Number(b.stake_nok) || 0), 0),
-    [pending]
-  );
+  const setSelectedBetId = useDataStore((s) => s.setSelectedBetId);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const status = useMemo(
     () => deriveRiskStatus(snapshot?.risk, snapshot?.bankroll, snapshot?.phase),
     [snapshot]
   );
-  const next = useMemo(() => nextActionFor(status), [status]);
-  const stranded = useMemo(() => strandedRemainder(status, 10), [status]);
-  const eraStart =
-    (snapshot?.bankroll?.era_start as string | undefined)?.slice(0, 10) ||
-    "2026-07-28";
-  const edgeDecay = useMemo(
-    () => edgeDecaySeries(allBets, eraStart),
-    [allBets, eraStart]
+
+  const ledger = useMemo(
+    () => parseCoverageLedger(snapshot?.coverage_ledger, snapshot?.coverage_ledger_path),
+    [snapshot?.coverage_ledger, snapshot?.coverage_ledger_path]
   );
-  const edgeDecayOpt = useMemo(() => edgeDecayOption(edgeDecay), [edgeDecay]);
+  const ledgerLoaded = isCoverageLedgerLoaded(snapshot?.coverage_ledger);
+
+  const placeCards = useMemo(() => {
+    const parsed = parsePlaceTheseMd(snapshot?.place_these || "");
+    return parsed.map((c) => {
+      const bet =
+        (c.betId && allBets.find((b) => b.bet_id === c.betId)) ||
+        allBets.find(
+          (b) =>
+            (b.match || "").toLowerCase() === c.match.toLowerCase() &&
+            (b.selection || "").toLowerCase() === c.selection.toLowerCase()
+        );
+      if (!bet) return c;
+      return {
+        ...c,
+        betId: c.betId || bet.bet_id,
+        result: bet.result,
+        stake: bet.stake_nok || c.stake,
+        status: isPendingResult(bet.result)
+          ? "open"
+          : c.status,
+      } as ShortlistCard;
+    });
+  }, [snapshot?.place_these, allBets]);
+
+  const pending = useMemo(
+    () => allBets.filter((b) => isOpenRisk(b.result)),
+    [allBets]
+  );
+  const pendingUnacked = useMemo(
+    () => allBets.filter((b) => isPendingResult(b.result)),
+    [allBets]
+  );
+
+  const placeIds = placeCards.map((c) => c.betId).filter(Boolean) as string[];
+  const staleIds = stalePlaceIds(placeIds, allBets);
+  const allAcked = allPlaceRowsAcked(placeCards, allBets);
+
+  const emptySlip = useMemo(
+    () =>
+      classifyEmptySlip(
+        emptySlipInputFromLedger(placeCards.length === 0, snapshot?.coverage_ledger)
+      ),
+    [placeCards.length, snapshot?.coverage_ledger]
+  );
+
+  const next = useMemo(
+    () =>
+      nextActionToday({
+        canBet: status.canBet,
+        remaining: status.remaining,
+        pendingUnacked: pendingUnacked.length,
+        coverageLoaded: ledgerLoaded,
+        coverageComplete: ledger.coverage_complete ?? null,
+        nUnfinished: ledger.n_unfinished ?? null,
+        placeRows: placeCards.length,
+        allPlaceAcked: allAcked,
+        fullCoverageEmpty: ledger.full_coverage_empty === true,
+      }),
+    [
+      status.canBet,
+      status.remaining,
+      pendingUnacked.length,
+      ledgerLoaded,
+      ledger.coverage_complete,
+      ledger.n_unfinished,
+      ledger.full_coverage_empty,
+      placeCards.length,
+      allAcked,
+    ]
+  );
+
+  const deskRun = useMemo(() => {
+    const events = normalizeDeskRunEvents(snapshot?.desk_run_events);
+    if (!events.length) return null;
+    return buildLastRunTimeline(events);
+  }, [snapshot?.desk_run_events]);
+
+  const todaySettled = useMemo(() => {
+    const day = (snapshot?.risk?.date || "").slice(0, 10);
+    return allBets.filter((b) => {
+      if (!isSettled(b.result)) return false;
+      const settleDay = settlementCalendarDay(b);
+      return day && settleDay === day;
+    });
+  }, [allBets, snapshot?.risk?.date]);
+
+  const todayPl =
+    status.todayPl != null
+      ? status.todayPl
+      : todaySettled.reduce((s, b) => s + (Number(b.p_l_nok) || 0), 0);
+
+  const loadedAt = snapshot?.meta.loaded_at || lastLoadedAt;
+  const loadedAgeMin = loadedAt
+    ? (Date.now() - Date.parse(loadedAt)) / 60000
+    : null;
+  const staleHint = loadedAgeMin != null && loadedAgeMin > 15;
 
   if (!snapshot) return null;
 
-  const phase = snapshot.phase || {};
-  const { equityPts, bySport, heat } = chartData;
+  const mutatorsOff = demo || !isTauri();
 
-  const roiPct = (metrics.roi * 100).toFixed(1);
-  const wrPct = (metrics.winRate * 100).toFixed(1);
-  const equity = status.equity;
-
-  const onUnfreeze = async () => {
-    if (demo || !isTauri()) {
-      setToast("Unfreeze requires live desktop session");
+  const onPlaceAck = async (c: ShortlistCard) => {
+    const id = c.betId;
+    if (!id) {
+      setError("place-ack id missing — id is not open");
       return;
     }
-    if (
-      !window.confirm(
-        "Clear capital freeze?\n\nOnly after reviewing DD / stop reasons."
-      )
-    )
+    const book = allBets.find((b) => String(b.bet_id) === String(id));
+    if (!book) {
+      setError(`${id} is not in the open book`);
       return;
+    }
+    if (!isPendingResult(book.result)) {
+      setError("place-ack only applies to ledger Pending tickets");
+      return;
+    }
+    if (mutatorsOff) {
+      setError("CLI commands require a live tracker folder in the desktop app.");
+      return;
+    }
+    const ok = window.confirm(
+      `I placed this on NT.\n\nPlace-ack ${id}?\n${c.match} · ${c.selection}`
+    );
+    if (!ok) {
+      setToast("Place-ack cancelled");
+      return;
+    }
+    setBusyId(id);
     try {
-      const { runNtCommand } = await import("@/lib/tauri");
-      const res = await runNtCommand([
-        "capital",
-        "unfreeze",
-        "--confirm",
-        "--actor",
-        "lumina_desk",
-        "--reason",
-        "desk_unfreeze",
-      ]);
-      if (!res.ok || res.exit_code !== 0) setToast("Unfreeze failed");
-      else {
-        setToast("Unfreeze applied");
-        await refresh({ runNtRefresh: true });
-      }
-    } catch (e) {
-      setToast(String(e));
+      await runNt(["place-ack", "--ids", id], { skipConfirm: true });
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const drillSport = (sport: string) => {
-    if (!sport || sport === "(empty)") return;
-    const settled = allBets.filter((b) => isSettled(b.result));
-    const ids = betIdsForDim(settled, "sport", sport);
-    drillForensic({
-      dim: "sport",
-      value: sport,
-      label: `Sport: ${sport}`,
-      betIds: ids,
-      filterPatch: { sports: [sport] },
-      targetView: "performance",
-    });
+  const onAbandon = async (c: ShortlistCard) => {
+    const id = c.betId;
+    if (!id || !isOpenRisk(c.result || "")) {
+      setError("abandon only applies to Pending or ConfirmedPlaced tickets");
+      return;
+    }
+    if (mutatorsOff) {
+      setError("CLI commands require a live tracker folder in the desktop app.");
+      return;
+    }
+    const reason = window.prompt(
+      `Abandon ${id}?\n${c.match} · ${c.selection}\n\nReason required:`,
+      "not_placed"
+    );
+    if (reason == null) {
+      setToast("Abandon cancelled");
+      return;
+    }
+    const trimmed = reason.trim();
+    if (!trimmed) {
+      setError("Abandon reason required");
+      return;
+    }
+    const ok = window.confirm(
+      `Abandon ${id} with reason “${trimmed}”?\nFrees open risk · P/L 0.`
+    );
+    if (!ok) {
+      setToast("Abandon cancelled");
+      return;
+    }
+    setBusyId(id);
+    try {
+      await runNt(["abandon", "--ids", id, "--reason", trimmed], {
+        skipConfirm: true,
+      });
+    } finally {
+      setBusyId(null);
+    }
   };
+
+  const rejects = topRejectEntries(ledger.reject_histogram, 6);
+
+  const completeYes = ledger.coverage_complete === true;
+  const completeNo = ledger.coverage_complete === false;
 
   return (
-    <div className="page-shell !max-w-[1720px] !space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="page-title">Desk</h1>
-          <p className="page-subtitle mt-0.5">
-            Risk status · next action · open blotter · performance
-            {filterScope === "filtered" ? (
-              <span className="text-primary"> · filtered scope</span>
-            ) : (
-              <span> · full book</span>
-            )}
-            {snapshot.meta.loaded_at && (
-              <span className="ml-2 font-mono text-[10px] opacity-70">
-                {new Date(snapshot.meta.loaded_at).toLocaleTimeString()}
-              </span>
-            )}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-9 gap-1.5"
-            onClick={() => setView("capital")}
-          >
-            <Wallet className="h-3.5 w-3.5" />
-            Bankroll plan
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-9 text-xs"
-            onClick={() => setView("shortlist")}
-          >
-            <ListChecks className="h-3.5 w-3.5 mr-1" />
-            Shortlist
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-9 text-xs"
-            onClick={() => setView("performance")}
-          >
-            Analyze →
-          </Button>
-        </div>
-      </div>
-
-      {/* Hero: Current risk status + Next action — single source of truth */}
-      <div
-        className={cn(
-          "rounded-2xl border p-5 md:p-6 bg-card",
-          next.urgent && "border-loss/35",
-          !next.urgent && status.gate === "REDUCED" && "border-pending/30",
-          !next.urgent && status.canBet && status.gate !== "REDUCED" && "border-primary/25",
-          !status.canBet && !next.urgent && "border-white/[0.1]"
-        )}
-      >
-        <div className="flex flex-wrap items-start gap-5">
-          <div className="flex-1 min-w-[220px] space-y-3">
-            <div className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground font-semibold">
-              Current risk status
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <div
-                className={cn(
-                  "rounded-xl border px-4 py-2.5",
-                  modeHeroClass(status.sizeMode)
-                )}
-              >
-                <div className="text-[10px] uppercase tracking-wider opacity-75 font-semibold">
-                  Mode
-                </div>
-                <div className="text-xl font-bold tracking-wide">
-                  {status.sizeMode === "LEGACY" ? "—" : status.sizeMode}
-                </div>
-              </div>
-              <div className="rounded-xl border border-white/[0.08] bg-black/30 px-4 py-2.5">
-                <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-                  Can bet
-                </div>
-                <Badge
-                  variant={gateBadgeVariant(status.gate)}
-                  className="mt-1 text-sm font-bold px-3 py-1 h-auto"
-                >
-                  {status.betLabel}
-                </Badge>
-              </div>
-              <div className="rounded-xl border border-white/[0.08] bg-black/30 px-4 py-2.5">
-                <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-                  Remaining
-                </div>
-                <div className="mt-1 font-mono text-lg font-bold tabular-nums">
-                  {formatNokPlain(status.remaining)}
-                </div>
-              </div>
-              {status.dd != null && (
-                <div className="rounded-xl border border-white/[0.08] bg-black/30 px-4 py-2.5">
-                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-                    DD%
-                  </div>
-                  <div
-                    className={cn(
-                      "mt-1 font-mono text-lg font-bold tabular-nums",
-                      status.dd >= 0.15 ? "text-loss" : status.dd >= 0.05 ? "text-pending" : ""
-                    )}
-                  >
-                    {status.ddPctLabel}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div
-            className={cn(
-              "flex-1 min-w-[260px] rounded-xl border px-4 py-3.5",
-              next.urgent
-                ? "border-loss/30 bg-loss/[0.08]"
-                : status.gate === "REDUCED"
-                  ? "border-pending/25 bg-pending/[0.06]"
-                  : "border-primary/20 bg-primary/[0.05]"
-            )}
-          >
-            <div className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground font-semibold">
-              Next action
-            </div>
-            <div className="mt-1.5 text-lg font-semibold flex items-center gap-2">
-              {!next.urgent && status.canBet && (
-                <ArrowRight className="h-4 w-4 text-primary shrink-0" />
-              )}
-              {next.title}
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
-              {next.detail}
-            </p>
-            {/* Full stranded / wait-for-room callout once on Desk (strip keeps chip only) */}
-            {(stranded.stranded || status.gate === "NO_ROOM") && (
-              <div className="mt-2 rounded-lg border border-pending/35 bg-pending/10 px-3 py-2.5 space-y-2">
-                {stranded.stranded ? (
-                  <p className="text-[12px] text-pending font-medium leading-snug">
-                    {stranded.label} — room left under min seat. Settle or
-                    abandon open tickets to free room. Not a freeze.
-                  </p>
-                ) : (
-                  <p className="text-[12px] text-pending font-medium leading-snug">
-                    Wait for room — settle or abandon open tickets to free room.
-                  </p>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    size="sm"
-                    variant="default"
-                    className="h-8 gap-1.5 text-xs"
-                    onClick={() => {
-                      setView("workflow");
-                      focusSettleDesk();
-                    }}
-                  >
-                    <Trophy className="h-3.5 w-3.5" />
-                    Open Settle
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-8 gap-1.5 text-xs"
-                    onClick={() => setView("shortlist")}
-                  >
-                    <ListChecks className="h-3.5 w-3.5" />
-                    Free risk
-                  </Button>
-                </div>
-              </div>
-            )}
-            {next.showUnfreeze && (
-              <Button
-                size="default"
-                className="mt-3 h-11 gap-2 bg-amber-500/20 border border-amber-500/50 text-amber-50 hover:bg-amber-500/30"
-                variant="outline"
-                onClick={onUnfreeze}
-              >
-                <Unlock className="h-4 w-4" />
-                Unfreeze now
-              </Button>
-            )}
-            {!next.showUnfreeze &&
-              status.canBet &&
-              !stranded.stranded &&
-              status.gate !== "NO_ROOM" && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="mt-2 h-8 text-xs text-primary"
-                onClick={() => setView("shortlist")}
-              >
-                Review shortlist →
-              </Button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Performance KPIs — MetricLabel tooltips only; no Bottles feature */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <KpiCell
-          label="Total P/L"
-          value={`${metrics.totalPl >= 0 ? "+" : ""}${formatNokPlain(metrics.totalPl)}`}
-          hint={`${metrics.settledCount} settled`}
-          tone={metrics.totalPl >= 0 ? "profit" : "loss"}
-          onClick={() => setView("performance")}
-        />
-        <KpiCell
-          label="ROI"
-          value={`${Number(roiPct) >= 0 ? "+" : ""}${roiPct}%`}
-          hint={`Staked ${formatNokPlain(metrics.totalStaked)}`}
-          tone={metrics.roi >= 0 ? "profit" : "loss"}
-          onClick={() => setView("performance")}
-        />
-        <KpiCell
-          label="Win rate"
-          value={`${wrPct}%`}
-          hint={`${metrics.wins}W/${metrics.losses}L settled · ${pending.length} open`}
-          tone="gold"
-          onClick={() => setView("bets")}
-        />
-        <KpiCell
-          label="Equity"
-          value={formatNokPlain(equity)}
-          hint={`Base ${formatNokPlain(baseline)}`}
-          tone="gold"
-        />
-        <KpiCell
-          label="Process solid"
-          value={
-            processKpis.processSolidPct != null
-              ? formatPct(processKpis.processSolidPct)
-              : "—"
-          }
-          hint="Grade / notes health"
-          tone="neutral"
-          onClick={() => setView("calibration")}
-        />
-      </div>
-
-      <OpenRiskConcentration />
-
-      {/* P2: Edge decay — realized ROI by settle lag */}
-      {edgeDecay.length > 0 && (
-        <div className="rounded-xl border border-white/[0.08] bg-card/50 p-4">
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <div>
-              <h3 className="text-sm font-semibold">Edge decay</h3>
-              <p className="text-[11px] text-muted-foreground">
-                Realized ROI by bankroll era day (Day 1 = {eraStart})
-              </p>
-            </div>
-          </div>
-          <ReactECharts
-            option={edgeDecayOpt}
-            style={{ height: 160, width: "100%" }}
-            opts={{ renderer: "canvas" }}
-          />
+    <div className="h-full min-h-0 flex flex-col gap-3">
+      {snapshot.meta.reasons?.length > 0 && (
+        <div className="shrink-0 rounded-xl border border-pending/30 bg-pending/10 px-3 py-1.5 text-xs text-pending">
+          {snapshot.meta.reasons.join(" · ")}
         </div>
       )}
 
-      {/* Open blotter + charts */}
-      <div className="grid lg:grid-cols-12 gap-4">
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="lg:col-span-7 rounded-2xl border border-pending/25 bg-card/50 p-5 flex flex-col min-h-0"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div>
-              <h3 className="text-sm font-semibold flex items-center gap-2">
-                <span className="inline-block h-2 w-2 rounded-full bg-pending" />
-                Open tickets by match
-              </h3>
-              <p className="text-[12px] text-muted-foreground mt-0.5">
-                Open risk blotter · Pending vs Confirmed · stakes until
-                settle/abandon
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant="secondary" className="tabular-nums text-[11px] h-7">
-                {pending.length} open
-              </Badge>
-              <Badge className="bg-pending/15 text-pending border-pending/30 tabular-nums text-[11px] h-7">
-                {formatNokPlain(pendingStake)} NOK
-              </Badge>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-8 text-xs"
-                onClick={() =>
-                  drillForensic({
-                    dim: "result",
-                    value: "open_risk",
-                    label: "Open risk (Pending + ConfirmedPlaced)",
-                    betIds: pending.map((p) => p.bet_id),
-                    filterPatch: {
-                      results: Array.from(
-                        new Set(pending.map((p) => p.result).filter(Boolean))
-                      ),
-                    },
-                  })
-                }
-              >
-                Forensic
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-8 text-xs"
-                onClick={() => setView("bets")}
-              >
-                Ledger
-              </Button>
-            </div>
+      <div
+        className={cn(
+          "shrink-0 glass holo-border rounded-2xl px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-2",
+          next.urgent && "border-loss/35"
+        )}
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+            {next.urgent ? (
+              <span className="text-loss">Urgent</span>
+            ) : (
+              <span className="text-primary">Now</span>
+            )}
+            <span className="text-white/20">·</span>
+            <span>status</span>
           </div>
-
-          {pending.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-10 text-center">
-              No open risk — book is clear.
-            </p>
-          ) : (
-            <div className="overflow-auto rounded-xl border border-white/[0.05] max-h-[340px]">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 z-[1]">
-                  <tr className="text-[10px] uppercase tracking-wider text-muted-foreground bg-muted/80 backdrop-blur border-b border-white/[0.05]">
-                    <th className="text-left px-3 py-2.5 font-medium">Date</th>
-                    <th className="text-left px-2 py-2.5 font-medium">Match</th>
-                    <th className="text-left px-2 py-2.5 font-medium">Selection</th>
-                    <th className="text-left px-2 py-2.5 font-medium">Status</th>
-                    <th className="text-right px-2 py-2.5 font-medium">Odds</th>
-                    <th className="text-right px-2 py-2.5 font-medium">Stake</th>
-                    <th className="text-left px-2 py-2.5 font-medium">Sport</th>
-                    <th className="text-left px-3 py-2.5 font-medium">Grade</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pending.map((b) => (
-                    <tr
-                      key={b.bet_id}
-                      className="border-b border-white/[0.04] hover:bg-pending/5"
-                    >
-                      <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap">
-                        {b.date}
-                      </td>
-                      <td
-                        className="px-2 py-2.5 font-medium max-w-[160px] truncate"
-                        title={b.match}
-                      >
-                        {b.match}
-                      </td>
-                      <td
-                        className="px-2 py-2.5 text-muted-foreground max-w-[140px] truncate"
-                        title={b.selection}
-                      >
-                        {b.selection}
-                      </td>
-                      <td className="px-2 py-2.5 whitespace-nowrap">
-                        <span
-                          className={cn(
-                            "inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold",
-                            resultBadgeClass(b.result)
-                          )}
-                        >
-                          {resultDisplayLabel(b.result)}
-                        </span>
-                      </td>
-                      <td className="px-2 py-2.5 text-right tabular-nums font-mono text-xs">
-                        {Number(b.decimal_odds).toFixed(2)}
-                      </td>
-                      <td className="px-2 py-2.5 text-right tabular-nums font-semibold text-pending">
-                        {formatNokPlain(b.stake_nok)}
-                      </td>
-                      <td className="px-2 py-2.5 text-xs">{b.sport || "—"}</td>
-                      <td className="px-3 py-2.5 text-xs">{b.research_grade || "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </motion.div>
-
-        <div className="lg:col-span-5 flex flex-col gap-4 min-h-0">
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.04 }}
-            className="rounded-2xl border border-white/[0.08] bg-card/50 p-4 relative overflow-hidden flex-1 min-h-[170px]"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2 relative z-[1]">
-              <div className="section-label">
-                Equity pulse ·{" "}
-                {dateMode === "settlement"
-                  ? "settlement day (Oslo)"
-                  : "match date"}
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="flex rounded-lg border border-white/15 bg-black/50 p-0.5 text-[11px] shadow-inner">
-                  <button
-                    type="button"
-                    className={cn(
-                      "px-3 py-1.5 rounded-md font-medium transition-colors min-h-[30px]",
-                      dateMode === "settlement"
-                        ? "bg-primary text-primary-foreground shadow"
-                        : "text-foreground/70 hover:text-foreground hover:bg-white/5"
-                    )}
-                    onClick={() => setDateMode("settlement")}
-                  >
-                    Settlement
-                  </button>
-                  <button
-                    type="button"
-                    className={cn(
-                      "px-3 py-1.5 rounded-md font-medium transition-colors min-h-[30px]",
-                      dateMode === "match"
-                        ? "bg-primary text-primary-foreground shadow"
-                        : "text-foreground/70 hover:text-foreground hover:bg-white/5"
-                    )}
-                    onClick={() => setDateMode("match")}
-                  >
-                    Match
-                  </button>
-                </div>
-                <span className="text-[12px] font-mono tabular-nums text-foreground">
-                  {formatNokPlain(equity)} NOK
-                </span>
-              </div>
-            </div>
-            <FluidPlChart
-              points={equityPts}
-              height={150}
-              className="relative z-[1] rounded-xl"
-            />
-          </motion.div>
-
-          <ChartPanel
-            title="P/L by sport"
-            subtitle="Settled · click bar → forensic"
-            option={sportBreakdownOption(bySport, "pl")}
-            height={200}
-            accent="teal"
-            onEvents={{
-              click: (params: unknown) => {
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                const name = (params as any)?.name as string | undefined;
-                if (name) drillSport(name);
-              },
-            }}
+          <div className="mt-0.5 flex items-center gap-2 text-lg font-semibold tracking-tight truncate">
+            {!next.urgent && <ArrowRight className="h-4 w-4 text-primary shrink-0" />}
+            {next.title}
+          </div>
+          <p className="text-xs text-muted-foreground truncate">{next.detail}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Stat
+            k="P/L"
+            v={`${todayPl >= 0 ? "+" : ""}${formatNokPlain(todayPl)}`}
+            tone={todayPl > 0.005 ? "profit" : todayPl < -0.005 ? "loss" : undefined}
           />
+          <Stat k="Settled" v={String(todaySettled.length)} />
+          <Stat k="Open" v={String(pending.length)} tone="pending" />
+          <Stat k="Ack due" v={String(pendingUnacked.length)} />
+          <Stat
+            k="File"
+            v={
+              !ledgerLoaded
+                ? "—"
+                : completeYes
+                  ? "done"
+                  : completeNo
+                    ? "open"
+                    : "—"
+            }
+            tone={completeYes ? "profit" : completeNo ? "loss" : undefined}
+          />
+          <Stat k="Unfin" v={ledger.n_unfinished ?? "—"} />
+          <Stat k="Wave" v={ledger.wave ?? "—"} />
+        </div>
+        <div className="flex items-center gap-2 text-[11px] font-mono text-muted-foreground">
+          {staleHint && <Badge variant="warning" className="h-5">stale</Badge>}
+          <span>
+            {loadedAt ? new Date(loadedAt).toLocaleTimeString() : "—"}
+          </span>
+          <Button size="sm" variant="ghost" className="h-7" onClick={() => setCliDrawerOpen(true)}>
+            <Terminal className="h-3.5 w-3.5" />
+          </Button>
         </div>
       </div>
 
-      {/* Secondary signals — progressive disclosure, low density */}
-      <div className="rounded-2xl border border-white/[0.08] bg-card overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setShowFluid((v) => !v)}
-          className="w-full flex items-center justify-between px-5 py-3 text-left hover:bg-white/[0.02] transition-colors min-h-[44px]"
-        >
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-sm font-semibold">More signals</span>
-            <span className="text-[11px] text-muted-foreground">
-              {metrics.currentStreak.type === "—"
-                ? "No streak"
-                : `${metrics.currentStreak.count}${metrics.currentStreak.type}`}
-              {" · "}
-              {status.betLabel}
-            </span>
-          </div>
-          <ChevronDown
-            className={cn(
-              "h-4 w-4 text-muted-foreground transition-transform shrink-0",
-              showFluid && "rotate-180"
-            )}
-          />
-        </button>
-        {showFluid && (
-          <div className="border-t border-white/[0.06] px-4 pb-4 pt-3 space-y-3">
-            <div className="grid sm:grid-cols-2 gap-3">
-              <div className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
-                <MetricLabel
-                  label={
-                    <span className="inline-flex items-center gap-1.5">
-                      <Flame className="h-3.5 w-3.5 text-pending" />
-                      Streak
-                    </span>
-                  }
-                  tooltip="Current win/loss run from settled results only."
-                />
-                <div className="mt-1.5 text-xl font-bold tabular-nums">
-                  {metrics.currentStreak.type === "—"
-                    ? "—"
-                    : `${metrics.currentStreak.count}${metrics.currentStreak.type}`}
-                </div>
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  {metrics.bestDay
-                    ? `Best ${metrics.bestDay.date}: ${metrics.bestDay.pl >= 0 ? "+" : ""}${metrics.bestDay.pl.toFixed(1)}`
-                    : "No settled days yet"}
-                </p>
-              </div>
-              <div className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
-                <MetricLabel
-                  label={
-                    <span className="inline-flex items-center gap-1.5">
-                      <Shield className="h-3.5 w-3.5 text-primary" />
-                      Risk gate
-                    </span>
-                  }
-                  tooltip="Engine can-bet gate. Details live in the capital strip and Plan."
-                />
-                <div
-                  className={cn(
-                    "mt-1.5 text-xl font-bold",
-                    status.canBet ? "text-profit" : "text-loss"
-                  )}
-                >
-                  {status.betLabel}
-                </div>
-                <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2 leading-snug">
-                  {status.reason}
-                </p>
-              </div>
-            </div>
-            <div className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
-              <MetricLabel
-                label={
-                  <span className="inline-flex items-center gap-1.5">
-                    <TrendingUp className="h-3.5 w-3.5" />
-                    Heatmap · 28d
-                  </span>
-                }
-                tooltip="Daily settled P/L spark for the last 28 calendar days."
-                className="mb-1.5"
-              />
-              <ChartPanel
-                title=""
-                option={heatmapSparkOption(heat)}
-                height={88}
-                className="!border-0 !shadow-none !bg-transparent !p-0 !backdrop-blur-none"
-              />
-            </div>
+      <div className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-12 gap-3">
+        <section className="xl:col-span-7 min-h-0 glass rounded-2xl flex flex-col overflow-hidden">
+          <div className="shrink-0 px-4 py-2.5 border-b border-white/[0.06] flex items-center justify-between gap-2">
             <div>
-              <MetricLabel
-                label="Fluid P/L trajectory"
-                tooltip="Cumulative equity path for the current date mode."
-                className="mb-1.5"
-              />
-              <FluidPlChart points={equityPts} height={220} className="rounded-xl" />
+              <h2 className="text-sm font-semibold tracking-tight">Place these</h2>
+              <p className="text-[11px] text-muted-foreground">
+                {placeCards.length} on slip · {pendingUnacked.length} waiting ack
+              </p>
             </div>
+            {snapshot.desk_run_md && (
+              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                <FileText className="h-3 w-3" />
+                DESK_RUN
+              </span>
+            )}
           </div>
-        )}
+          <div className="flex-1 min-h-0 overflow-auto">
+            {staleIds.length > 0 && placeCards.length > 0 && (
+              <p className="px-4 py-2 text-xs text-pending border-b border-pending/20">
+                Slip ids not open: {staleIds.join(", ")}
+              </p>
+            )}
+            {placeCards.length === 0 &&
+            (snapshot.place_these || "").trim() &&
+            !isStructuredEmptyPlaceThese(snapshot.place_these) ? (
+              <pre className="text-[11px] font-mono whitespace-pre-wrap break-words p-4">
+                {snapshot.place_these}
+              </pre>
+            ) : placeCards.length === 0 ? (
+              <div className="p-4">
+                <EmptyState
+                  kind={
+                    emptySlip.kind === "honest_empty"
+                      ? "honest_empty"
+                      : emptySlip.kind === "process_miss" ||
+                          emptySlip.kind === "coverage_unavailable"
+                        ? emptySlip.kind
+                        : "neutral"
+                  }
+                  title={emptySlip.title}
+                  description={emptySlip.detail}
+                  action={
+                    <div className="flex flex-wrap gap-2 justify-center">
+                      <Button size="sm" onClick={() => setView(emptySlip.primaryCta.view)}>
+                        {emptySlip.primaryCta.label}
+                      </Button>
+                      {emptySlip.secondaryCta && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setView(emptySlip.secondaryCta!.view)}
+                        >
+                          {emptySlip.secondaryCta.label}
+                        </Button>
+                      )}
+                    </div>
+                  }
+                />
+              </div>
+            ) : (
+              <ul className="divide-y divide-white/[0.05]">
+                {placeCards.map((c) => {
+                  const canAck = Boolean(c.betId && isPendingResult(c.result));
+                  const canAbandon = Boolean(c.betId && isOpenRisk(c.result || ""));
+                  const busy = busyId === c.betId;
+                  return (
+                    <li
+                      key={c.id}
+                      className="px-4 py-3 flex flex-wrap items-center gap-3 hover:bg-white/[0.03]"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium truncate" title={c.match}>
+                          {c.match}
+                        </div>
+                        <div className="text-xs text-muted-foreground truncate">
+                          {c.selection}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-4 text-xs font-mono tabular-nums">
+                        <span>{c.odds.toFixed(2)}</span>
+                        <span className="text-pending">{formatNokPlain(c.stake)}</span>
+                        {c.ev != null && (
+                          <span className={c.ev > 0 ? "text-profit" : "text-muted-foreground"}>
+                            {c.ev >= 0 ? "+" : ""}
+                            {(c.ev * 100).toFixed(1)}%
+                          </span>
+                        )}
+                      </div>
+                      {c.result && (
+                        <span
+                          className={cn(
+                            "inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold",
+                            resultBadgeClass(c.result)
+                          )}
+                        >
+                          {resultDisplayLabel(c.result)}
+                        </span>
+                      )}
+                      <div className="flex gap-1.5">
+                        <Button
+                          size="sm"
+                          className="h-8"
+                          disabled={mutatorsOff || refreshing || busy || !canAck}
+                          onClick={() => onPlaceAck(c)}
+                        >
+                          Ack
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8"
+                          disabled={mutatorsOff || refreshing || busy || !canAbandon}
+                          onClick={() => onAbandon(c)}
+                        >
+                          Drop
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </section>
+
+        <div className="xl:col-span-5 min-h-0 flex flex-col gap-3">
+          <section className="shrink-0 glass rounded-2xl px-3 py-3">
+            <div className="flex items-center justify-between mb-2">
+              <h2 className="text-sm font-semibold tracking-tight">Coverage</h2>
+              {snapshot.coverage_ledger_path && (
+                <FileLink path={snapshot.coverage_ledger_path} />
+              )}
+            </div>
+            {!ledgerLoaded ? (
+              <p className="text-xs text-muted-foreground">No ledger on disk.</p>
+            ) : (
+              <>
+                <div className="grid grid-cols-4 gap-1.5">
+                  <Tile k="Urgent" v={ledger.n_urgent} />
+                  <Tile k="Later" v={ledger.n_later} />
+                  <Tile k="Stale" v={ledger.n_stale} />
+                  <Tile k="Logged" v={ledger.n_logged} />
+                  <Tile k="Survivors" v={ledger.n_survivors} />
+                  <Tile k="Unfinished" v={ledger.n_unfinished} />
+                  <Tile k="Wave" v={ledger.wave} />
+                  <Tile
+                    k="Complete"
+                    v={completeYes ? "yes" : completeNo ? "no" : "—"}
+                    hot={completeNo}
+                    good={completeYes}
+                  />
+                </div>
+                {rejects.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {rejects.map(([k, n]) => (
+                      <span
+                        key={k}
+                        className="rounded-md border border-white/[0.08] px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground"
+                      >
+                        {k} {n}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+
+          <section className="flex-1 min-h-0 glass rounded-2xl flex flex-col overflow-hidden">
+            <div className="shrink-0 px-3 py-2 border-b border-white/[0.06] flex items-center justify-between">
+              <h2 className="text-sm font-semibold tracking-tight">Open book</h2>
+              <div className="flex items-center gap-2">
+                <Badge variant="secondary" className="tabular-nums h-5">
+                  {pending.length}
+                </Badge>
+                <Button size="sm" variant="ghost" className="h-7" onClick={() => setView("bets")}>
+                  Book
+                </Button>
+              </div>
+            </div>
+            <div className="shrink-0 px-2 pt-2">
+              <OpenRiskConcentration />
+            </div>
+            <div className="flex-1 min-h-0 overflow-auto">
+              {pending.length === 0 ? (
+                <p className="text-sm text-muted-foreground py-8 text-center">No open risk.</p>
+              ) : (
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="text-[10px] uppercase tracking-wider text-muted-foreground sticky top-0 bg-[#0c1118]/95">
+                      <th className="text-left px-3 py-1.5 font-medium">Match</th>
+                      <th className="text-left px-2 py-1.5 font-medium">Sel</th>
+                      <th className="text-right px-2 py-1.5 font-medium">Odds</th>
+                      <th className="text-right px-2 py-1.5 font-medium">Stake</th>
+                      <th className="text-left px-2 py-1.5 font-medium">KO</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pending.map((b) => (
+                      <tr
+                        key={b.bet_id}
+                        className="border-t border-white/[0.04] hover:bg-pending/5 cursor-pointer"
+                        onClick={() => {
+                          setSelectedBetId(b.bet_id);
+                          drillForensic({
+                            dim: "bet_id",
+                            value: b.bet_id,
+                            label: b.match,
+                            betIds: [b.bet_id],
+                            targetView: "bets",
+                          });
+                        }}
+                      >
+                        <td className="px-3 py-1.5 font-medium max-w-[140px] truncate">
+                          {b.match}
+                        </td>
+                        <td className="px-2 py-1.5 text-muted-foreground max-w-[120px] truncate">
+                          {b.selection}
+                        </td>
+                        <td className="px-2 py-1.5 text-right font-mono">
+                          {Number(b.decimal_odds).toFixed(2)}
+                        </td>
+                        <td className="px-2 py-1.5 text-right text-pending">
+                          {formatNokPlain(b.stake_nok)}
+                        </td>
+                        <td className="px-2 py-1.5 font-mono text-muted-foreground whitespace-nowrap">
+                          {kickoffLabel(b) || "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </section>
+
+          <section className="shrink-0 glass rounded-2xl px-3 py-2">
+            <div className="flex items-center justify-between mb-1">
+              <h2 className="text-sm font-semibold tracking-tight">Last run</h2>
+              {snapshot.desk_run_md_path && (
+                <FileLink path={snapshot.desk_run_md_path} label="DESK_RUN.md" />
+              )}
+            </div>
+            <DeskRunTimeline compact />
+          </section>
+        </div>
       </div>
+    </div>
+  );
+}
+
+function Stat({
+  k,
+  v,
+  tone,
+}: {
+  k: string;
+  v: string | number;
+  tone?: "profit" | "loss" | "pending";
+}) {
+  return (
+    <div className="min-w-[3.5rem]">
+      <div className="text-[9px] uppercase tracking-[0.16em] text-muted-foreground">{k}</div>
+      <div
+        className={cn(
+          "font-display text-xl tabular-nums leading-none mt-0.5",
+          tone === "profit" && "text-profit",
+          tone === "loss" && "text-loss",
+          tone === "pending" && "text-pending"
+        )}
+      >
+        {v}
+      </div>
+    </div>
+  );
+}
+
+function Tile({
+  k,
+  v,
+  hot,
+  good,
+}: {
+  k: string;
+  v: unknown;
+  hot?: boolean;
+  good?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "rounded-lg border border-white/[0.06] bg-black/25 px-2 py-1.5",
+        hot && "border-loss/30 bg-loss/10",
+        good && "border-profit/25 bg-profit/10"
+      )}
+    >
+      <div className="text-[9px] uppercase tracking-[0.14em] text-muted-foreground">{k}</div>
+      <div className="font-mono text-sm tabular-nums mt-0.5">{v == null || v === "" ? "—" : String(v)}</div>
     </div>
   );
 }

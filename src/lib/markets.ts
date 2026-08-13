@@ -16,6 +16,10 @@ export type MarketFamily =
   | "Player props"
   | "Clean sheet"
   | "Correct score"
+  | "ExactSets"
+  | "GamesTotal"
+  | "Team totals"
+  | "Corners"
   | "Place / outright"
   | "Motorsport"
   | "Totals"
@@ -80,11 +84,47 @@ export function inferMarketFamily(selection: string, marketType = ""): MarketFam
     return "Map handicap";
   }
 
+  // Tennis exact set count (skills cat=ExactSets) — before set HC / totals
+  if (
+    /eksakt\s+antall\s+sett/.test(selL) ||
+    /exact\s+(?:number\s+of\s+)?sets?/.test(selL) ||
+    /exact.?sets?/.test(selL) ||
+    /best\s+av\s+3/.test(selL) && /sett/.test(selL) && /:\s*[23]\s*$/.test(selL)
+  ) {
+    return "ExactSets";
+  }
+
   if (
     /[+-]\s?\d+(?:[.,]\d+)?\s*sets?\b/.test(selL) ||
     (selL.includes("sets") && /[+-]\s?\d/.test(selL))
   ) {
     return "Set handicap";
+  }
+
+  // Games O/U (tennis) — before generic totals (totalt antall games)
+  if (
+    /totalt\s+antall\s+games/.test(selL) ||
+    /games?\s+(?:over|under|o\/u)/.test(selL) ||
+    /(?:over|under)\s+\d+(?:[.,]\d+)?\s*games?/.test(selL) ||
+    (/\bgames?\b/.test(selL) &&
+      (selL.includes("over") || selL.includes("under") || selL.includes("totalt")))
+  ) {
+    return "GamesTotal";
+  }
+
+  // Team totals (e.g. "Athletics totalt 3.5", "Bristol City Totalt 1.5")
+  if (
+    (/\btotalt\s+\d/.test(selL) || /\bteam\s+total/.test(selL)) &&
+    !/totalt\s+antall\s+mål/.test(selL) &&
+    !/totalt\s+antall\s+games/.test(selL) &&
+    !/over\/under/.test(selL)
+  ) {
+    return "Team totals";
+  }
+
+  // Corners
+  if (/hjørne|hjorne|corner/.test(selL)) {
+    return "Corners";
   }
 
   if (
@@ -192,6 +232,10 @@ export function inferMarketFamily(selection: string, marketType = ""): MarketFam
     "Player props",
     "Clean sheet",
     "Correct score",
+    "ExactSets",
+    "GamesTotal",
+    "Team totals",
+    "Corners",
     "Place / outright",
     "Motorsport",
   ];
@@ -213,6 +257,12 @@ export function marketFamilyLabel(family: string): string {
     "Player props": "Player props",
     "Clean sheet": "Clean sheet",
     "Correct score": "Correct score",
+    ExactSets: "Exact sets",
+    GamesTotal: "Games total",
+    "Team totals": "Team totals",
+    TEAM_TOTALS: "Team totals",
+    Corners: "Corners",
+    CORNERS: "Corners",
     "Place / outright": "Place / outright",
     Motorsport: "Motorsport",
     Totals: "Totals (O/U)",
@@ -314,10 +364,11 @@ export function learningMarketDisplayLabel(
   if (k && k !== "(empty)") {
     // Already fine-grained learning keys (engine / sync_to_luminant)
     if (
-      /^(BTTS|Totals|Game totals|Map totals|Handicap|Set handicap|Map handicap|Match result|Clean sheet|DNB|Player props|Correct score|Place \/ outright|Motorsport|Other)\b/i.test(
+      /^(BTTS|Totals|Game totals|Map totals|Handicap|Set handicap|Map handicap|Match result|Clean sheet|DNB|Player props|Correct score|ExactSets|Corners|Team totals|Place \/ outright|Motorsport|Other)\b/i.test(
         k
       )
     ) {
+      if (/^ExactSets$/i.test(k)) return "Exact sets";
       return k;
     }
     // Legacy NT raw market_type strings

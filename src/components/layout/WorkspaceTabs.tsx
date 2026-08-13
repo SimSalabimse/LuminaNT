@@ -7,7 +7,7 @@ import {
 } from "@/lib/workspaces";
 
 /**
- * Primary workspace switcher — Desk | Analyze | Ledger | Ops | Research
+ * Unmounted leftover — destinations live in DestinationTabs (Today · Book · Odds · Review · Settings).
  */
 export function WorkspaceTabs() {
   const view = useAppStore((s) => s.view);

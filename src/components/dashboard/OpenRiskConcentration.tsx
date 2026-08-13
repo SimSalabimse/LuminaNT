@@ -1,7 +1,11 @@
 import { useMemo, useState } from "react";
 import ReactECharts from "echarts-for-react";
 import { useDataStore } from "@/stores/data-store";
-import { openRiskConcentration, riskHeatmapMatrix } from "@/lib/analytics";
+import {
+  openProcessHealth,
+  openRiskConcentration,
+  riskHeatmapMatrix,
+} from "@/lib/analytics";
 import {
   openRiskBySportOption,
   preferOpenRiskBars,
@@ -40,6 +44,7 @@ export function OpenRiskConcentration() {
 
   const conc = useMemo(() => openRiskConcentration(allBets), [allBets]);
   const matrix = useMemo(() => riskHeatmapMatrix(allBets), [allBets]);
+  const proc = useMemo(() => openProcessHealth(allBets), [allBets]);
 
   // Sparse desks prefer bars as the initial default only
   const sparsePreferBars = preferOpenRiskBars(
@@ -208,6 +213,44 @@ export function OpenRiskConcentration() {
           <Badge className="bg-pending/15 text-pending border-pending/30 tabular-nums text-[11px] font-mono px-2">
             {formatNokPlain(conc.totalStake)} NOK
           </Badge>
+          {/* Phase G process chips — UI hints (engine gates live in nt_bridge) */}
+          {proc.nOpen > 0 && (
+            <>
+              <Badge
+                variant="outline"
+                title="Max open seats on any single match (engine max=2)"
+                className={cn(
+                  "text-[11px] tabular-nums",
+                  proc.warnSameMatch && "border-amber-500/50 text-amber-200"
+                )}
+              >
+                same-match max {proc.maxSameMatch}
+              </Badge>
+              <Badge
+                variant="outline"
+                title="Share of open seats tagged dog+HC"
+                className={cn(
+                  "text-[11px] tabular-nums",
+                  proc.warnDogHc && "border-amber-500/50 text-amber-200"
+                )}
+              >
+                dog+HC {Math.round(proc.dogHcShare * 100)}%
+              </Badge>
+              <Badge
+                variant="outline"
+                title="Match-specific sources vs homepage vs NO_WEB vs missing"
+                className={cn(
+                  "text-[11px] tabular-nums",
+                  proc.warnSources && "border-amber-500/50 text-amber-200"
+                )}
+              >
+                src {proc.sourcesMatchSpecific}✓
+                {proc.sourcesHomepage ? ` ${proc.sourcesHomepage}⌂` : ""}
+                {proc.sourcesNoWeb ? ` ${proc.sourcesNoWeb}∅` : ""}
+                {proc.sourcesMissing ? ` ${proc.sourcesMissing}?` : ""}
+              </Badge>
+            </>
+          )}
           {highConcSports.map((h) => (
             <Badge
               key={h.sport}

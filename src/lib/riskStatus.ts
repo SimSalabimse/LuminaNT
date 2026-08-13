@@ -457,14 +457,15 @@ export function weeklyExploreQuotaChip(
   const maxEv = num(r.regime_explore_max_ev);
 
   let evWindowLabel: string | null = null;
+  // Engine regime band only — not the skills place law (EV>0 / explore ≥0.02).
   if (minEv != null && maxEv != null) {
     const lo = formatEvPct(minEv);
     const hi = formatEvPct(maxEv);
-    evWindowLabel = `EV ${lo}–${hi}`;
+    evWindowLabel = `regime ${lo}–${hi}`;
   } else if (minEv != null) {
-    evWindowLabel = `EV ≥${formatEvPct(minEv)}`;
+    evWindowLabel = `regime ≥${formatEvPct(minEv)}`;
   } else if (maxEv != null) {
-    evWindowLabel = `EV ≤${formatEvPct(maxEv)}`;
+    evWindowLabel = `regime ≤${formatEvPct(maxEv)}`;
   }
 
   // opts.stale reserved for future derived note-scan; engine path ignores it

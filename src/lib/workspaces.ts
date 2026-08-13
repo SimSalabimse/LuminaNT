@@ -1,6 +1,5 @@
 /**
- * Forensic Desk Triad — workspace IA for LuminaNT.
- * Views map into workspaces (+ system/settings).
+ * Day-shell destinations — five places, one nav.
  */
 import type { ViewId } from "@/types";
 
@@ -19,75 +18,77 @@ export type WorkspaceDef = {
   id: WorkspaceId;
   label: string;
   blurb: string;
-  /** Primary sub-view when selecting the workspace tab */
   defaultView: ViewId;
-  /** Sub-views shown in sidebar under this workspace */
   views: ViewId[];
-  /** Keyboard digit for primary view */
   key?: string;
 };
 
 export const WORKSPACES: WorkspaceDef[] = [
   {
     id: "desk",
-    label: "Desk",
-    blurb: "Risk · pending · pulse",
+    label: "Today",
+    blurb: "Desk-run pulse · place-ack",
     defaultView: "dashboard",
     views: ["dashboard"],
     key: "1",
   },
   {
-    id: "analyze",
-    label: "Analyze",
-    blurb: "Performance · calibration",
-    defaultView: "performance",
-    views: ["performance", "calibration"],
-    key: "2",
-  },
-  {
     id: "ledger",
-    label: "Ledger",
-    blurb: "Bets · case files",
+    label: "Book",
+    blurb: "Ledger · case files",
     defaultView: "bets",
     views: ["bets"],
-    key: "4",
+    key: "2",
   },
   {
     id: "odds",
     label: "Odds",
-    blurb: "NT Oddsen board",
+    blurb: "This-run collection",
     defaultView: "odds",
     views: ["odds"],
-    key: "6",
+    key: "3",
   },
   {
-    id: "research",
-    label: "Research",
-    blurb: "Shortlist · learnings · packs",
-    defaultView: "shortlist",
-    views: ["shortlist", "learnings", "evidence", "agent"],
-    key: "5",
-  },
-  {
-    id: "ops",
-    label: "Ops",
-    blurb: "Plan · CLI · place slips",
-    defaultView: "capital",
-    views: ["capital", "workflow"],
-    key: "7",
+    id: "analyze",
+    label: "Review",
+    blurb: "Performance · families · learnings",
+    defaultView: "performance",
+    views: [
+      "performance",
+      "families",
+      "calibration",
+      "learnings",
+      "evidence",
+      "simulator",
+    ],
+    key: "4",
   },
 ];
 
 export const SYSTEM_VIEWS: ViewId[] = ["settings"];
 
+export const REVIEW_VIEWS: ViewId[] = [
+  "performance",
+  "families",
+  "calibration",
+  "learnings",
+  "evidence",
+  "simulator",
+];
+
 export const VIEW_META: Record<
   ViewId,
   { label: string; blurb: string; workspace: WorkspaceId }
 > = {
-  dashboard: { label: "Desk", blurb: "Risk · pending · equity pulse", workspace: "desk" },
+  dashboard: { label: "Today", blurb: "Desk-run pulse · place-ack", workspace: "desk" },
   performance: {
     label: "Performance",
     blurb: "Charts · forensic drill",
+    workspace: "analyze",
+  },
+  simulator: {
+    label: "Sim",
+    blurb: "Portfolio MC · match sim",
     workspace: "analyze",
   },
   calibration: {
@@ -95,31 +96,36 @@ export const VIEW_META: Record<
     blurb: "p_model reliability",
     workspace: "analyze",
   },
-  bets: { label: "Ledger", blurb: "Bets · case files", workspace: "ledger" },
+  families: {
+    label: "Families",
+    blurb: "Family · sport · explore P/L",
+    workspace: "analyze",
+  },
+  bets: { label: "Book", blurb: "Ledger · case files", workspace: "ledger" },
   odds: {
     label: "Odds",
-    blurb: "Collected NT Oddsen lines",
+    blurb: "This-run NT Oddsen collection",
     workspace: "odds",
   },
-  workflow: { label: "CLI", blurb: "Commands · place slips", workspace: "ops" },
-  plans: { label: "Plan", blurb: "Bankroll rules · rooms", workspace: "ops" },
+  workflow: { label: "Today", blurb: "CLI drawer", workspace: "desk" },
+  plans: { label: "Today", blurb: "Bankroll rules", workspace: "desk" },
   capital: {
-    label: "Plan",
-    blurb: "Bankroll · rooms · freeze",
-    workspace: "ops",
+    label: "Today",
+    blurb: "Bankroll · rooms",
+    workspace: "desk",
   },
   shortlist: {
-    label: "Shortlist",
-    blurb: "Ranked place cards · outcomes",
-    workspace: "research",
+    label: "Today",
+    blurb: "PLACE_THESE",
+    workspace: "desk",
   },
   learnings: {
     label: "Learnings",
     blurb: "Multipliers · lessons",
-    workspace: "research",
+    workspace: "analyze",
   },
-  evidence: { label: "Evidence", blurb: "Research packs", workspace: "research" },
-  agent: { label: "Agent", blurb: "AI analysis", workspace: "research" },
+  evidence: { label: "Evidence", blurb: "Research packs", workspace: "analyze" },
+  agent: { label: "Settings", blurb: "AI analysis", workspace: "system" },
   settings: { label: "Settings", blurb: "Repo · preferences", workspace: "system" },
 };
 
@@ -133,5 +139,19 @@ export function workspaceDef(id: WorkspaceId): WorkspaceDef | undefined {
 
 export function defaultViewForWorkspace(id: WorkspaceId): ViewId {
   if (id === "system") return "settings";
+  if (id === "ops" || id === "research") return "dashboard";
   return workspaceDef(id)?.defaultView ?? "dashboard";
+}
+
+export function isReviewView(view: ViewId): boolean {
+  return REVIEW_VIEWS.includes(view);
+}
+
+/** Persist / keyboard: map retired destinations onto the day shell. */
+export function normalizeDestinationView(view: ViewId): ViewId {
+  if (view === "workflow" || view === "capital" || view === "plans" || view === "shortlist") {
+    return "dashboard";
+  }
+  if (view === "agent") return "settings";
+  return view;
 }

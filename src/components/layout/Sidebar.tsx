@@ -44,7 +44,9 @@ import {
 const VIEW_ICONS: Record<ViewId, typeof LayoutDashboard> = {
   dashboard: LayoutDashboard,
   performance: BarChart3,
+  simulator: Activity,
   calibration: Crosshair,
+  families: FlaskConical,
   bets: Table2,
   odds: Dices,
   workflow: Workflow,
@@ -88,6 +90,7 @@ export function Sidebar() {
   const setCollapsed = useAppStore((s) => s.setSidebarCollapsed);
   const toggleHelp = useAppStore((s) => s.toggleHelp);
   const toggleCommandPalette = useAppStore((s) => s.toggleCommandPalette);
+  const agentEnabled = useAppStore((s) => s.settings.agentEnabled === true);
   const snap = useDataStore((s) => s.snapshot);
   const riskStatus = snap
     ? deriveRiskStatus(snap.risk, snap.bankroll, snap.phase)
@@ -258,7 +261,9 @@ export function Sidebar() {
 
               {/* Sub-views (always show when expanded for multi; single-view workspaces show one item) */}
               <div className={cn("mt-0.5 space-y-0.5", multi ? "ml-1" : "")}>
-                {ws.views.map((vid) => {
+                {ws.views
+                  .filter((vid) => (vid === "agent" ? agentEnabled : true))
+                  .map((vid) => {
                   const active = view === vid;
                   const Icon = VIEW_ICONS[vid];
                   const meta = VIEW_META[vid];
