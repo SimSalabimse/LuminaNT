@@ -21,6 +21,7 @@ import { isReviewView } from "@/lib/workspaces";
 import { cn } from "@/lib/utils";
 import { appliedGoldIntensity, normalizeGoldTheme } from "@/lib/goldTheme";
 import { palette } from "@/lib/palette";
+import { GoldParticleLayer } from "@/components/gold/GoldParticleLayer";
 import { X, Loader2 } from "lucide-react";
 
 function ToastHost() {
@@ -137,6 +138,7 @@ export default function App() {
   if (!snapshot) {
     return (
       <div className="h-full w-full min-h-screen bg-background relative">
+        <GoldParticleLayer />
         {loading ? (
           <div className="h-full flex flex-col items-center justify-center gap-4 text-sm text-muted-foreground relative z-10">
             <div className="h-12 w-12 rounded-[10px] brand-orb flex items-center justify-center">
@@ -162,6 +164,7 @@ export default function App() {
 
   return (
     <div className="h-full w-full min-h-screen flex overflow-hidden bg-[#07090e] relative">
+      <GoldParticleLayer />
       <AppRail />
       <div className="relative z-10 flex h-full min-h-0 min-w-0 flex-1 flex-col">
         <TopBar />

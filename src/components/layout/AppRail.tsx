@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 import { workspaceOfView, type WorkspaceId } from "@/lib/workspaces";
 import type { ViewId } from "@/types";
+import { BrandMark } from "@/components/layout/BrandMark";
 import {
   Tooltip,
   TooltipContent,
@@ -38,7 +39,7 @@ export function AppRail() {
 
   return (
     <aside
-      className="relative z-20 flex h-full w-[72px] shrink-0 flex-col border-r border-[#1c2230] bg-[#07090e]"
+      className="relative z-20 flex h-full w-[80px] shrink-0 flex-col border-r border-[rgba(201,162,39,0.22)] bg-[#05070B]"
       aria-label="Destinations"
     >
       {demo && (
@@ -52,6 +53,17 @@ export function AppRail() {
           DEMO
         </div>
       )}
+
+      <div className="flex justify-center px-1 pt-2 pb-1">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <div className="flex justify-center">
+              <BrandMark compact />
+            </div>
+          </TooltipTrigger>
+          <TooltipContent>LuminaNT</TooltipContent>
+        </Tooltip>
+      </div>
 
       <nav className="flex flex-1 flex-col items-stretch gap-1 px-1.5 pt-2 pb-2">
         {MAIN.map((item) => {
@@ -107,7 +119,7 @@ function RailBtn({
             "relative flex flex-col items-center justify-center gap-0.5 rounded-md py-2 tracking-tight transition-colors",
             quiet ? "text-[10px] font-normal" : "text-[11px] font-medium",
             on
-              ? "text-[#1a1408]"
+              ? "text-[#1A1408]"
               : quiet
                 ? "text-muted-foreground/55 hover:text-muted-foreground"
                 : "text-muted-foreground hover:text-foreground"

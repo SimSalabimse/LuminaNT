@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useState } from "react";
 import {
   FolderOpen,
   Command,
@@ -16,7 +17,62 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Kbd } from "@/components/layout/Kbd";
+import { BrandMark } from "@/components/layout/BrandMark";
 import { formatSnapshotReasons } from "@/lib/headerStatus";
+import { parsePlaceTheseMd } from "@/lib/capital";
+import { deriveRiskStatus } from "@/lib/riskStatus";
+import { buildNextActionInput, nextActionToday } from "@/lib/nextAction";
+import { cn, formatNokPlain } from "@/lib/utils";
+
+function formatOslo(date: Date, withSeconds: boolean): string {
+  const parts = new Intl.DateTimeFormat("nb-NO", {
+    timeZone: "Europe/Oslo",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: withSeconds ? "2-digit" : undefined,
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "00";
+  return withSeconds
+    ? `${get("hour")}:${get("minute")}:${get("second")}`
+    : `${get("hour")}:${get("minute")}`;
+}
+
+function OsloClock() {
+  const [reduced, setReduced] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const apply = () => setReduced(mq.matches);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
+
+  useEffect(() => {
+    if (reduced) return;
+    const id = window.setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(id);
+  }, [reduced]);
+
+  return (
+    <span
+      className="font-mono text-[11px] tabular-nums text-muted-foreground"
+      title="Europe/Oslo"
+    >
+      {formatOslo(now, !reduced)}
+    </span>
+  );
+}
+
+function betLabelClass(label: string): string {
+  if (label === "BET YES") return "text-gold";
+  if (label === "REDUCED") return "text-pending";
+  if (label === "FROZEN" || label === "BET NO") return "text-loss";
+  return "text-muted-foreground";
+}
 
 export function TopBar() {
   const settings = useAppStore((s) => s.settings);
@@ -25,6 +81,7 @@ export function TopBar() {
   const toggleCommandPalette = useAppStore((s) => s.toggleCommandPalette);
   const setCliDrawerOpen = useAppStore((s) => s.setCliDrawerOpen);
   const snap = useDataStore((s) => s.snapshot);
+  const allBets = useDataStore((s) => s.bets);
   const refreshing = useDataStore((s) => s.refreshing);
   const loading = useDataStore((s) => s.loading);
   const refresh = useDataStore((s) => s.refresh);
@@ -37,6 +94,24 @@ export function TopBar() {
   const forensicActive =
     (filters.betIds?.length || 0) > 0 || (filters.forensicTrail?.length || 0) > 0;
   const reasonsNote = formatSnapshotReasons(snap?.meta.reasons);
+
+  const status = useMemo(
+    () => deriveRiskStatus(snap?.risk, snap?.bankroll, snap?.phase),
+    [snap]
+  );
+
+  const placeCards = useMemo(
+    () => parsePlaceTheseMd(snap?.place_these || ""),
+    [snap?.place_these]
+  );
+
+  const next = useMemo(
+    () =>
+      nextActionToday(
+        buildNextActionInput(snap, placeCards, status, allBets)
+      ),
+    [snap, placeCards, status, allBets]
+  );
 
   const onPick = async () => {
     try {
@@ -54,116 +129,149 @@ export function TopBar() {
   };
 
   return (
-    <header className="z-20 h-9 shrink-0 overflow-visible border-b border-[#1c2230] bg-[#07090e]">
-      <div className="flex h-9 items-center gap-2 px-2">
-        {forensicActive && (
-          <button
-            type="button"
-            onClick={() => clearForensic()}
-            className="forensic-banner !py-0.5 !px-2 text-[11px] max-w-[200px] truncate"
+    <header className="z-20 h-10 shrink-0 overflow-visible border-b border-[rgba(201,162,39,0.20)] bg-[#05070B]">
+      <div className="grid h-10 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="hidden sm:block shrink-0">
+            <BrandMark />
+          </div>
+          {forensicActive && (
+            <button
+              type="button"
+              onClick={() => clearForensic()}
+              className="forensic-banner !py-0.5 !px-2 text-[11px] max-w-[200px] truncate"
+            >
+              <span className="font-semibold">Forensic</span>
+              <span className="opacity-80"> · {filters.betIds?.length || 0}</span>
+              <span className="opacity-60 ml-1">Esc</span>
+            </button>
+          )}
+          {reasonsNote && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  tabIndex={0}
+                  className="min-w-0 max-w-[40%] truncate text-[11px] text-pending"
+                >
+                  {reasonsNote}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-sm">{reasonsNote}</TooltipContent>
+            </Tooltip>
+          )}
+        </div>
+
+        <div
+          className={cn(
+            "max-w-[36vw] truncate text-center text-[12px]",
+            next.urgent ? "text-pending" : "text-muted-foreground"
+          )}
+          title={next.detail}
+        >
+          {next.title}
+        </div>
+
+        <div className="flex items-center justify-end gap-2 min-w-0">
+          <OsloClock />
+          <span
+            className={cn(
+              "font-mono text-[11px] font-medium tracking-tight whitespace-nowrap",
+              betLabelClass(status.betLabel)
+            )}
           >
-            <span className="font-semibold">Forensic</span>
-            <span className="opacity-80"> · {filters.betIds?.length || 0}</span>
-            <span className="opacity-60 ml-1">Esc</span>
-          </button>
-        )}
-        {reasonsNote && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span
-                tabIndex={0}
-                className="min-w-0 max-w-[40%] truncate text-[11px] text-pending"
-              >
-                {reasonsNote}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent className="max-w-sm">{reasonsNote}</TooltipContent>
-          </Tooltip>
-        )}
+            {status.betLabel}
+          </span>
+          <span className="font-mono text-[11px] tabular-nums text-foreground whitespace-nowrap">
+            {formatNokPlain(status.equity)}
+            <span className="ml-0.5 font-sans text-[10px] font-normal text-muted-foreground">
+              NOK
+            </span>
+          </span>
 
-        <div className="ml-auto flex items-center gap-0.5 shrink-0">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={onPick}
-                className="h-7 w-7 min-h-0"
-              >
-                <FolderOpen className="h-3.5 w-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Open folder</TooltipContent>
-          </Tooltip>
+          <div className="flex items-center gap-0.5 shrink-0">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={onPick}
+                  className="h-7 w-7 min-h-0"
+                >
+                  <FolderOpen className="h-3.5 w-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Open folder</TooltipContent>
+            </Tooltip>
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7 min-h-0"
-                onClick={() => setCliDrawerOpen(true)}
-              >
-                <Terminal className="h-3.5 w-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>CLI drawer</TooltipContent>
-          </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 min-h-0"
+                  onClick={() => setCliDrawerOpen(true)}
+                >
+                  <Terminal className="h-3.5 w-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>CLI drawer</TooltipContent>
+            </Tooltip>
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7 min-h-0"
-                onClick={() => toggleCommandPalette()}
-              >
-                <Command className="h-3.5 w-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent className="flex items-center gap-1.5">
-              Command <Kbd>Ctrl</Kbd>
-              <Kbd>K</Kbd>
-            </TooltipContent>
-          </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 min-h-0"
+                  onClick={() => toggleCommandPalette()}
+                >
+                  <Command className="h-3.5 w-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className="flex items-center gap-1.5">
+                Command <Kbd>Ctrl</Kbd>
+                <Kbd>K</Kbd>
+              </TooltipContent>
+            </Tooltip>
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7 min-h-0"
-                onClick={() => toggleHelp()}
-              >
-                <HelpCircle className="h-3.5 w-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              Help <Kbd>?</Kbd>
-            </TooltipContent>
-          </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 min-h-0"
+                  onClick={() => toggleHelp()}
+                >
+                  <HelpCircle className="h-3.5 w-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                Help <Kbd>?</Kbd>
+              </TooltipContent>
+            </Tooltip>
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="default"
-                size="icon"
-                disabled={busy || !snap}
-                onClick={() => refresh({ runNtRefresh: !demo && isTauri() })}
-                className="h-7 w-7 min-h-0 bg-[#C9A227] text-[#1a1408] hover:brightness-110"
-              >
-                {busy ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <RefreshCw className="h-3.5 w-3.5" />
-                )}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent className="flex items-center gap-1.5">
-              Refresh <Kbd>Ctrl</Kbd>
-              <Kbd>R</Kbd>
-            </TooltipContent>
-          </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="default"
+                  size="icon"
+                  disabled={busy || !snap}
+                  onClick={() => refresh({ runNtRefresh: !demo && isTauri() })}
+                  className="h-7 w-7 min-h-0 bg-[#C9A227] text-[#1a1408] hover:brightness-110"
+                >
+                  {busy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className="flex items-center gap-1.5">
+                Refresh <Kbd>Ctrl</Kbd>
+                <Kbd>R</Kbd>
+              </TooltipContent>
+            </Tooltip>
+          </div>
         </div>
       </div>
     </header>
