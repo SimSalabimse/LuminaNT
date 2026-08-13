@@ -1,24 +1,10 @@
 import { useMemo, useState } from "react";
-import { ArrowRight, FileText, Terminal } from "lucide-react";
-import { OpenRiskConcentration } from "@/components/dashboard/OpenRiskConcentration";
-import { DeskRunTimeline } from "@/components/desk/DeskRunTimeline";
-import { EmptyState } from "@/components/layout/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useDataStore } from "@/stores/data-store";
 import { useAppStore } from "@/stores/app-store";
-import {
-  formatNokPlain,
-  cn,
-  isOpenRisk,
-  isSettled,
-  resultDisplayLabel,
-  resultBadgeClass,
-  settlementCalendarDay,
-} from "@/lib/utils";
+import { formatNokPlain, cn, isOpenRisk } from "@/lib/utils";
 import { isTauri } from "@/lib/tauri";
-import { deriveRiskStatus } from "@/lib/riskStatus";
-import { nextActionToday } from "@/lib/nextAction";
 import {
   classifyEmptySlip,
   emptySlipInputFromLedger,
@@ -34,33 +20,25 @@ import {
   topRejectEntries,
 } from "@/lib/coverageLedger";
 import { buildLastRunTimeline, normalizeDeskRunEvents } from "@/lib/deskRunEvents";
-import { FileLink } from "@/components/layout/FileLink";
 import {
-  allPlaceRowsAcked,
   isPendingResult,
   kickoffLabel,
   stalePlaceIds,
 } from "@/lib/placeSlip";
+import { formatSlipEvPct } from "@/lib/slipRow";
 
 export function Dashboard() {
   const snapshot = useDataStore((s) => s.snapshot);
   const allBets = useDataStore((s) => s.bets);
-  const lastLoadedAt = useDataStore((s) => s.lastLoadedAt);
   const runNt = useDataStore((s) => s.runNt);
   const refreshing = useDataStore((s) => s.refreshing);
   const setView = useAppStore((s) => s.setView);
   const setToast = useAppStore((s) => s.setToast);
   const setError = useAppStore((s) => s.setError);
-  const setCliDrawerOpen = useAppStore((s) => s.setCliDrawerOpen);
   const demo = useAppStore((s) => s.settings.demoMode);
   const drillForensic = useDataStore((s) => s.drillForensic);
   const setSelectedBetId = useDataStore((s) => s.setSelectedBetId);
   const [busyId, setBusyId] = useState<string | null>(null);
-
-  const status = useMemo(
-    () => deriveRiskStatus(snapshot?.risk, snapshot?.bankroll, snapshot?.phase),
-    [snapshot]
-  );
 
   const ledger = useMemo(
     () => parseCoverageLedger(snapshot?.coverage_ledger, snapshot?.coverage_ledger_path),
@@ -95,14 +73,9 @@ export function Dashboard() {
     () => allBets.filter((b) => isOpenRisk(b.result)),
     [allBets]
   );
-  const pendingUnacked = useMemo(
-    () => allBets.filter((b) => isPendingResult(b.result)),
-    [allBets]
-  );
 
   const placeIds = placeCards.map((c) => c.betId).filter(Boolean) as string[];
   const staleIds = stalePlaceIds(placeIds, allBets);
-  const allAcked = allPlaceRowsAcked(placeCards, allBets);
 
   const emptySlip = useMemo(
     () =>
@@ -112,57 +85,11 @@ export function Dashboard() {
     [placeCards.length, snapshot?.coverage_ledger]
   );
 
-  const next = useMemo(
-    () =>
-      nextActionToday({
-        canBet: status.canBet,
-        remaining: status.remaining,
-        pendingUnacked: pendingUnacked.length,
-        coverageLoaded: ledgerLoaded,
-        coverageComplete: ledger.coverage_complete ?? null,
-        nUnfinished: ledger.n_unfinished ?? null,
-        placeRows: placeCards.length,
-        allPlaceAcked: allAcked,
-        fullCoverageEmpty: ledger.full_coverage_empty === true,
-      }),
-    [
-      status.canBet,
-      status.remaining,
-      pendingUnacked.length,
-      ledgerLoaded,
-      ledger.coverage_complete,
-      ledger.n_unfinished,
-      ledger.full_coverage_empty,
-      placeCards.length,
-      allAcked,
-    ]
-  );
-
   const deskRun = useMemo(() => {
     const events = normalizeDeskRunEvents(snapshot?.desk_run_events);
     if (!events.length) return null;
     return buildLastRunTimeline(events);
   }, [snapshot?.desk_run_events]);
-
-  const todaySettled = useMemo(() => {
-    const day = (snapshot?.risk?.date || "").slice(0, 10);
-    return allBets.filter((b) => {
-      if (!isSettled(b.result)) return false;
-      const settleDay = settlementCalendarDay(b);
-      return day && settleDay === day;
-    });
-  }, [allBets, snapshot?.risk?.date]);
-
-  const todayPl =
-    status.todayPl != null
-      ? status.todayPl
-      : todaySettled.reduce((s, b) => s + (Number(b.p_l_nok) || 0), 0);
-
-  const loadedAt = snapshot?.meta.loaded_at || lastLoadedAt;
-  const loadedAgeMin = loadedAt
-    ? (Date.now() - Date.parse(loadedAt)) / 60000
-    : null;
-  const staleHint = loadedAgeMin != null && loadedAgeMin > 15;
 
   if (!snapshot) return null;
 
@@ -247,274 +174,212 @@ export function Dashboard() {
   const completeYes = ledger.coverage_complete === true;
   const completeNo = ledger.coverage_complete === false;
 
+  const deskRunLine = deskRun
+    ? [
+        deskRun.startedAt
+          ? new Date(deskRun.startedAt).toLocaleString()
+          : null,
+        deskRun.nSeats != null ? `n_seats=${deskRun.nSeats}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : null;
+
   return (
-    <div className="h-full min-h-0 flex flex-col gap-3">
-      {snapshot.meta.reasons?.length > 0 && (
-        <div className="shrink-0 rounded-xl border border-pending/30 bg-pending/10 px-3 py-1.5 text-xs text-pending">
-          {snapshot.meta.reasons.join(" · ")}
-        </div>
-      )}
-
-      <div
-        className={cn(
-          "shrink-0 glass holo-border rounded-2xl px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-2",
-          next.urgent && "border-loss/35"
-        )}
-      >
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-            {next.urgent ? (
-              <span className="text-loss">Urgent</span>
-            ) : (
-              <span className="text-primary">Now</span>
-            )}
-            <span className="text-white/20">·</span>
-            <span>status</span>
-          </div>
-          <div className="mt-0.5 flex items-center gap-2 text-lg font-semibold tracking-tight truncate">
-            {!next.urgent && <ArrowRight className="h-4 w-4 text-primary shrink-0" />}
-            {next.title}
-          </div>
-          <p className="text-xs text-muted-foreground truncate">{next.detail}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Stat
-            k="P/L"
-            v={`${todayPl >= 0 ? "+" : ""}${formatNokPlain(todayPl)}`}
-            tone={todayPl > 0.005 ? "profit" : todayPl < -0.005 ? "loss" : undefined}
-          />
-          <Stat k="Settled" v={String(todaySettled.length)} />
-          <Stat k="Open" v={String(pending.length)} tone="pending" />
-          <Stat k="Ack due" v={String(pendingUnacked.length)} />
-          <Stat
-            k="File"
-            v={
-              !ledgerLoaded
-                ? "—"
-                : completeYes
-                  ? "done"
-                  : completeNo
-                    ? "open"
-                    : "—"
-            }
-            tone={completeYes ? "profit" : completeNo ? "loss" : undefined}
-          />
-          <Stat k="Unfin" v={ledger.n_unfinished ?? "—"} />
-          <Stat k="Wave" v={ledger.wave ?? "—"} />
-        </div>
-        <div className="flex items-center gap-2 text-[11px] font-mono text-muted-foreground">
-          {staleHint && <Badge variant="warning" className="h-5">stale</Badge>}
-          <span>
-            {loadedAt ? new Date(loadedAt).toLocaleTimeString() : "—"}
-          </span>
-          <Button size="sm" variant="ghost" className="h-7" onClick={() => setCliDrawerOpen(true)}>
-            <Terminal className="h-3.5 w-3.5" />
-          </Button>
-        </div>
-      </div>
-
-      <div className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-12 gap-3">
-        <section className="xl:col-span-7 min-h-0 glass rounded-2xl flex flex-col overflow-hidden">
-          <div className="shrink-0 px-4 py-2.5 border-b border-white/[0.06] flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold tracking-tight">Place these</h2>
-              <p className="text-[11px] text-muted-foreground">
-                {placeCards.length} on slip · {pendingUnacked.length} waiting ack
-              </p>
-            </div>
-            {snapshot.desk_run_md && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                <FileText className="h-3 w-3" />
-                DESK_RUN
-              </span>
-            )}
+    <div className="h-full min-h-0 flex flex-col bg-[#07090e]">
+      <div className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)] gap-2">
+        {/* left slip table */}
+        <section className="min-h-0 flex flex-col overflow-hidden border border-[#1c2230] bg-[#0d1118] rounded-md">
+          <div className="shrink-0 h-7 px-2 border-b border-[#1c2230] flex items-center justify-between gap-2">
+            <span className="text-[11px] uppercase tracking-[0.14em] font-medium text-muted-foreground">
+              Place these
+            </span>
+            <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
+              {placeCards.length}
+            </span>
           </div>
           <div className="flex-1 min-h-0 overflow-auto">
             {staleIds.length > 0 && placeCards.length > 0 && (
-              <p className="px-4 py-2 text-xs text-pending border-b border-pending/20">
+              <p className="px-2 py-1 text-[11px] text-pending border-b border-pending/20">
                 Slip ids not open: {staleIds.join(", ")}
               </p>
             )}
             {placeCards.length === 0 &&
             (snapshot.place_these || "").trim() &&
             !isStructuredEmptyPlaceThese(snapshot.place_these) ? (
-              <pre className="text-[11px] font-mono whitespace-pre-wrap break-words p-4">
+              <pre className="text-[11px] font-mono whitespace-pre-wrap break-words p-2">
                 {snapshot.place_these}
               </pre>
             ) : placeCards.length === 0 ? (
-              <div className="p-4">
-                <EmptyState
-                  kind={
-                    emptySlip.kind === "honest_empty"
-                      ? "honest_empty"
-                      : emptySlip.kind === "process_miss" ||
-                          emptySlip.kind === "coverage_unavailable"
-                        ? emptySlip.kind
-                        : "neutral"
-                  }
-                  title={emptySlip.title}
-                  description={emptySlip.detail}
-                  action={
-                    <div className="flex flex-wrap gap-2 justify-center">
-                      <Button size="sm" onClick={() => setView(emptySlip.primaryCta.view)}>
-                        {emptySlip.primaryCta.label}
-                      </Button>
-                      {emptySlip.secondaryCta && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setView(emptySlip.secondaryCta!.view)}
-                        >
-                          {emptySlip.secondaryCta.label}
-                        </Button>
-                      )}
-                    </div>
-                  }
-                />
+              <div className="px-2 py-2 flex flex-wrap items-center gap-2">
+                <span
+                  className={cn(
+                    "text-[13px]",
+                    emptySlip.isSuccess ? "text-profit" : "text-muted-foreground"
+                  )}
+                >
+                  {emptySlip.title}
+                </span>
+                <Button
+                  size="sm"
+                  className="h-7 text-[12px]"
+                  onClick={() => setView(emptySlip.primaryCta.view)}
+                >
+                  {emptySlip.primaryCta.label}
+                </Button>
               </div>
             ) : (
-              <ul className="divide-y divide-white/[0.05]">
-                {placeCards.map((c) => {
-                  const canAck = Boolean(c.betId && isPendingResult(c.result));
-                  const canAbandon = Boolean(c.betId && isOpenRisk(c.result || ""));
-                  const busy = busyId === c.betId;
-                  return (
-                    <li
-                      key={c.id}
-                      className="px-4 py-3 flex flex-wrap items-center gap-3 hover:bg-white/[0.03]"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="font-medium truncate" title={c.match}>
+              <table className="w-full text-[13px]">
+                <thead>
+                  <tr className="text-[10px] uppercase tracking-wider text-muted-foreground sticky top-0 bg-[#0d1118]/95">
+                    <th className="text-left px-2 py-1 font-medium">Match</th>
+                    <th className="text-left px-2 py-1 font-medium">Mkt</th>
+                    <th className="text-right px-2 py-1 font-medium">Odds</th>
+                    <th className="text-right px-2 py-1 font-medium">EV%</th>
+                    <th className="text-right px-2 py-1 font-medium w-[88px]" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {placeCards.map((c) => {
+                    const canAck = Boolean(c.betId && isPendingResult(c.result));
+                    const canAbandon = Boolean(c.betId && isOpenRisk(c.result || ""));
+                    const busy = busyId === c.betId;
+                    const evLabel = formatSlipEvPct(c.ev);
+                    return (
+                      <tr
+                        key={c.id}
+                        className="h-8 border-t border-[#1c2230] hover:bg-white/[0.03]"
+                      >
+                        <td className="px-2 max-w-[180px] truncate font-medium" title={c.match}>
                           {c.match}
-                        </div>
-                        <div className="text-xs text-muted-foreground truncate">
+                        </td>
+                        <td
+                          className="px-2 max-w-[140px] truncate text-muted-foreground"
+                          title={c.selection}
+                        >
                           {c.selection}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-4 text-xs font-mono tabular-nums">
-                        <span>{c.odds.toFixed(2)}</span>
-                        <span className="text-pending">{formatNokPlain(c.stake)}</span>
-                        {c.ev != null && (
-                          <span className={c.ev > 0 ? "text-profit" : "text-muted-foreground"}>
-                            {c.ev >= 0 ? "+" : ""}
-                            {(c.ev * 100).toFixed(1)}%
-                          </span>
-                        )}
-                      </div>
-                      {c.result && (
-                        <span
+                        </td>
+                        <td className="px-2 text-right font-mono tabular-nums">
+                          {c.odds.toFixed(2)}
+                        </td>
+                        <td
                           className={cn(
-                            "inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold",
-                            resultBadgeClass(c.result)
+                            "px-2 text-right font-mono tabular-nums",
+                            c.ev != null && c.ev > 0.0005
+                              ? "text-profit"
+                              : "text-muted-foreground"
                           )}
                         >
-                          {resultDisplayLabel(c.result)}
-                        </span>
-                      )}
-                      <div className="flex gap-1.5">
-                        <Button
-                          size="sm"
-                          className="h-8"
-                          disabled={mutatorsOff || refreshing || busy || !canAck}
-                          onClick={() => onPlaceAck(c)}
-                        >
-                          Ack
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8"
-                          disabled={mutatorsOff || refreshing || busy || !canAbandon}
-                          onClick={() => onAbandon(c)}
-                        >
-                          Drop
-                        </Button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+                          {evLabel}
+                        </td>
+                        <td className="px-2 text-right">
+                          <div className="inline-flex gap-1">
+                            <Button
+                              size="sm"
+                              className="h-6 px-2 text-[11px]"
+                              disabled={mutatorsOff || refreshing || busy || !canAck}
+                              onClick={() => onPlaceAck(c)}
+                            >
+                              Ack
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-6 px-2 text-[11px]"
+                              disabled={mutatorsOff || refreshing || busy || !canAbandon}
+                              onClick={() => onAbandon(c)}
+                            >
+                              Drop
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             )}
           </div>
         </section>
 
-        <div className="xl:col-span-5 min-h-0 flex flex-col gap-3">
-          <section className="shrink-0 glass rounded-2xl px-3 py-3">
-            <div className="flex items-center justify-between mb-2">
-              <h2 className="text-sm font-semibold tracking-tight">Coverage</h2>
-              {snapshot.coverage_ledger_path && (
-                <FileLink path={snapshot.coverage_ledger_path} />
-              )}
-            </div>
-            {!ledgerLoaded ? (
-              <p className="text-xs text-muted-foreground">No ledger on disk.</p>
-            ) : (
-              <>
-                <div className="grid grid-cols-4 gap-1.5">
-                  <Tile k="Urgent" v={ledger.n_urgent} />
-                  <Tile k="Later" v={ledger.n_later} />
-                  <Tile k="Stale" v={ledger.n_stale} />
-                  <Tile k="Logged" v={ledger.n_logged} />
-                  <Tile k="Survivors" v={ledger.n_survivors} />
-                  <Tile k="Unfinished" v={ledger.n_unfinished} />
-                  <Tile k="Wave" v={ledger.wave} />
-                  <Tile
-                    k="Complete"
-                    v={completeYes ? "yes" : completeNo ? "no" : "—"}
+        {/* right coverage + open book */}
+        <div className="min-h-0 flex flex-col gap-2">
+          <section className="shrink-0 border border-[#1c2230] bg-[#0d1118] rounded-md px-2 py-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {!ledgerLoaded ? (
+                <span className="text-[11px] text-muted-foreground">No ledger</span>
+              ) : (
+                <>
+                  <Chip k="Urg" v={ledger.n_urgent} />
+                  <Chip k="Later" v={ledger.n_later} />
+                  <Chip k="Stale" v={ledger.n_stale} />
+                  <Chip k="Surv" v={ledger.n_survivors} />
+                  <Chip k="Unfin" v={ledger.n_unfinished} />
+                  <Chip k="Wave" v={ledger.wave} />
+                  <Chip
+                    k="File"
+                    v={completeYes ? "done" : completeNo ? "open" : "—"}
                     hot={completeNo}
                     good={completeYes}
                   />
-                </div>
-                {rejects.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {rejects.map(([k, n]) => (
-                      <span
-                        key={k}
-                        className="rounded-md border border-white/[0.08] px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground"
-                      >
-                        {k} {n}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </>
+                  {rejects.map(([k, n]) => (
+                    <span
+                      key={k}
+                      className="rounded border border-[#1c2230] px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground"
+                    >
+                      {k} {n}
+                    </span>
+                  ))}
+                </>
+              )}
+            </div>
+            {deskRunLine && (
+              <p className="mt-1 text-[11px] font-mono text-muted-foreground truncate">
+                Last run · {deskRunLine}
+              </p>
             )}
           </section>
 
-          <section className="flex-1 min-h-0 glass rounded-2xl flex flex-col overflow-hidden">
-            <div className="shrink-0 px-3 py-2 border-b border-white/[0.06] flex items-center justify-between">
-              <h2 className="text-sm font-semibold tracking-tight">Open book</h2>
-              <div className="flex items-center gap-2">
-                <Badge variant="secondary" className="tabular-nums h-5">
+          <section className="flex-1 min-h-0 flex flex-col overflow-hidden border border-[#1c2230] bg-[#0d1118] rounded-md">
+            <div className="shrink-0 h-7 px-2 border-b border-[#1c2230] flex items-center justify-between">
+              <span className="text-[11px] uppercase tracking-[0.14em] font-medium text-muted-foreground">
+                Open book
+              </span>
+              <div className="flex items-center gap-1.5">
+                <Badge variant="secondary" className="tabular-nums h-5 text-[10px]">
                   {pending.length}
                 </Badge>
-                <Button size="sm" variant="ghost" className="h-7" onClick={() => setView("bets")}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={() => setView("bets")}
+                >
                   Book
                 </Button>
               </div>
             </div>
-            <div className="shrink-0 px-2 pt-2">
-              <OpenRiskConcentration />
-            </div>
             <div className="flex-1 min-h-0 overflow-auto">
               {pending.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-8 text-center">No open risk.</p>
+                <p className="text-[13px] text-muted-foreground py-4 text-center">
+                  No open risk.
+                </p>
               ) : (
-                <table className="w-full text-xs">
+                <table className="w-full text-[13px]">
                   <thead>
-                    <tr className="text-[10px] uppercase tracking-wider text-muted-foreground sticky top-0 bg-[#0c1118]/95">
-                      <th className="text-left px-3 py-1.5 font-medium">Match</th>
-                      <th className="text-left px-2 py-1.5 font-medium">Sel</th>
-                      <th className="text-right px-2 py-1.5 font-medium">Odds</th>
-                      <th className="text-right px-2 py-1.5 font-medium">Stake</th>
-                      <th className="text-left px-2 py-1.5 font-medium">KO</th>
+                    <tr className="text-[10px] uppercase tracking-wider text-muted-foreground sticky top-0 bg-[#0d1118]/95">
+                      <th className="text-left px-2 py-1 font-medium">Match</th>
+                      <th className="text-left px-2 py-1 font-medium">Sel</th>
+                      <th className="text-right px-2 py-1 font-medium">Odds</th>
+                      <th className="text-right px-2 py-1 font-medium">Stake</th>
+                      <th className="text-left px-2 py-1 font-medium">KO</th>
                     </tr>
                   </thead>
                   <tbody>
                     {pending.map((b) => (
                       <tr
                         key={b.bet_id}
-                        className="border-t border-white/[0.04] hover:bg-pending/5 cursor-pointer"
+                        className="h-8 border-t border-[#1c2230] hover:bg-pending/5 cursor-pointer"
                         onClick={() => {
                           setSelectedBetId(b.bet_id);
                           drillForensic({
@@ -526,19 +391,19 @@ export function Dashboard() {
                           });
                         }}
                       >
-                        <td className="px-3 py-1.5 font-medium max-w-[140px] truncate">
+                        <td className="px-2 max-w-[140px] truncate font-medium">
                           {b.match}
                         </td>
-                        <td className="px-2 py-1.5 text-muted-foreground max-w-[120px] truncate">
+                        <td className="px-2 max-w-[120px] truncate text-muted-foreground">
                           {b.selection}
                         </td>
-                        <td className="px-2 py-1.5 text-right font-mono">
+                        <td className="px-2 text-right font-mono tabular-nums">
                           {Number(b.decimal_odds).toFixed(2)}
                         </td>
-                        <td className="px-2 py-1.5 text-right text-pending">
+                        <td className="px-2 text-right text-pending tabular-nums">
                           {formatNokPlain(b.stake_nok)}
                         </td>
-                        <td className="px-2 py-1.5 font-mono text-muted-foreground whitespace-nowrap">
+                        <td className="px-2 font-mono text-muted-foreground whitespace-nowrap text-[11px]">
                           {kickoffLabel(b) || "—"}
                         </td>
                       </tr>
@@ -548,49 +413,13 @@ export function Dashboard() {
               )}
             </div>
           </section>
-
-          <section className="shrink-0 glass rounded-2xl px-3 py-2">
-            <div className="flex items-center justify-between mb-1">
-              <h2 className="text-sm font-semibold tracking-tight">Last run</h2>
-              {snapshot.desk_run_md_path && (
-                <FileLink path={snapshot.desk_run_md_path} label="DESK_RUN.md" />
-              )}
-            </div>
-            <DeskRunTimeline compact />
-          </section>
         </div>
       </div>
     </div>
   );
 }
 
-function Stat({
-  k,
-  v,
-  tone,
-}: {
-  k: string;
-  v: string | number;
-  tone?: "profit" | "loss" | "pending";
-}) {
-  return (
-    <div className="min-w-[3.5rem]">
-      <div className="text-[9px] uppercase tracking-[0.16em] text-muted-foreground">{k}</div>
-      <div
-        className={cn(
-          "font-display text-xl tabular-nums leading-none mt-0.5",
-          tone === "profit" && "text-profit",
-          tone === "loss" && "text-loss",
-          tone === "pending" && "text-pending"
-        )}
-      >
-        {v}
-      </div>
-    </div>
-  );
-}
-
-function Tile({
+function Chip({
   k,
   v,
   hot,
@@ -602,15 +431,17 @@ function Tile({
   good?: boolean;
 }) {
   return (
-    <div
+    <span
       className={cn(
-        "rounded-lg border border-white/[0.06] bg-black/25 px-2 py-1.5",
+        "inline-flex items-center gap-1 rounded border border-[#1c2230] bg-black/20 px-1.5 py-0.5 text-[10px]",
         hot && "border-loss/30 bg-loss/10",
         good && "border-profit/25 bg-profit/10"
       )}
     >
-      <div className="text-[9px] uppercase tracking-[0.14em] text-muted-foreground">{k}</div>
-      <div className="font-mono text-sm tabular-nums mt-0.5">{v == null || v === "" ? "—" : String(v)}</div>
-    </div>
+      <span className="uppercase tracking-[0.12em] text-muted-foreground">{k}</span>
+      <span className="font-mono tabular-nums">
+        {v == null || v === "" ? "—" : String(v)}
+      </span>
+    </span>
   );
 }
