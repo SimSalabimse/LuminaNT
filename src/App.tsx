@@ -1,8 +1,6 @@
 import { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AmbientOrbs } from "@/components/layout/AmbientOrbs";
 import { TopBar } from "@/components/layout/TopBar";
-import { DeskStrip } from "@/components/layout/DeskStrip";
 import { Onboarding } from "@/components/layout/Onboarding";
 import { HelpOverlay } from "@/components/layout/HelpOverlay";
 import { CommandPalette } from "@/components/layout/CommandPalette";
@@ -123,7 +121,6 @@ export default function App() {
   if (!snapshot) {
     return (
       <div className="h-full w-full min-h-screen bg-background relative">
-        <AmbientOrbs />
         {loading ? (
           <div className="h-full flex flex-col items-center justify-center gap-4 text-sm text-muted-foreground relative z-10">
             <div className="h-12 w-12 rounded-[10px] brand-orb flex items-center justify-center">
@@ -145,10 +142,8 @@ export default function App() {
 
   return (
     <div className="h-full w-full min-h-screen flex overflow-hidden bg-background relative">
-      <AmbientOrbs />
       <div className="relative z-10 flex h-full w-full min-h-0 flex-col">
         <TopBar />
-        {view !== "settings" && <DeskStrip />}
         <main
           className={cn(
             "flex-1 min-h-0",

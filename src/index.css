@@ -55,29 +55,15 @@
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    background-color: hsl(var(--background));
-    background-image:
-      radial-gradient(1200px 700px at 8% -10%, hsl(42 70% 28% / 0.18), transparent 55%),
-      radial-gradient(900px 600px at 100% 0%, hsl(230 50% 28% / 0.16), transparent 50%),
-      linear-gradient(180deg, hsl(222 50% 4.2%) 0%, hsl(222 54% 2.8%) 100%);
-    background-attachment: fixed;
+    background-color: #07090e;
+    background-image: none;
     font-feature-settings: "ss01", "cv11";
     letter-spacing: -0.011em;
     -webkit-font-smoothing: antialiased;
   }
 
   body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 0;
-    opacity: 0.09;
-    background-image:
-      linear-gradient(hsl(var(--grid-line) / 0.45) 1px, transparent 1px),
-      linear-gradient(90deg, hsl(var(--grid-line) / 0.45) 1px, transparent 1px);
-    background-size: 72px 72px;
-    mask-image: radial-gradient(ellipse 75% 60% at 50% 20%, black 0%, transparent 72%);
+    content: none;
   }
 
   body::after {
@@ -123,15 +109,10 @@
 
 @layer components {
   .atmosphere-noise {
-    position: absolute;
-    inset: 0;
-    opacity: 0.035;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    display: none;
   }
   .atmosphere-vignette {
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(ellipse at center, transparent 40%, hsl(222 54% 2% / 0.55) 100%);
+    display: none;
   }
 
   .glass {
@@ -274,10 +255,9 @@
   }
 
   .page-title {
-    @apply font-display text-[2.15rem] md:text-[2.55rem] tracking-tight text-foreground;
-    letter-spacing: -0.03em;
-    line-height: 1.05;
-    font-weight: 400;
+    @apply font-sans text-[15px] font-semibold tracking-tight text-foreground;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
   }
 
   .page-subtitle {
@@ -288,14 +268,12 @@
     @apply text-[11px] font-medium uppercase tracking-[0.2em] text-muted-foreground/90;
   }
 
-  /* Design-system metric value */
+  /* Design-system metric value — chrome max 15px, Outfit/mono, no display serif */
   .metric-value {
-    @apply font-display text-[2.4rem] tabular-nums tracking-tight leading-none;
-    letter-spacing: -0.03em;
+    @apply font-mono text-[15px] tabular-nums tracking-tight leading-none font-medium;
   }
   .metric-value-lg {
-    @apply font-display text-[3.25rem] md:text-[3.6rem] tabular-nums tracking-tight leading-none;
-    letter-spacing: -0.035em;
+    @apply font-mono text-[15px] tabular-nums tracking-tight leading-none font-semibold;
   }
   .metric-glow-profit {
     color: hsl(var(--profit));
