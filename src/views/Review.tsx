@@ -150,45 +150,24 @@ export function Review() {
         </div>
       </div>
 
-      {forensicActive && (
-        <div
-          className={cn(
-            "rounded-[10px] border px-3 py-2.5 flex flex-wrap items-center gap-2 text-xs",
-            chartsNarrowed
-              ? "border-[rgba(201,162,39,0.40)] bg-[rgba(201,162,39,0.10)] text-primary"
-              : "border-[rgba(201,162,39,0.16)] bg-[#0B0E14] text-muted-foreground"
-          )}
-        >
+      {chartsNarrowed && (
+        <div className="flex flex-wrap items-center gap-2 rounded-[10px] border border-[rgba(201,162,39,0.40)] bg-[rgba(201,162,39,0.10)] px-3 py-2.5 text-xs text-primary">
           <span className="font-semibold shrink-0">
-            {chartsNarrowed
-              ? "Charts narrowed to forensic selection"
-              : "Forensic selection stored (not applied)"}
+            Charts narrowed to forensic selection
           </span>
           {trailLabel && <span className="truncate max-w-[min(100%,480px)]">{trailLabel}</span>}
           <div className="flex flex-wrap gap-1.5 ml-auto">
-            {filterScope === "full" && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-7 text-xs"
-                onClick={() => setFilterScope("filtered")}
-              >
-                Apply filtered
-              </Button>
-            )}
-            {chartsNarrowed && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-7 text-xs"
-                onClick={() => {
-                  setFilterScope("full");
-                  setToast("Showing full book (forensic trail kept)");
-                }}
-              >
-                Show full book
-              </Button>
-            )}
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 text-xs"
+              onClick={() => {
+                setFilterScope("full");
+                setToast("Showing full book (forensic trail kept)");
+              }}
+            >
+              Show full book
+            </Button>
             <Button
               size="sm"
               variant="ghost"

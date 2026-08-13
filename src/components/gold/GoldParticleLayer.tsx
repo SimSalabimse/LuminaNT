@@ -13,8 +13,8 @@ type Dot = {
   baseAlpha: number;
 };
 
-const LINK_DIST = 72;
-const MAX_LINKS = 120;
+const LINK_DIST = 118;
+const MAX_LINKS = 180;
 const FREEZE_BELOW = 20;
 const STEP_BUDGET_MS = 6;
 const ROLLING_N = 30;
@@ -40,10 +40,9 @@ function targetCount(
   applied: number,
   degraded: boolean
 ): number {
-  if (degraded || innerWidth < 1280) return 40;
-  // 1440p (2560×1440) and below stay at 80; 140 is taller / 4K only
-  if (innerWidth >= 1600 && innerHeight > 1440 && applied >= 70) return 140;
-  return 80;
+  if (degraded || innerWidth < 1280) return 70;
+  if (innerWidth >= 1600 && applied >= 70) return 180;
+  return 130;
 }
 
 function makeDot(w: number, h: number): Dot {
@@ -54,9 +53,9 @@ function makeDot(w: number, h: number): Dot {
     y: Math.random() * Math.max(h, 1),
     vx: Math.cos(ang) * speed,
     vy: Math.sin(ang) * speed,
-    r: 1 + Math.random() * 0.8,
-    hot: Math.random() < 0.35,
-    baseAlpha: 0.12 + Math.random() * 0.28,
+    r: 1.15 + Math.random() * 1.15,
+    hot: Math.random() < 0.42,
+    baseAlpha: 0.22 + Math.random() * 0.38,
   };
 }
 
@@ -139,7 +138,7 @@ export function GoldParticleLayer() {
           buckets[cy * cols + cx].push(i);
         }
 
-        ctx.lineWidth = 0.5;
+        ctx.lineWidth = 0.75;
         let links = 0;
         outer: for (let i = 0; i < dots.length; i++) {
           const a = dots[i];
@@ -159,7 +158,7 @@ export function GoldParticleLayer() {
                 const dy = a.y - b.y;
                 const dist = Math.hypot(dx, dy);
                 if (dist >= LINK_DIST || dist <= 0) continue;
-                const alpha = (1 - dist / LINK_DIST) * 0.22 * scale;
+                const alpha = (1 - dist / LINK_DIST) * 0.42 * scale;
                 ctx.strokeStyle = hexRgba(palette.goldBright, alpha);
                 ctx.beginPath();
                 ctx.moveTo(a.x, a.y);

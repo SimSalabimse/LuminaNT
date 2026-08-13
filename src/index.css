@@ -67,8 +67,23 @@
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    background-color: #07090e;
-    background-image: none;
+    background-color: #05070b;
+    background-image:
+      radial-gradient(
+        ellipse 78% 58% at 50% 22%,
+        rgba(201, 162, 39, 0.18),
+        transparent 62%
+      ),
+      radial-gradient(
+        ellipse 42% 28% at 88% 8%,
+        rgba(245, 215, 106, 0.07),
+        transparent 55%
+      ),
+      radial-gradient(
+        ellipse 36% 30% at 8% 88%,
+        rgba(201, 162, 39, 0.06),
+        transparent 52%
+      );
     font-feature-settings: "ss01", "cv11";
     letter-spacing: -0.011em;
     -webkit-font-smoothing: antialiased;
@@ -303,25 +318,47 @@
   .gold-card {
     background:
       linear-gradient(
-        180deg,
-        rgba(201, 162, 39, calc(0.07 * var(--gold-intensity))) 0%,
-        transparent 28%
+        165deg,
+        rgba(245, 215, 106, calc(0.16 * var(--gold-intensity))) 0%,
+        rgba(201, 162, 39, calc(0.05 * var(--gold-intensity))) 22%,
+        transparent 48%
       ),
-      linear-gradient(180deg, #10141c 0%, #0b0e14 100%);
+      linear-gradient(180deg, #141018 0%, #0a0c10 100%);
     border: 1px solid
-      rgba(201, 162, 39, calc(0.34 * (0.55 + var(--gold-intensity) * 0.45)));
+      rgba(201, 162, 39, calc(0.55 * (0.5 + var(--gold-intensity) * 0.5)));
     border-radius: 14px;
     box-shadow:
-      0 0 0 1px rgba(201, 162, 39, calc(0.08 * var(--gold-intensity))) inset,
-      0 0 28px -10px rgba(201, 162, 39, calc(0.28 * var(--gold-intensity))),
-      0 18px 40px -24px rgba(0, 0, 0, 0.75);
+      0 0 0 1px rgba(245, 215, 106, calc(0.12 * var(--gold-intensity))) inset,
+      0 0 36px -6px rgba(201, 162, 39, calc(0.42 * var(--gold-intensity))),
+      0 22px 48px -22px rgba(0, 0, 0, 0.85);
     transition: border-color 180ms ease, box-shadow 180ms ease;
   }
   .gold-card-hero {
     border-radius: 16px;
+    background:
+      linear-gradient(
+        160deg,
+        rgba(245, 215, 106, calc(0.22 * var(--gold-intensity))) 0%,
+        rgba(201, 162, 39, calc(0.08 * var(--gold-intensity))) 28%,
+        transparent 55%
+      ),
+      linear-gradient(180deg, #1a140c 0%, #0b0d12 100%);
     box-shadow:
-      0 0 0 1px rgba(245, 215, 106, calc(0.14 * var(--gold-intensity))) inset,
-      0 0 48px -12px rgba(201, 162, 39, calc(0.4 * var(--gold-intensity)));
+      0 0 0 1px rgba(245, 215, 106, calc(0.22 * var(--gold-intensity))) inset,
+      0 0 56px -8px rgba(201, 162, 39, calc(0.55 * var(--gold-intensity)));
+  }
+
+  .gold-orb-halo {
+    position: absolute;
+    inset: -28%;
+    background: radial-gradient(
+      circle,
+      rgba(245, 215, 106, 0.34) 0%,
+      rgba(201, 162, 39, 0.16) 36%,
+      transparent 68%
+    );
+    pointer-events: none;
+    filter: blur(6px);
   }
 
   /* Lift the 15px metric cap only on Gold Desk heroes */
@@ -330,7 +367,8 @@
     font-family: Outfit, ui-sans-serif, system-ui, sans-serif;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    font-size: 36px;
+    font-size: 40px;
+    text-shadow: 0 0 28px rgba(201, 162, 39, 0.45);
     line-height: 1;
     letter-spacing: -0.02em;
     color: #c9a227;
@@ -340,10 +378,11 @@
     font-family: Outfit, ui-sans-serif, system-ui, sans-serif;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    font-size: 40px;
+    font-size: 46px;
+    text-shadow: 0 0 36px rgba(245, 215, 106, 0.5);
     line-height: 1;
     letter-spacing: -0.02em;
-    color: #c9a227;
+    color: #e0b83a;
   }
 
   .gold-orb-spin {

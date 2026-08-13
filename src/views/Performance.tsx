@@ -49,7 +49,6 @@ import {
 import { colorForSport } from "@/lib/palette";
 import { FileDown } from "lucide-react";
 import type { Bet, BreakdownRow } from "@/types";
-import { MetricLabel } from "@/components/layout/MetricLabel";
 import { CollapsibleSection } from "@/components/layout/CollapsibleSection";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { useAppStore } from "@/stores/app-store";
@@ -437,10 +436,9 @@ export function PerformancePanel() {
       <div className="grid grid-cols-2 xl:grid-cols-5 gap-2.5">
         <KpiTile
           label={
-            <MetricLabel
-              label="Total P/L"
-              tooltip="Sum of settled ticket P/L in the current scope (open tickets excluded)."
-            />
+            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#F5D76A]">
+              Total P/L
+            </span>
           }
           value={signedNok(metrics.totalPl)}
           tone={metrics.totalPl > 0 ? "profit" : metrics.totalPl < 0 ? "loss" : "neutral"}
@@ -449,10 +447,9 @@ export function PerformancePanel() {
         />
         <KpiTile
           label={
-            <MetricLabel
-              label="Current streak"
-              tooltip="Consecutive W or L from the most recent settled tickets. Type is W / L / — — not a packed string."
-            />
+            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#F5D76A]">
+              Current streak
+            </span>
           }
           value={streak}
           tone={
@@ -465,10 +462,9 @@ export function PerformancePanel() {
         />
         <KpiTile
           label={
-            <MetricLabel
-              label="Best sport"
-              tooltip="Sport with the highest settled P/L and n ≥ 3. Otherwise —."
-            />
+            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#F5D76A]">
+              Best sport
+            </span>
           }
           value={kpis.bestSport?.key ?? "—"}
           tone="gold"
@@ -480,10 +476,9 @@ export function PerformancePanel() {
         />
         <KpiTile
           label={
-            <MetricLabel
-              label="ROI 30d"
-              tooltip="computeMetrics ROI (0–1) on tickets whose calendar day falls in periodWindows(30). Spark is that window’s daily P/L, not rollingRoi."
-            />
+            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#F5D76A]">
+              ROI 30d
+            </span>
           }
           value={formatPct(kpis.roi30)}
           tone={kpis.roi30 > 0 ? "profit" : kpis.roi30 < 0 ? "loss" : "neutral"}
@@ -493,10 +488,9 @@ export function PerformancePanel() {
         />
         <KpiTile
           label={
-            <MetricLabel
-              label="Avg P/L"
-              tooltip="totalPl ÷ settledCount in the current scope. Not EV."
-            />
+            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#F5D76A]">
+              Avg P/L
+            </span>
           }
           value={kpis.avgPl == null ? "—" : signedNok(kpis.avgPl)}
           tone={
@@ -512,7 +506,7 @@ export function PerformancePanel() {
         />
       </div>
 
-      {compare && (
+      {compare && (compare.aN > 0 || compare.bN > 0) && (
         <GoldCard className="px-4 py-3 space-y-3 text-sm">
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
             <span>
@@ -609,12 +603,7 @@ export function PerformancePanel() {
             </div>
           </div>
         </div>
-        <p className="text-[11px] text-muted-foreground mb-3">
-          Default <strong className="text-foreground/80">settlement day</strong>{" "}
-          uses <code className="text-[10px]">updated_at → Europe/Oslo</code> so
-          chart “today” matches risk.today_realized_pl. Match date is optional.
-          Equity legend: click series to hide/show when lines overlap.
-        </p>
+
         <ChartPanel
           title="Cumulative equity"
           subtitle={`HWM · DD% · ${dateMode === "settlement" ? "settlement day" : "match date"} · click legend to toggle`}
@@ -626,12 +615,7 @@ export function PerformancePanel() {
 
       <section className="page-section">
         <div className="page-section-title">Form &amp; P/L</div>
-        <p className="text-[11px] text-muted-foreground mb-3">
-          Rolling series starts after the {ROLLING_WINDOW}-bet window fills (or
-          after {ROLLING_MIN_N} when the book is still short). Gold line = ROI;
-          gold bars = WR. Both stay 0–1. P/L over time is settled daily P/L —
-          not EV.
-        </p>
+
         <div className="chart-grid lg:grid-cols-2">
           <ChartPanel
             title="ROI &amp; win rate"

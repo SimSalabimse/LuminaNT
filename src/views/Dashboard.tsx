@@ -327,97 +327,75 @@ export function Dashboard() {
     <div className="flex h-full min-h-0 flex-col gap-2 bg-[#05070B] max-[1279px]:overflow-y-auto">
       <div className="flex min-h-0 flex-1 gap-2 max-[1279px]:flex-none max-[1279px]:flex-col min-[1280px]:overflow-hidden">
         <aside className="flex min-h-0 w-full shrink-0 flex-col gap-2 max-[1279px]:order-3 min-[1280px]:w-[280px] min-[1440px]:w-[300px] min-[1280px]:overflow-hidden">
-          <GoldCard className="flex min-h-0 min-[1280px]:flex-1 flex-col overflow-hidden">
-            <div className="flex h-7 shrink-0 items-center justify-between gap-2 border-b border-[rgba(201,162,39,0.16)] px-2">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gold/80">
-                Open
+          <GoldCard className="flex min-h-0 min-[1280px]:flex-[1.2] flex-col overflow-hidden">
+            <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[rgba(201,162,39,0.22)] px-3">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#F5D76A]">
+                Live book
               </span>
-              <div className="flex min-w-0 items-center gap-2">
-                {placeCards.length === 0 && (
-                  <span className="truncate text-[11px] text-muted-foreground">
-                    {emptySlip.title}
-                  </span>
-                )}
-                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                  {openBook.length}
-                </span>
-              </div>
+              <span className="rounded-full border border-[rgba(201,162,39,0.35)] px-2 py-0.5 font-mono text-[11px] tabular-nums text-gold">
+                {openBook.length}
+              </span>
             </div>
             <div className="min-h-0 flex-1 overflow-auto">
               {openBook.length === 0 ? (
-                <p className="px-2 py-2 text-[13px] text-muted-foreground">
+                <p className="px-3 py-3 text-[13px] text-muted-foreground">
                   No open tickets.
                 </p>
               ) : (
-                <table className="w-full text-[13px]">
-                  <thead>
-                    <tr className="sticky top-0 bg-[#0B0E14]/95 text-[10px] uppercase tracking-wider text-muted-foreground">
-                      <th className="px-2 py-1 text-left font-medium">Match</th>
-                      <th className="px-2 py-1 text-left font-medium">Market</th>
-                      <th className="px-2 py-1 text-right font-medium">Odds</th>
-                      <th className="px-2 py-1 text-right font-medium">Stake</th>
-                      <th className="px-2 py-1 text-left font-medium">Kickoff</th>
-                      <th className="px-2 py-1 text-left font-medium">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {openBook.map((b, i) => {
-                      const stake = Number(b.stake_nok) || 0;
-                      const bar =
-                        maxOpenStake > 0
-                          ? Math.max(0.08, stake / maxOpenStake)
-                          : 0;
-                      return (
-                        <motion.tr
-                          key={b.bet_id}
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          transition={{
-                            duration: 0.2,
-                            delay: Math.min(i, 12) * 0.02,
-                          }}
-                          className="h-[30px] cursor-pointer border-t border-[rgba(201,162,39,0.16)] hover:bg-pending/5"
-                          onClick={() => openTicket(b)}
-                        >
-                          <td className="max-w-[120px] truncate px-2 font-medium">
-                            {b.match}
-                          </td>
-                          <td className="max-w-[100px] truncate px-2 text-muted-foreground">
-                            {marketLabel(b)}
-                          </td>
-                          <td className="px-2 text-right font-mono tabular-nums">
-                            {Number(b.decimal_odds).toFixed(2)}
-                          </td>
-                          <td className="px-2 text-right">
-                            <div className="flex flex-col items-end gap-0.5">
-                              <span className="font-mono tabular-nums text-pending">
-                                {formatNokPlain(stake)}
-                              </span>
-                              <span
-                                className="h-[2px] rounded-full bg-pending/70"
-                                style={{ width: `${Math.round(bar * 56)}px` }}
-                              />
-                            </div>
-                          </td>
-                          <td className="whitespace-nowrap px-2 font-mono text-[11px] text-muted-foreground">
-                            {b.date || "—"}
-                          </td>
-                          <td className="px-2">
-                            <StatusPill result={b.result} />
-                          </td>
-                        </motion.tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                openBook.map((b, i) => {
+                  const stake = Number(b.stake_nok) || 0;
+                  const bar =
+                    maxOpenStake > 0
+                      ? Math.max(0.12, stake / maxOpenStake)
+                      : 0;
+                  return (
+                    <motion.button
+                      key={b.bet_id}
+                      type="button"
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        duration: 0.22,
+                        delay: Math.min(i, 12) * 0.03,
+                      }}
+                      className="flex w-full flex-col gap-1 border-t border-[rgba(201,162,39,0.16)] px-3 py-2.5 text-left hover:bg-gold/[0.07]"
+                      onClick={() => openTicket(b)}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="min-w-0 truncate text-[13px] font-semibold">
+                          {b.match}
+                        </span>
+                        <StatusPill result={b.result} />
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                        <span className="min-w-0 truncate">{marketLabel(b)}</span>
+                        <span className="font-mono tabular-nums text-[#F5D76A]">
+                          {Number(b.decimal_odds).toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] tabular-nums text-pending">
+                          {formatNokPlain(stake)} NOK
+                        </span>
+                        <span className="font-mono text-[10px] text-muted-foreground">
+                          {b.date || "—"}
+                        </span>
+                      </div>
+                      <span
+                        className="h-[3px] rounded-full bg-gradient-to-r from-[#C9A227] to-[#F5D76A]"
+                        style={{ width: `${Math.round(bar * 100)}%` }}
+                      />
+                    </motion.button>
+                  );
+                })
               )}
             </div>
           </GoldCard>
 
-          <GoldCard className="flex max-h-[220px] shrink-0 flex-col overflow-hidden min-[1280px]:max-h-[240px]">
-            <div className="flex h-7 shrink-0 items-center justify-between gap-2 border-b border-[rgba(201,162,39,0.16)] px-2">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gold/80">
-                Collection
+          <GoldCard className="flex min-h-[160px] shrink-0 flex-col overflow-hidden min-[1280px]:min-h-0 min-[1280px]:flex-1">
+            <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[rgba(201,162,39,0.22)] px-3">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#F5D76A]">
+                Live odds
               </span>
             </div>
             {staleReason ? (
@@ -472,25 +450,26 @@ export function Dashboard() {
         </aside>
 
         <div className="flex min-h-0 min-w-0 flex-1 gap-2 max-[1279px]:order-1 max-[1279px]:flex-col min-[1280px]:max-[1439px]:flex-col min-[1440px]:flex-row min-[1280px]:overflow-hidden">
-          <section className="flex min-w-0 shrink-0 flex-col items-center min-[1440px]:min-h-0 min-[1440px]:flex-1">
-            <BankrollOrb
-              equity={status.equity}
-              todayPl={status.todayPl}
-              simEv={simEv}
-            />
-            {showStreak && (
-              <div className="mt-1 text-[12px] font-medium tabular-nums text-muted-foreground">
-                {streak.count}
-                {streak.type}
-              </div>
-            )}
-            {status.phaseId ? (
-              <div className="mt-0.5 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
-                {status.phaseId}
-              </div>
-            ) : null}
-            <GoldCard className="mt-2 w-full shrink-0 p-1 h-[180px] min-[1280px]:max-[1439px]:h-[160px]">
+          <section className="flex min-h-0 min-w-0 shrink-0 flex-col items-center min-[1440px]:flex-1">
+            <div className="relative flex w-full flex-col items-center py-2">
+              <BankrollOrb
+                equity={status.equity}
+                todayPl={status.todayPl}
+                simEv={simEv}
+              />
+              {showStreak && (
+                <div className="mt-1 text-[13px] font-semibold tabular-nums text-[#F5D76A]">
+                  {streak.count}
+                  {streak.type}
+                  <span className="ml-1.5 text-[11px] font-medium text-muted-foreground">
+                    streak
+                  </span>
+                </div>
+              )}
+            </div>
+            <GoldCard hero className="mt-1 flex min-h-[220px] w-full flex-1 flex-col p-1">
               <HomeEquityChart
+                className="min-h-[220px] flex-1"
                 points={curve}
                 baseline={baseline}
                 onDayClick={(day) =>
@@ -537,8 +516,8 @@ export function Dashboard() {
 
       <div className="grid shrink-0 grid-cols-1 gap-2 max-[1279px]:order-4 min-[1280px]:h-[132px] min-[1280px]:grid-cols-3">
         <GoldCard className="min-h-0 overflow-auto p-3 max-[1279px]:order-2">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gold/80">
-            System
+          <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#F5D76A]">
+            Desk
           </div>
           <dl className="mt-1.5 space-y-0.5 text-[12px] text-muted-foreground">
             <div className="flex justify-between gap-2">

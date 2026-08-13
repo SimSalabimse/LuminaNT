@@ -82,14 +82,14 @@ export function InertOneXTwo({
           key={leg.key}
           className={
             compact
-              ? "min-w-[36px] rounded-md border border-[rgba(201,162,39,0.22)] bg-[#10141C] px-1.5 py-0.5 text-center"
-              : "min-w-[56px] flex-1 rounded-lg border border-[rgba(201,162,39,0.22)] bg-[#10141C] px-2 py-1.5 text-center"
+              ? "min-w-[36px] rounded-md border border-[rgba(201,162,39,0.38)] bg-[#1a140c] px-1.5 py-0.5 text-center"
+              : "min-w-[64px] flex-1 rounded-lg border border-[rgba(245,215,106,0.45)] bg-[linear-gradient(180deg,rgba(201,162,39,0.18),#12100a)] px-2 py-2 text-center shadow-[0_0_16px_-6px_rgba(201,162,39,0.55)]"
           }
         >
           <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gold/80">
             {leg.key}
           </div>
-          <div className="font-mono text-[12px] tabular-nums">
+          <div className="font-mono text-[13px] font-semibold tabular-nums text-[#F5D76A]">
             {leg.line.decimal_odds.toFixed(2)}
           </div>
         </div>
@@ -164,40 +164,38 @@ export function FeaturedEventCard({
     event.pModel != null && Number.isFinite(event.pModel);
 
   return (
-    <GoldCard className="relative overflow-hidden p-3" data-testid="featured-event">
-      <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gold/80">
-        Featured
-      </div>
-      {kickMs != null && (
-        <div className="mt-1 flex items-baseline justify-between gap-2">
-          {event.league ? (
-            <span className="truncate text-[11px] text-muted-foreground">
-              {event.league}
-            </span>
-          ) : (
-            <span />
-          )}
-          <span className="shrink-0 font-mono text-[12px] tabular-nums text-gold">
+    <GoldCard hero className="relative overflow-hidden p-4" data-testid="featured-event">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#F5D76A]">
+          Featured
+        </div>
+        {kickMs != null && (
+          <span className="shrink-0 font-mono text-[18px] font-semibold tabular-nums text-[#F5D76A] [text-shadow:0_0_18px_rgba(245,215,106,0.45)]">
             {formatCountdown(kickMs, nowMs)}
           </span>
+        )}
+      </div>
+      {event.league ? (
+        <div className="mt-1 truncate text-[11px] uppercase tracking-[0.14em] text-gold/70">
+          {event.league}
         </div>
-      )}
-      <div className="relative mt-2 min-h-[52px]">
+      ) : null}
+      <div className="relative mt-3 min-h-[64px]">
         <CrownOrnament />
         {event.home && event.away ? (
-          <div className="relative">
-            <div className="text-[20px] font-semibold leading-tight tracking-tight">
+          <div className="relative text-center">
+            <div className="text-[22px] font-semibold leading-tight tracking-tight">
               {event.home}
             </div>
-            <div className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+            <div className="my-1 text-[12px] font-semibold uppercase tracking-[0.28em] text-[#C9A227]">
               vs
             </div>
-            <div className="text-[20px] font-semibold leading-tight tracking-tight">
+            <div className="text-[22px] font-semibold leading-tight tracking-tight">
               {event.away}
             </div>
           </div>
         ) : (
-          <div className="relative text-[20px] font-semibold leading-tight tracking-tight">
+          <div className="relative text-center text-[22px] font-semibold leading-tight tracking-tight">
             {event.match}
           </div>
         )}
@@ -222,7 +220,7 @@ export function FeaturedEventCard({
         <Button
           size="sm"
           variant="gold"
-          className="h-7 min-h-0 px-3 text-[12px]"
+          className="h-8 min-h-0 px-4 text-[12px] font-semibold"
           disabled={mutatorsOff || refreshing || busy || !canAck}
           onClick={() => onPlaceAck(card)}
         >

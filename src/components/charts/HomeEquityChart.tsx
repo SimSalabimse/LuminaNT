@@ -127,7 +127,12 @@ export function HomeEquityChart({
           smooth: 0.08,
           showSymbol: points.length < 28,
           symbolSize: 5,
-          lineStyle: { width: 2, color: GOLD },
+          lineStyle: {
+            width: 2.8,
+            color: GOLD,
+            shadowBlur: 18,
+            shadowColor: "rgba(201,162,39,0.65)",
+          },
           itemStyle: { color: GOLD },
           areaStyle: {
             color: {
@@ -137,12 +142,13 @@ export function HomeEquityChart({
               x2: 0,
               y2: 1,
               colorStops: [
-                { offset: 0, color: "rgba(201,162,39,0.22)" },
+                { offset: 0, color: "rgba(245,215,106,0.42)" },
+                { offset: 0.45, color: "rgba(201,162,39,0.18)" },
                 { offset: 1, color: "rgba(201,162,39,0)" },
               ],
             },
           },
-          emphasis: { lineStyle: { width: 2.2, color: GOLD } },
+          emphasis: { lineStyle: { width: 3.1, color: GOLD } },
         },
       ],
     };

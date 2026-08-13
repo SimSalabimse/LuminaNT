@@ -22,8 +22,8 @@ type KpiTileProps = {
 
 function Spark({ values }: { values: number[] }) {
   if (values.length < 2) return null;
-  const w = 72;
-  const h = 22;
+  const w = 96;
+  const h = 28;
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = max - min || 1;
@@ -45,7 +45,8 @@ function Spark({ values }: { values: number[] }) {
       <polyline
         fill="none"
         stroke="#C9A227"
-        strokeWidth="1.35"
+        strokeWidth="1.8"
+        style={{ filter: "drop-shadow(0 0 4px rgba(201,162,39,0.7))" }}
         strokeLinejoin="round"
         strokeLinecap="round"
         points={pts}
@@ -64,7 +65,7 @@ export function KpiTile({
   className,
 }: KpiTileProps) {
   return (
-    <GoldCard className={cn("relative overflow-hidden px-3.5 py-3", className)}>
+    <GoldCard hero className={cn("relative overflow-hidden px-3.5 py-3.5", className)}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">{label}</div>
         {delta ? (
@@ -83,7 +84,7 @@ export function KpiTile({
       <div className="mt-2 flex items-end justify-between gap-2">
         <div
           className={cn(
-            "font-[Outfit] text-[22px] font-semibold tabular-nums tracking-tight leading-none",
+            "font-[Outfit] text-[26px] font-semibold tabular-nums tracking-tight leading-none",
             tone === "profit" && "text-profit",
             tone === "loss" && "text-loss",
             tone === "gold" && "text-primary",
