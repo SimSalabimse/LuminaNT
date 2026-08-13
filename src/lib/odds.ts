@@ -8,7 +8,9 @@ import type {
   OddsFilters,
   OddsLine,
   OddsTimeWindow,
+  OddsWindow,
 } from "@/types";
+import { normalizeDeskRunEvents } from "@/lib/deskRunEvents";
 
 export function emptyOddsFilters(): OddsFilters {
   return {
@@ -301,8 +303,104 @@ export type OddsMatchRow = {
   lineCount: number;
 };
 
-/** Prefer match-winner style markets as the board primary line. */
-const PRIMARY_MARKET_RE = /vinner|1x2|match\s*winner|match result/i;
+/** Prefer match-winner style markets as the board primary line. Shared with extract1x2. */
+export const PRIMARY_MARKET_RE = /vinner|1x2|match\s*winner|match result/i;
+
+export type OneXTwoLines = {
+  one?: OddsLine;
+  draw?: OddsLine;
+  two?: OddsLine;
+};
+
+function normOutcome(s: string): string {
+  return (s || "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+/**
+ * Primary-market 1/X/2 legs only. Missing slot is omitted (do not invent a line).
+ * Callers must pass one event's lines — this does not group by match.
+ */
+export function extract1x2(lines: OddsLine[]): OneXTwoLines {
+  const out: OneXTwoLines = {};
+  for (const line of lines) {
+    if (!PRIMARY_MARKET_RE.test(line.market || "")) continue;
+    const sel = normOutcome(line.selection);
+    if (!sel) continue;
+    let slot: keyof OneXTwoLines | null = null;
+    if (
+      sel === "1" ||
+      sel === "home" ||
+      sel === "hjemme" ||
+      sel === "hjemmeseier"
+    ) {
+      slot = "one";
+    } else if (sel === "x" || sel === "uavgjort" || sel === "draw") {
+      slot = "draw";
+    } else if (
+      sel === "2" ||
+      sel === "away" ||
+      sel === "borte" ||
+      sel === "borteseier"
+    ) {
+      slot = "two";
+    } else if (line.home && sel === normOutcome(line.home)) {
+      slot = "one";
+    } else if (line.away && sel === normOutcome(line.away)) {
+      slot = "two";
+    }
+    if (slot && !out[slot]) out[slot] = line;
+  }
+  return out;
+}
+
+/** Snapshot fields the Odds stale IIFE reads. */
+export type CollectionStaleSnapshot = {
+  odds_window?: OddsWindow | null;
+  odds_collected_at?: string | null;
+  desk_run_events?: Array<Record<string, unknown>> | null;
+};
+
+/**
+ * Why this-run collection is stale, or null. Extracted from Odds.tsx (same strings).
+ */
+export function collectionStaleReason(
+  snapshot: CollectionStaleSnapshot | null | undefined,
+  now: Date = new Date()
+): string | null {
+  if (!snapshot) return null;
+  const today = now.toLocaleDateString("en-CA", {
+    timeZone: "Europe/Oslo",
+  });
+  const day = snapshot.odds_window?.day;
+  if (day && String(day) < today) {
+    return "Stale collection";
+  }
+  const to = snapshot.odds_window?.to;
+  if (day && String(day) === today && to && /^\d{1,2}:\d{2}/.test(String(to))) {
+    const clock = now.toLocaleTimeString("en-GB", {
+      timeZone: "Europe/Oslo",
+      hour12: false,
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    if (clock > String(to).slice(0, 5)) {
+      return "Window ended";
+    }
+  }
+  const collects = normalizeDeskRunEvents(snapshot.desk_run_events).filter(
+    (e) => e.stage === "collect" && e.ts
+  );
+  const lastCollect = collects[collects.length - 1];
+  const collectedAt = snapshot.odds_collected_at;
+  if (
+    lastCollect?.ts &&
+    collectedAt &&
+    Date.parse(collectedAt) + 1000 < Date.parse(lastCollect.ts)
+  ) {
+    return "Stale vs desk-run";
+  }
+  return null;
+}
 
 /**
  * Group filtered/sorted lines by event into match rows with a primary line.

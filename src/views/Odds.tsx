@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useDataStore } from "@/stores/data-store";
 import {
+  collectionStaleReason,
   filterOddsLines,
   formatKickoffDisplay,
   groupOddsByMatch,
@@ -28,7 +29,6 @@ import type { OddsLine, OddsTimeWindow } from "@/types";
 import { cn, formatPctPoints, truncate } from "@/lib/utils";
 import { parseBoardCoverageJson, topFamilyEntries } from "@/lib/boardCoverage";
 import { FileLink } from "@/components/layout/FileLink";
-import { normalizeDeskRunEvents } from "@/lib/deskRunEvents";
 
 const TIME_WINDOWS: { id: OddsTimeWindow; label: string }[] = [
   { id: "all", label: "All" },
@@ -394,51 +394,13 @@ export function Odds() {
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {(() => {
-            if (!snapshot) return null;
-            const today = new Date().toLocaleDateString("en-CA", {
-              timeZone: "Europe/Oslo",
-            });
-            const day = snapshot.odds_window?.day;
-            if (day && String(day) < today) {
-              return (
-                <Badge variant="warning" className="h-7">
-                  Stale collection
-                </Badge>
-              );
-            }
-            const to = snapshot.odds_window?.to;
-            if (day && String(day) === today && to && /^\d{1,2}:\d{2}/.test(String(to))) {
-              const now = new Date().toLocaleTimeString("en-GB", {
-                timeZone: "Europe/Oslo",
-                hour12: false,
-                hour: "2-digit",
-                minute: "2-digit",
-              });
-              if (now > String(to).slice(0, 5)) {
-                return (
-                  <Badge variant="warning" className="h-7">
-                    Window ended
-                  </Badge>
-                );
-              }
-            }
-            const collects = normalizeDeskRunEvents(snapshot.desk_run_events).filter(
-              (e) => e.stage === "collect" && e.ts
+            const reason = collectionStaleReason(snapshot);
+            if (!reason) return null;
+            return (
+              <Badge variant="warning" className="h-7">
+                {reason}
+              </Badge>
             );
-            const lastCollect = collects[collects.length - 1];
-            const collectedAt = snapshot.odds_collected_at;
-            if (
-              lastCollect?.ts &&
-              collectedAt &&
-              Date.parse(collectedAt) + 1000 < Date.parse(lastCollect.ts)
-            ) {
-              return (
-                <Badge variant="warning" className="h-7">
-                  Stale vs desk-run
-                </Badge>
-              );
-            }
-            return null;
           })()}
           {snapshot?.coverage_ledger_path && (
             <FileLink

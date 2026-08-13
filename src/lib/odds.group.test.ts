@@ -2,7 +2,12 @@
  * Unit tests for groupOddsByMatch (match-grouped board mode).
  */
 import { describe, expect, it } from "vitest";
-import { groupOddsByMatch } from "./odds";
+import {
+  PRIMARY_MARKET_RE,
+  collectionStaleReason,
+  extract1x2,
+  groupOddsByMatch,
+} from "./odds";
 import type { OddsLine } from "@/types";
 
 function makeLine(
@@ -215,5 +220,171 @@ describe("groupOddsByMatch", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].event_id).toBeTruthy();
     expect(rows[0].lineCount).toBe(2);
+  });
+});
+
+describe("PRIMARY_MARKET_RE + extract1x2", () => {
+  it("exports the winner-style regex used by groupOddsByMatch", () => {
+    expect(PRIMARY_MARKET_RE.test("Vinner")).toBe(true);
+    expect(PRIMARY_MARKET_RE.test("1X2")).toBe(true);
+    expect(PRIMARY_MARKET_RE.test("Match Winner")).toBe(true);
+    expect(PRIMARY_MARKET_RE.test("Match Result")).toBe(true);
+    expect(PRIMARY_MARKET_RE.test("Handikap 3-veis 0:1")).toBe(false);
+  });
+
+  it("maps 1 / X / 2 tokens on a 1X2 market", () => {
+    const x12 = extract1x2([
+      makeLine({ event_id: "e1", market: "1X2", selection: "1", decimal_odds: 1.9 }),
+      makeLine({ event_id: "e1", market: "1X2", selection: "X", decimal_odds: 3.4 }),
+      makeLine({ event_id: "e1", market: "1X2", selection: "2", decimal_odds: 4.1 }),
+    ]);
+    expect(x12.one?.decimal_odds).toBe(1.9);
+    expect(x12.draw?.decimal_odds).toBe(3.4);
+    expect(x12.two?.decimal_odds).toBe(4.1);
+  });
+
+  it("maps Hjemme / Uavgjort / Borte and Hjemmeseier / Borteseier", () => {
+    const nb = extract1x2([
+      makeLine({
+        event_id: "e1",
+        market: "Vinner",
+        selection: "Hjemme",
+        home: "A",
+        away: "B",
+      }),
+      makeLine({
+        event_id: "e1",
+        market: "Vinner",
+        selection: "Uavgjort",
+        home: "A",
+        away: "B",
+      }),
+      makeLine({
+        event_id: "e1",
+        market: "Vinner",
+        selection: "Borte",
+        home: "A",
+        away: "B",
+      }),
+    ]);
+    expect(nb.one?.selection).toBe("Hjemme");
+    expect(nb.draw?.selection).toBe("Uavgjort");
+    expect(nb.two?.selection).toBe("Borte");
+
+    const long = extract1x2([
+      makeLine({ event_id: "e2", market: "Vinner", selection: "Hjemmeseier" }),
+      makeLine({ event_id: "e2", market: "Vinner", selection: "Borteseier" }),
+    ]);
+    expect(long.one?.selection).toBe("Hjemmeseier");
+    expect(long.two?.selection).toBe("Borteseier");
+    expect(long.draw).toBeUndefined();
+  });
+
+  it("maps home / Draw / away tokens and team names", () => {
+    const tokens = extract1x2([
+      makeLine({ event_id: "e1", market: "Match Winner", selection: "home" }),
+      makeLine({ event_id: "e1", market: "Match Winner", selection: "Draw" }),
+      makeLine({ event_id: "e1", market: "Match Winner", selection: "away" }),
+    ]);
+    expect(tokens.one?.selection).toBe("home");
+    expect(tokens.draw?.selection).toBe("Draw");
+    expect(tokens.two?.selection).toBe("away");
+
+    const names = extract1x2([
+      makeLine({
+        event_id: "e2",
+        market: "Vinner",
+        selection: "Viking",
+        home: "Viking",
+        away: "Sandefjord",
+      }),
+      makeLine({
+        event_id: "e2",
+        market: "Vinner",
+        selection: "Sandefjord",
+        home: "Viking",
+        away: "Sandefjord",
+      }),
+    ]);
+    expect(names.one?.selection).toBe("Viking");
+    expect(names.two?.selection).toBe("Sandefjord");
+  });
+
+  it("ignores non-primary markets and omits missing legs", () => {
+    const x12 = extract1x2([
+      makeLine({
+        event_id: "e1",
+        market: "Handikap 3-veis 0:1",
+        selection: "Uavgjort -1",
+      }),
+      makeLine({
+        event_id: "e1",
+        market: "Totalt antall mål",
+        selection: "1",
+      }),
+      makeLine({
+        event_id: "e1",
+        market: "Vinner",
+        selection: "Viking",
+        home: "Viking",
+        away: "Sandefjord",
+      }),
+    ]);
+    expect(x12.one?.selection).toBe("Viking");
+    expect(x12.draw).toBeUndefined();
+    expect(x12.two).toBeUndefined();
+  });
+});
+
+describe("collectionStaleReason", () => {
+  const now = new Date("2026-08-13T15:00:00+02:00");
+
+  it("returns null without a snapshot", () => {
+    expect(collectionStaleReason(null, now)).toBeNull();
+  });
+
+  it("flags a collection day before Oslo today", () => {
+    expect(
+      collectionStaleReason({ odds_window: { day: "2026-08-12" } }, now)
+    ).toBe("Stale collection");
+  });
+
+  it("flags an ended same-day window", () => {
+    expect(
+      collectionStaleReason(
+        { odds_window: { day: "2026-08-13", to: "14:00" } },
+        now
+      )
+    ).toBe("Window ended");
+  });
+
+  it("flags collected_at older than the last desk-run collect", () => {
+    expect(
+      collectionStaleReason(
+        {
+          odds_window: { day: "2026-08-13", to: "22:00" },
+          odds_collected_at: "2026-08-13T10:00:00+02:00",
+          desk_run_events: [
+            { stage: "collect", ts: "2026-08-13T12:00:00+02:00" },
+          ],
+        },
+        now
+      )
+    ).toBe("Stale vs desk-run");
+  });
+
+  it("is fresh when day is today and collect is not newer", () => {
+    expect(
+      collectionStaleReason(
+        {
+          odds_window: { day: "2026-08-13", to: "22:00" },
+          odds_collected_at: "2026-08-13T14:00:00+02:00",
+          desk_run_events: [
+            { stage: "collect", ts: "2026-08-13T14:00:00+02:00" },
+          ],
+        },
+        now
+      )
+    ).toBeNull();
   });
 });

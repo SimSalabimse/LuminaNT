@@ -3,7 +3,9 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  DEMO_ODDS_STRUCTURED,
   dedupeOddsLines,
+  extract1x2,
   flattenEvents,
   parseOddsStructuredJson,
 } from "./odds";
@@ -130,5 +132,31 @@ describe("parseOddsStructuredJson dedupe + counts", () => {
     const unique = new Set(col.lines.map((l) => l.event_id)).size;
     expect(col.n_events).toBe(unique);
     expect(col.n_lines).toBe(col.lines.length);
+  });
+
+  it("extract1x2 maps Viking / Uavgjort from this fixture (no away leg)", () => {
+    const col = parseOddsStructuredJson(JSON.stringify(duplicateEvents));
+    const viking = col.lines.filter((l) => l.event_id === "demo-1");
+    const x12 = extract1x2(viking);
+    expect(x12.one?.selection).toBe("Viking");
+    expect(x12.one?.decimal_odds).toBe(1.28);
+    expect(x12.draw?.selection).toBe("Uavgjort");
+    expect(x12.two).toBeUndefined();
+  });
+});
+
+describe("extract1x2 Viking / Uavgjort", () => {
+  it("maps Vinner Viking / Uavgjort / Sandefjord and ignores handicap Uavgjort", () => {
+    const viking = flattenEvents(DEMO_ODDS_STRUCTURED).filter(
+      (l) => l.event_id === "demo-1"
+    );
+    const x12 = extract1x2(viking);
+    expect(x12.one?.selection).toBe("Viking");
+    expect(x12.one?.decimal_odds).toBe(1.28);
+    expect(x12.draw?.selection).toBe("Uavgjort");
+    expect(x12.draw?.decimal_odds).toBe(5.7);
+    expect(x12.two?.selection).toBe("Sandefjord");
+    expect(x12.two?.decimal_odds).toBe(8.8);
+    expect(x12.draw?.market).toBe("Vinner");
   });
 });
