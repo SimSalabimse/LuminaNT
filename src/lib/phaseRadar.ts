@@ -89,6 +89,12 @@ function calibrationMeta(ps: Record<string, unknown>): {
   return { calN, minN, brier, calPoor, thinSample };
 }
 
+/** True when snapshot.phase.phase_state is a non-empty object. Helper always returns 5 dims — do not use emptiness of phaseRadarDims as the hide test. */
+export function hasPhaseState(phase?: PhaseState | null): boolean {
+  const ps = phase?.phase_state;
+  return !!ps && typeof ps === "object" && !Array.isArray(ps) && Object.keys(ps).length > 0;
+}
+
 /** Build 5 health bars from phase.phase_state (higher = better). */
 export function phaseRadarDims(phase?: PhaseState | null): PhaseRadarDim[] {
   const ps = (phase?.phase_state || {}) as Record<string, unknown>;

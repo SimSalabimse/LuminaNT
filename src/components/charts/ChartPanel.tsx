@@ -19,7 +19,7 @@ interface ChartPanelProps {
   emptyTitle?: string;
   emptyDescription?: string;
   actions?: React.ReactNode;
-  accent?: "teal" | "violet" | "cyan";
+  accent?: "teal" | "violet" | "cyan" | "gold";
 }
 
 function isEffectivelyEmpty(option: EChartsOption): boolean {
@@ -42,6 +42,7 @@ const ACCENT_GLOW = {
   teal: "from-primary/30 via-primary/8 to-transparent",
   violet: "from-violet/28 via-violet/8 to-transparent",
   cyan: "from-accent/30 via-accent/8 to-transparent",
+  gold: "from-primary/28 via-primary/8 to-transparent",
 };
 
 export function ChartPanel({
@@ -55,7 +56,7 @@ export function ChartPanel({
   emptyTitle = "No data in view",
   emptyDescription = "Adjust filters or settle more bets to populate this chart.",
   actions,
-  accent = "teal",
+  accent = "gold",
 }: ChartPanelProps) {
   const ref = useRef<ReactECharts>(null);
   const [tall, setTall] = useState(false);
@@ -110,22 +111,21 @@ export function ChartPanel({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
       className={cn(
-        "glass rounded-2xl p-4 flex flex-col min-h-0 chart-frame relative overflow-hidden group holo-border card-hover",
+        "gold-card p-4 flex flex-col min-h-0 chart-frame relative overflow-hidden group",
         className
       )}
     >
       <div
         className={cn(
-          "absolute -top-20 -right-16 h-52 w-52 rounded-full bg-gradient-to-br blur-3xl opacity-60 pointer-events-none transition-opacity duration-500 group-hover:opacity-100",
+          "absolute -top-20 -right-16 h-52 w-52 rounded-full bg-gradient-to-br blur-3xl opacity-50 pointer-events-none transition-opacity duration-500 group-hover:opacity-80",
           ACCENT_GLOW[accent]
         )}
       />
-      <div className="absolute -bottom-16 -left-10 h-36 w-36 rounded-full bg-primary/10 blur-3xl opacity-40 group-hover:opacity-70 transition-opacity duration-500 pointer-events-none" />
-      <div className="absolute top-0 left-[12%] right-[12%] h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent pointer-events-none" />
+      <div className="absolute top-0 left-[12%] right-[12%] h-px bg-gradient-to-r from-transparent via-primary/45 to-transparent pointer-events-none" />
       <div className="flex items-start justify-between gap-2 mb-3 relative">
         <div className="min-w-0">
           {title ? (
-            <h3 className="text-[0.9375rem] font-semibold tracking-tight text-foreground">
+            <h3 className="section-label !text-[11px] text-primary/80">
               {title}
             </h3>
           ) : null}

@@ -1,5 +1,6 @@
 import type { EChartsOption } from "echarts";
 import type { BreakdownRow, EquityPoint } from "@/types";
+import type { PhaseRadarDim } from "@/lib/phaseRadar";
 import {
   chartColors,
   colorForResult,
@@ -1009,7 +1010,7 @@ export function equityChartOption(
         const ddPct = ddPctSeries[orig] ?? 0;
         return `<div style="font-weight:600;margin-bottom:4px">${pt.date}</div>
           <div style="font-size:11px;color:${chartText.muted};margin-bottom:6px">${dayLabel}</div>
-          Equity: <b style="color:${chartColors.profit}">${fmt2(pt.equity)} NOK</b><br/>
+          Equity: <b style="color:${palette.gold}">${fmt2(pt.equity)} NOK</b><br/>
           Day P/L: <b style="color:${pt.pl >= 0 ? chartColors.profit : chartColors.loss}">${pt.pl >= 0 ? "+" : ""}${fmt2(pt.pl)}</b><br/>
           Cum P/L: ${pt.cumulativePl >= 0 ? "+" : ""}${fmt2(pt.cumulativePl)} · Bets: ${pt.bets}<br/>
           DD from peak: <b style="color:${ddPct > 5 ? chartColors.loss : chartText.muted}">${ddPct.toFixed(1)}%</b>`;
@@ -1124,11 +1125,11 @@ export function equityChartOption(
         symbolSize: sparseAx.symbolSize,
         data: eqData,
         lineStyle: {
-          width: 2.25,
-          color: chartColors.profit,
+          width: 2,
+          color: palette.gold,
         },
         itemStyle: {
-          color: chartColors.profit,
+          color: palette.gold,
           borderColor: palette.void,
           borderWidth: 1,
         },
@@ -1140,7 +1141,7 @@ export function equityChartOption(
             x2: 0,
             y2: 1,
             colorStops: [
-              { offset: 0, color: "rgba(201,162,39,0.10)" },
+              { offset: 0, color: "rgba(201,162,39,0.22)" },
               { offset: 1, color: "rgba(7,12,22,0)" },
             ],
           },
@@ -2153,5 +2154,361 @@ export function multiplierTimelineOption(
       // buildMultHistory; still connect across any residual gaps.
       connectNulls: true,
     })),
+  };
+}
+
+export type RoiWrJoined = {
+  date: string;
+  winRate: number | null;
+  roi: number | null;
+};
+
+/**
+ * Last rolling point per calendar day. WR drops voids/pushes; ROI does not —
+ * arrays differ in length, so do not zip by index.
+ */
+export function joinRoiWrByDate(
+  wrPts: { date: string; winRate: number }[],
+  roiPts: { date: string; roi: number }[]
+): RoiWrJoined[] {
+  const wrLast = new Map<string, number>();
+  for (const p of wrPts) wrLast.set(p.date, p.winRate);
+  const roiLast = new Map<string, number>();
+  for (const p of roiPts) roiLast.set(p.date, p.roi);
+  const dates = Array.from(new Set([...wrLast.keys(), ...roiLast.keys()])).sort();
+  return dates.map((date) => ({
+    date,
+    winRate: wrLast.has(date) ? wrLast.get(date)! : null,
+    roi: roiLast.has(date) ? roiLast.get(date)! : null,
+  }));
+}
+
+function pctAxis(v: number): string {
+  return `${(v * 100).toFixed(0)}%`;
+}
+
+function pctTip(v: number): string {
+  return `${v > 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
+}
+
+/**
+ * Dual-axis ROI (gold line) + WR (gold bars). Both series stay 0–1.
+ * Feed `afterRollingReady(series, 20, ROLLING_MIN_N)` — window is the second arg.
+ */
+export function roiWrDualOption(
+  wrPts: { date: string; winRate: number; n?: number }[],
+  roiPts: { date: string; roi: number; n?: number }[]
+): EChartsOption {
+  const joined = joinRoiWrByDate(wrPts, roiPts);
+  if (!joined.length) {
+    return {
+      title: {
+        text: "Not enough settled bets yet",
+        left: "center",
+        top: "middle",
+        textStyle: { color: chartText.empty, fontSize: 13 },
+      },
+    };
+  }
+
+  const sparseAx = sparseCategoryAxis(
+    joined.map((p) => p.date),
+    { forBar: true }
+  );
+  const wrData = sparseAx.padSeries(
+    joined.map((p) => p.winRate),
+    null as unknown as number
+  );
+  const roiData = sparseAx.padSeries(
+    joined.map((p) => p.roi),
+    null as unknown as number
+  );
+
+  const wrNums = joined
+    .map((p) => p.winRate)
+    .filter((v): v is number => v != null && Number.isFinite(v));
+  const roiNums = joined
+    .map((p) => p.roi)
+    .filter((v): v is number => v != null && Number.isFinite(v));
+
+  let wrMin = 0;
+  let wrMax = 1;
+  if (wrNums.length) {
+    const lo = Math.min(...wrNums);
+    const hi = Math.max(...wrNums);
+    wrMin = Math.max(0, Math.min(lo - 0.05, 0.35));
+    wrMax = Math.min(1, Math.max(hi + 0.05, 0.65));
+    if (wrMax - wrMin < 0.2) {
+      const mid = (wrMin + wrMax) / 2;
+      wrMin = Math.max(0, mid - 0.1);
+      wrMax = Math.min(1, mid + 0.1);
+    }
+  }
+
+  let roiMin: number | undefined;
+  let roiMax: number | undefined;
+  if (roiNums.length) {
+    const lo = Math.min(...roiNums);
+    const hi = Math.max(...roiNums);
+    const span = Math.max(hi - lo, 0.08);
+    const pad = Math.max(span * 0.2, 0.03);
+    roiMin = lo - pad;
+    roiMax = hi + pad;
+    if (lo >= 0 && lo < pad * 1.5) roiMin = Math.min(0, roiMin);
+    if (hi <= 0 && hi > -pad * 1.5) roiMax = Math.max(0, roiMax);
+  }
+
+  return {
+    animationDuration: 700,
+    backgroundColor: "transparent",
+    grid: {
+      left: 48,
+      right: 48,
+      top: 32,
+      bottom: sparseAx.sparse ? 28 : 40,
+    },
+    legend: {
+      data: ["ROI", "WR"],
+      top: 0,
+      left: "center",
+      textStyle: { color: chartText.strong, fontSize: 11, fontWeight: 600 },
+      itemWidth: 14,
+      itemHeight: 8,
+    },
+    tooltip: {
+      trigger: "axis",
+      ...tooltipBase,
+      axisPointer: { type: "cross" },
+      formatter: (params: unknown) => {
+        const arr = Array.isArray(params) ? params : [params];
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const first = arr[0] as any;
+        const name = String(first?.name || "");
+        if (!name) return "";
+        const lines = arr
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          .map((p: any) => {
+            if (p?.value == null || p.value === "") return null;
+            const v = Number(p.value);
+            if (!Number.isFinite(v)) return null;
+            return `${p.seriesName}: <b>${pctTip(v)}</b>`;
+          })
+          .filter(Boolean);
+        if (!lines.length) return "";
+        return `<div style="font-weight:600;margin-bottom:4px">${name}</div>${lines.join("<br/>")}`;
+      },
+    },
+    xAxis: {
+      type: "category",
+      data: sparseAx.data,
+      boundaryGap: true,
+      axisLabel: {
+        ...axisLabel,
+        hideOverlap: true,
+        formatter: (v: string) => v || "",
+      },
+      axisLine: { lineStyle: { color: "rgba(148,163,184,0.22)" } },
+      axisTick: { alignWithLabel: true },
+    },
+    yAxis: [
+      {
+        type: "value",
+        name: "ROI",
+        nameTextStyle: { color: chartText.muted, fontSize: 10 },
+        min: roiMin,
+        max: roiMax,
+        scale: roiMin == null && roiMax == null,
+        axisLabel: { ...axisLabel, formatter: pctAxis },
+        splitLine,
+      },
+      {
+        type: "value",
+        name: "WR",
+        nameTextStyle: { color: chartText.muted, fontSize: 10 },
+        min: wrMin,
+        max: wrMax,
+        axisLabel: { ...axisLabel, formatter: pctAxis },
+        splitLine: { show: false },
+      },
+    ],
+    dataZoom: sparseAx.dataZoom,
+    series: [
+      {
+        name: "WR",
+        type: "bar",
+        yAxisIndex: 1,
+        data: wrData,
+        barMaxWidth: sparseAx.barMaxWidth,
+        itemStyle: {
+          color: withAlpha(palette.gold, 0.38),
+          borderRadius: [3, 3, 0, 0],
+        },
+      },
+      {
+        name: "ROI",
+        type: "line",
+        yAxisIndex: 0,
+        data: roiData,
+        connectNulls: false,
+        showSymbol: sparseAx.showSymbol,
+        symbolSize: sparseAx.symbolSize,
+        lineStyle: { width: 2, color: palette.gold },
+        itemStyle: { color: palette.gold },
+        z: 2,
+      },
+    ],
+  };
+}
+
+/** Daily P/L as a gold area. Not EV — there is no honest EV series. */
+export function plOverTimeOption(
+  rows: { date: string; pl: number }[]
+): EChartsOption {
+  if (!rows.length) {
+    return {
+      title: {
+        text: "No settled P/L yet",
+        left: "center",
+        top: "middle",
+        textStyle: { color: chartText.empty, fontSize: 13 },
+      },
+    };
+  }
+  const sparseAx = sparseCategoryAxis(rows.map((r) => r.date));
+  const values = rows.map((r) => +Number(r.pl).toFixed(2));
+  const padded = sparseAx.padSeries(values, null as unknown as number);
+  return {
+    animationDuration: 700,
+    backgroundColor: "transparent",
+    grid: {
+      left: 52,
+      right: 16,
+      top: 24,
+      bottom: sparseAx.sparse ? 28 : 40,
+    },
+    tooltip: {
+      trigger: "axis",
+      ...tooltipBase,
+      formatter: (params: unknown) => {
+        const p = Array.isArray(params) ? params[0] : params;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const d = p as any;
+        if (!d?.name || d.value == null || d.value === "") return "";
+        const v = Number(d.value);
+        if (!Number.isFinite(v)) return "";
+        return `<div style="font-weight:600;margin-bottom:4px">${d.name}</div>
+          P/L: <b style="color:${v >= 0 ? chartColors.profit : chartColors.loss}">${v >= 0 ? "+" : ""}${fmt2(v)} NOK</b>
+          <div style="font-size:11px;color:${chartText.muted};margin-top:4px">Click → tickets</div>`;
+      },
+    },
+    xAxis: {
+      type: "category",
+      data: sparseAx.data,
+      boundaryGap: sparseAx.boundaryGap,
+      axisLabel: {
+        ...axisLabel,
+        hideOverlap: true,
+        formatter: (v: string) => v || "",
+      },
+      axisLine: { lineStyle: { color: "rgba(148,163,184,0.22)" } },
+      axisTick: { alignWithLabel: true },
+    },
+    yAxis: {
+      type: "value",
+      scale: true,
+      axisLabel: { ...axisLabel, formatter: (v: number) => fmt2(v) },
+      splitLine,
+    },
+    dataZoom: sparseAx.dataZoom,
+    series: [
+      {
+        name: "P/L",
+        type: "line",
+        data: padded,
+        connectNulls: false,
+        showSymbol: sparseAx.showSymbol,
+        symbolSize: sparseAx.symbolSize,
+        lineStyle: { width: 2, color: palette.gold },
+        itemStyle: { color: palette.gold },
+        areaStyle: {
+          color: {
+            type: "linear" as const,
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: "rgba(201,162,39,0.22)" },
+              { offset: 1, color: "rgba(7,12,22,0)" },
+            ],
+          },
+        },
+      },
+    ],
+  };
+}
+
+/** Phase health radar. Axes use helper labels; scores are already 0–100. */
+export function phaseRadarOption(dims: PhaseRadarDim[]): EChartsOption {
+  if (!dims.length) {
+    return {
+      title: {
+        text: "No phase health scores on this snapshot",
+        left: "center",
+        top: "middle",
+        textStyle: { color: chartText.empty, fontSize: 13 },
+      },
+    };
+  }
+  return {
+    animationDuration: 600,
+    backgroundColor: "transparent",
+    tooltip: {
+      ...tooltipBase,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      formatter: (p: any) => {
+        const vals = (p?.value as number[] | undefined) || [];
+        return dims
+          .map((d, i) => {
+            const v = vals[i];
+            const shown = v != null && Number.isFinite(v) ? Math.round(v) : "—";
+            return `${d.label}: <b>${shown}</b>`;
+          })
+          .join("<br/>");
+      },
+    },
+    radar: {
+      indicator: dims.map((d) => ({ name: d.label, min: 0, max: 100 })),
+      center: ["50%", "54%"],
+      radius: "62%",
+      axisName: {
+        color: chartText.label,
+        fontSize: 11,
+        fontWeight: 600,
+      },
+      splitLine: { lineStyle: { color: "rgba(201,162,39,0.22)" } },
+      splitArea: {
+        areaStyle: {
+          color: ["rgba(201,162,39,0.05)", "rgba(11,14,20,0.35)"],
+        },
+      },
+      axisLine: { lineStyle: { color: "rgba(201,162,39,0.28)" } },
+    },
+    series: [
+      {
+        type: "radar",
+        name: "Phase",
+        data: [
+          {
+            value: dims.map((d) => d.score),
+            name: "Phase",
+            lineStyle: { width: 2, color: palette.gold },
+            areaStyle: { color: "rgba(201,162,39,0.20)" },
+            itemStyle: { color: palette.goldHot },
+          },
+        ],
+        symbolSize: 6,
+      },
+    ],
   };
 }

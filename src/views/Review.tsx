@@ -84,7 +84,7 @@ export function Review() {
   const go = (v: ViewId) => setView(v);
 
   return (
-    <div className="h-full min-h-0 flex flex-col gap-3 overflow-y-auto bg-[#07090e]">
+    <div className="h-full min-h-0 flex flex-col gap-3 overflow-y-auto bg-[#070C16]">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div className="min-w-0">
           <h1 className="page-title">Review</h1>
@@ -106,7 +106,7 @@ export function Review() {
           </p>
         </div>
 
-        <div className="flex rounded-[10px] border border-white/[0.08] bg-black/25 p-1 shrink-0 flex-wrap gap-0.5">
+        <div className="flex rounded-[10px] border border-[rgba(201,162,39,0.28)] bg-[#0B0E14] p-1 shrink-0 flex-wrap gap-0.5">
           <TabButton
             active={tab === "performance"}
             onClick={() => go("performance")}
@@ -155,8 +155,8 @@ export function Review() {
           className={cn(
             "rounded-[10px] border px-3 py-2.5 flex flex-wrap items-center gap-2 text-xs",
             chartsNarrowed
-              ? "border-primary/40 bg-primary/10 text-primary"
-              : "border-white/[0.08] bg-white/[0.03] text-muted-foreground"
+              ? "border-[rgba(201,162,39,0.40)] bg-[rgba(201,162,39,0.10)] text-primary"
+              : "border-[rgba(201,162,39,0.16)] bg-[#0B0E14] text-muted-foreground"
           )}
         >
           <span className="font-semibold shrink-0">
@@ -240,8 +240,8 @@ function TabButton({
       className={cn(
         "inline-flex items-center gap-2 rounded-[6px] px-3 py-2 text-sm font-medium transition-colors duration-150 min-h-[36px]",
         active
-          ? "bg-primary/20 text-primary"
-          : "text-muted-foreground hover:text-foreground hover:bg-white/[0.04]"
+          ? "bg-primary text-ink"
+          : "text-muted-foreground hover:text-foreground hover:bg-[rgba(201,162,39,0.08)]"
       )}
     >
       {icon}
