@@ -32,38 +32,40 @@ export function DestinationTabs() {
 
   return (
     <nav
-      className="flex h-full w-full min-w-0 items-stretch justify-center overflow-x-auto"
+      className="h-full w-full min-w-0 overflow-x-auto"
       aria-label="Destinations"
     >
-      {items.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          onClick={item.click}
-          data-on={item.on ? "" : undefined}
-          aria-current={item.on ? "page" : undefined}
-          className={cn(
-            "dest-tab relative flex h-full min-h-9 min-w-[72px] shrink-0 items-stretch justify-center gap-1.5 px-4 text-[15px] font-semibold tracking-[0.08em]",
-            item.on
-              ? "text-gold-bright"
-              : "text-match-ink-muted opacity-[0.82] hover:opacity-100"
-          )}
-        >
-          <span className="dest-tab-label relative flex h-full items-center">
-            {item.label}
-          </span>
-          {item.key && (
-            <span
-              className={cn(
-                "hidden items-center font-mono text-[10px] opacity-40 xl:inline-flex",
-                item.on && "opacity-70"
-              )}
-            >
-              {item.key}
+      <div className="flex h-full w-max min-w-full items-stretch justify-center">
+        {items.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={item.click}
+            data-on={item.on ? "" : undefined}
+            aria-current={item.on ? "page" : undefined}
+            className={cn(
+              "dest-tab relative flex h-full min-h-9 min-w-[72px] shrink-0 items-stretch justify-center gap-1.5 px-4 text-[15px] font-semibold tracking-[0.08em]",
+              item.on
+                ? "text-gold-bright"
+                : "text-match-ink-muted opacity-[0.82] hover:opacity-100"
+            )}
+          >
+            <span className="dest-tab-label relative flex h-full items-center">
+              {item.label}
             </span>
-          )}
-        </button>
-      ))}
+            {item.key && (
+              <span
+                className={cn(
+                  "hidden items-center font-mono text-[10px] opacity-40 2xl:inline-flex",
+                  item.on && "opacity-70"
+                )}
+              >
+                {item.key}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
     </nav>
   );
 }
