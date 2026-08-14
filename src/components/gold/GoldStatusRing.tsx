@@ -57,7 +57,9 @@ export function GoldStatusRing({
         <span className="text-[11px] uppercase tracking-[0.16em]">
           {canBet ? "YES" : "NO"}
         </span>
-        <span className="text-[14px] font-semibold">{gate}</span>
+        <span className="max-w-[4.5rem] truncate text-[14px] font-semibold leading-none">
+          {gate}
+        </span>
       </div>
     </div>
   );

@@ -21,7 +21,6 @@ export type ArcSpec = {
   d: string;
 };
 
-/** Clockwise. share=1 → 359.999 (no path close). */
 export function goldRiskGaugeArc(
   share: number,
   cx = GAUGE_SIZE / 2,
