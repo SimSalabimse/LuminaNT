@@ -7,7 +7,6 @@ import {
   RefreshCw,
   Terminal,
   Bell,
-  User,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAppStore } from "@/stores/app-store";
@@ -20,11 +19,13 @@ import {
 } from "@/components/ui/tooltip";
 import { Kbd } from "@/components/layout/Kbd";
 import { BrandMark } from "@/components/layout/BrandMark";
+import { DestinationTabs } from "@/components/layout/DestinationTabs";
+import { StatusPill } from "@/components/gold/StatusPill";
 import { formatSnapshotReasons } from "@/lib/headerStatus";
 import { parsePlaceTheseMd } from "@/lib/capital";
 import { deriveRiskStatus } from "@/lib/riskStatus";
 import { buildNextActionInput, nextActionToday } from "@/lib/nextAction";
-import { cn, formatNokPlain } from "@/lib/utils";
+import { formatNokPlain } from "@/lib/utils";
 
 function formatOslo(date: Date, withSeconds: boolean): string {
   const parts = new Intl.DateTimeFormat("nb-NO", {
@@ -88,15 +89,8 @@ function OsloClock() {
   );
 }
 
-function betLabelClass(label: string): string {
-  if (label === "BET YES") return "text-gold";
-  if (label === "REDUCED") return "text-pending";
-  if (label === "FROZEN" || label === "BET NO") return "text-loss";
-  return "text-muted-foreground";
-}
-
 export function TopBar() {
-  const settings = useAppStore((s) => s.settings);
+  const demo = useAppStore((s) => s.settings.demoMode);
   const setError = useAppStore((s) => s.setError);
   const toggleHelp = useAppStore((s) => s.toggleHelp);
   const toggleCommandPalette = useAppStore((s) => s.toggleCommandPalette);
@@ -111,7 +105,6 @@ export function TopBar() {
   const clearForensic = useDataStore((s) => s.clearForensic);
 
   const busy = refreshing || loading;
-  const demo = settings.demoMode;
   const forensicActive =
     (filters.betIds?.length || 0) > 0 || (filters.forensicTrail?.length || 0) > 0;
   const reasonsNote = formatSnapshotReasons(snap?.meta.reasons);
@@ -148,8 +141,8 @@ export function TopBar() {
   };
 
   return (
-    <header className="z-20 h-12 shrink-0 overflow-visible border-b border-[rgba(201,162,39,0.22)] bg-[#05070B]/90">
-      <div className="grid h-12 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3">
+    <header className="z-20 shrink-0 overflow-visible border-b border-[rgba(201,162,39,0.22)] bg-[#05070B]/90">
+      <div className="grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2 px-3">
         <div className="flex min-w-0 items-center gap-2">
           <div className="hidden sm:flex shrink-0 items-center gap-2">
             <BrandMark />
@@ -185,17 +178,9 @@ export function TopBar() {
           )}
         </div>
 
-        <div
-          className={cn(
-            "max-w-[36vw] truncate text-center text-[12px]",
-            next.urgent ? "text-pending" : "text-muted-foreground"
-          )}
-          title={next.detail}
-        >
-          {next.title}
-        </div>
+        <DestinationTabs />
 
-        <div className="flex items-center justify-end gap-2 min-w-0">
+        <div className="flex min-w-0 items-center justify-end gap-2">
           <div className="hidden rounded-md border border-[rgba(201,162,39,0.35)] bg-[#16120a] px-2.5 py-1 sm:block">
             <div className="text-[8px] font-semibold uppercase tracking-[0.16em] text-gold/70">
               Balance
@@ -207,40 +192,15 @@ export function TopBar() {
               </span>
             </div>
           </div>
-          <span
-            className={cn(
-              "font-mono text-[11px] font-medium tracking-tight whitespace-nowrap",
-              betLabelClass(status.betLabel)
-            )}
-          >
-            {status.betLabel}
-          </span>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" className="relative h-8 w-8 min-h-0">
-                <User className="h-3.5 w-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{demo ? "Demo operator" : "Operator"}</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" className="relative h-8 w-8 min-h-0">
-                <Bell className="h-3.5 w-3.5" />
-                {nextInput.pendingUnacked > 0 && (
-                  <span className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[#C9A227] px-1 text-[8px] font-bold text-[#1a1408]">
-                    {nextInput.pendingUnacked}
-                  </span>
-                )}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              {nextInput.pendingUnacked} unacked PLACE_THESE
-            </TooltipContent>
-          </Tooltip>
+          <StatusPill
+            result={status.gate}
+            caption={status.betLabel}
+            tone="chrome"
+            className="min-h-7 min-w-[88px] px-2.5 text-[12px]"
+          />
           <OsloClock />
 
-          <div className="flex items-center gap-0.5 shrink-0">
+          <div className="flex shrink-0 items-center gap-0.5">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -323,9 +283,33 @@ export function TopBar() {
                 <Kbd>R</Kbd>
               </TooltipContent>
             </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" className="relative h-7 w-7 min-h-0">
+                  <Bell className="h-3.5 w-3.5" />
+                  {nextInput.pendingUnacked > 0 && (
+                    <span className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[#C9A227] px-1 text-[8px] font-bold text-[#1a1408]">
+                      {nextInput.pendingUnacked}
+                    </span>
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {nextInput.pendingUnacked} unacked PLACE_THESE
+              </TooltipContent>
+            </Tooltip>
           </div>
         </div>
       </div>
+      {next.title ? (
+        <div
+          className="flex h-5 items-center justify-center overflow-hidden px-3 text-[12px] text-match-ink"
+          title={next.detail}
+        >
+          <span className="min-w-0 truncate">{next.title}</span>
+        </div>
+      ) : null}
     </header>
   );
 }

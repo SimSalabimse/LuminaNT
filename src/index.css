@@ -601,6 +601,17 @@
     box-shadow: 0 1px 0 hsl(0 0% 100% / 0.04) inset;
   }
 
+  .dest-tab[data-on]::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    width: 24px;
+    height: 3px;
+    transform: translateX(-50%);
+    background: var(--gold);
+  }
+
   .ticket-foil {
     @apply relative overflow-hidden rounded-2xl glass;
   }

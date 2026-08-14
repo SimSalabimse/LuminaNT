@@ -31,17 +31,21 @@ export function DestinationTabs() {
   ];
 
   return (
-    <nav className="nav-capsule overflow-x-auto min-w-0" aria-label="Destinations">
+    <nav
+      className="flex h-full min-w-0 items-stretch overflow-x-auto"
+      aria-label="Destinations"
+    >
       {items.map((item) => (
         <button
           key={item.id}
           type="button"
           onClick={item.click}
+          data-on={item.on ? "" : undefined}
           className={cn(
-            "relative px-3.5 py-1.5 text-[13px] font-medium tracking-tight rounded-full transition-all duration-300 ease-premium shrink-0",
+            "dest-tab relative flex h-full min-h-9 min-w-[72px] shrink-0 items-center justify-center px-4 text-[15px] font-semibold tracking-[0.08em]",
             item.on
-              ? "text-primary-foreground bg-primary shadow-[0_8px_24px_-10px_hsl(var(--primary)/0.85)]"
-              : "text-muted-foreground hover:text-foreground"
+              ? "text-gold-bright"
+              : "text-match-ink-muted opacity-[0.82] hover:opacity-100"
           )}
         >
           <span className="flex items-center gap-1.5">
@@ -49,8 +53,8 @@ export function DestinationTabs() {
             {item.key && (
               <span
                 className={cn(
-                  "hidden md:inline text-[10px] font-mono opacity-40",
-                  item.on && "opacity-70 text-primary-foreground"
+                  "hidden font-mono text-[10px] opacity-40 md:inline",
+                  item.on && "opacity-70"
                 )}
               >
                 {item.key}
