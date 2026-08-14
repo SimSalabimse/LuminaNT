@@ -4,6 +4,7 @@ import { GoldCard } from "@/components/gold/GoldCard";
 import { TeamMark } from "@/components/gold/TeamMark";
 import type { FeaturedEvent } from "@/lib/featuredEvent";
 import type { ShortlistCard } from "@/lib/capital";
+import type { OneXTwoLines } from "@/lib/odds";
 import { entityKindForSport } from "@/lib/sportPlates";
 import { cn, formatPct } from "@/lib/utils";
 import type { OddsLine } from "@/types";
@@ -65,39 +66,69 @@ export function formatCountdown(ms: number, nowMs: number): string {
   return `${pad2(h)}:${pad2(m)}:${pad2(s)}`;
 }
 
-export function InertOneXTwo({
-  oneXTwo,
-  compact,
-}: {
-  oneXTwo: { one?: OddsLine; draw?: OddsLine; two?: OddsLine };
-  compact?: boolean;
-}) {
+export type OneXTwoFallback = Pick<OddsLine, "decimal_odds"> &
+  Partial<Pick<OddsLine, "selection" | "market">>;
+
+function collectLegs(oneXTwo: OneXTwoLines): { key: string; line: OddsLine }[] {
   const legs: { key: string; line: OddsLine }[] = [];
   if (oneXTwo.one) legs.push({ key: "1", line: oneXTwo.one });
   if (oneXTwo.draw) legs.push({ key: "X", line: oneXTwo.draw });
   if (oneXTwo.two) legs.push({ key: "2", line: oneXTwo.two });
-  if (!legs.length) return null;
-  return (
-    <div className={compact ? "flex gap-1" : "flex gap-1.5"} aria-hidden>
-      {legs.map((leg) => (
-        <div
-          key={leg.key}
-          className={
-            compact
-              ? "min-w-[36px] rounded-md border border-[rgba(201,162,39,0.32)] bg-[#12100a] px-1.5 py-0.5 text-center"
-              : "min-w-[64px] flex-1 rounded-lg border border-[rgba(201,162,39,0.38)] bg-[#12100a] px-2 py-2 text-center"
-          }
-        >
-          <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gold/80">
-            {leg.key}
+  return legs;
+}
+
+export function InertOneXTwo({
+  oneXTwo,
+  fallback,
+  compact,
+}: {
+  oneXTwo: OneXTwoLines;
+  fallback?: OneXTwoFallback | null;
+  compact?: boolean;
+}) {
+  const legs = collectLegs(oneXTwo);
+  if (legs.length) {
+    return (
+      <div
+        className={cn("shrink-0", compact ? "flex gap-1" : "flex gap-1.5")}
+        aria-hidden
+      >
+        {legs.map((leg) => (
+          <div
+            key={leg.key}
+            className={
+              compact
+                ? "min-w-[36px] rounded-md border border-[rgba(201,162,39,0.32)] bg-[#12100a] px-1.5 py-0.5 text-center"
+                : "min-h-[40px] min-w-[44px] flex-1 rounded-lg border border-[rgba(201,162,39,0.38)] bg-[#12100a] px-2 py-2 text-center"
+            }
+          >
+            <div className="text-[10px] font-semibold uppercase text-gold/80">
+              {leg.key}
+            </div>
+            <div className="font-mono text-[14px] font-semibold tabular-nums text-[#F5D76A]">
+              {leg.line.decimal_odds.toFixed(2)}
+            </div>
           </div>
-          <div className="font-mono text-[13px] font-semibold tabular-nums text-[#F5D76A]">
-            {leg.line.decimal_odds.toFixed(2)}
-          </div>
+        ))}
+      </div>
+    );
+  }
+  if (fallback && Number.isFinite(fallback.decimal_odds)) {
+    return (
+      <div
+        aria-hidden
+        className="min-w-[64px] shrink-0 rounded-lg border border-[rgba(201,162,39,0.38)] bg-[#12100a] px-2 py-1.5 text-center"
+      >
+        <div className="truncate text-[9px] uppercase text-gold/80">
+          {fallback.selection || fallback.market}
         </div>
-      ))}
-    </div>
-  );
+        <div className="font-mono text-[14px] font-semibold tabular-nums text-[#F5D76A]">
+          {fallback.decimal_odds.toFixed(2)}
+        </div>
+      </div>
+    );
+  }
+  return null;
 }
 
 function CrownOrnament() {
@@ -239,7 +270,19 @@ export function FeaturedEventCard({
         )}
       </div>
       <div className="mt-2">
-        <InertOneXTwo oneXTwo={event.oneXTwo} compact={compact} />
+        <InertOneXTwo
+          oneXTwo={event.oneXTwo}
+          compact={compact}
+          fallback={
+            event.odds != null && Number.isFinite(event.odds)
+              ? {
+                  selection: event.selection,
+                  market: event.selection,
+                  decimal_odds: event.odds,
+                }
+              : null
+          }
+        />
       </div>
       {event.selection ? (
         <div className="mt-1.5 truncate text-[12px] text-muted-foreground">

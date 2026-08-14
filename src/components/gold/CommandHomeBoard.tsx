@@ -1,6 +1,7 @@
 import { GoldCard } from "@/components/gold/GoldCard";
 import { TeamMark } from "@/components/gold/TeamMark";
-import { InertOneXTwo, parseKickoffIsoMs } from "@/components/gold/FeaturedEventCard";
+import { InertOneXTwo } from "@/components/gold/FeaturedEventCard";
+import { OsloKoChip } from "@/components/gold/OsloKoChip";
 import { entityKindForSport } from "@/lib/sportPlates";
 import { extract1x2, matchKey, type OddsMatchRow } from "@/lib/odds";
 import type { DeskInsight } from "@/lib/deskInsights";
@@ -8,31 +9,7 @@ import type { ShortlistCard } from "@/lib/capital";
 import { cn, formatPct } from "@/lib/utils";
 import type { OddsLine } from "@/types";
 
-export function formatKoShort(iso: string, now = new Date()): string {
-  const ms = parseKickoffIsoMs(iso);
-  if (ms == null) return "—";
-  const d = new Date(ms);
-  const tm = new Intl.DateTimeFormat("nb-NO", {
-    timeZone: "Europe/Oslo",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(d);
-  const day = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Oslo",
-  }).format(d);
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Oslo",
-  }).format(now);
-  if (day === today) return `TODAY ${tm}`;
-  const wd = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Oslo",
-    weekday: "short",
-  })
-    .format(d)
-    .toUpperCase();
-  return `${wd} ${tm}`;
-}
+export { formatKoShort } from "@/components/gold/OsloKoChip";
 
 function PanelHead({
   title,
@@ -103,6 +80,7 @@ export function LiveOddsFeed({
               const x12 = extract1x2(row.lines);
               const open = x12.one || x12.draw || x12.two || row.primary;
               const watched = watchedKeys?.has(matchKey(row.match));
+              const kind = entityKindForSport(row.sport);
               return (
                 <button
                   key={row.event_id}
@@ -113,15 +91,26 @@ export function LiveOddsFeed({
                   )}
                   onClick={() => onOpen(open)}
                 >
-                  <TeamMark
-                    name={row.league || row.sport}
-                    kind="league"
-                    sport={row.sport}
-                    size={36}
-                    fallbackPlate
-                  />
+                  <div className="flex shrink-0 items-center gap-1">
+                    {row.home ? (
+                      <TeamMark
+                        name={row.home}
+                        kind={kind}
+                        sport={row.sport}
+                        size={28}
+                      />
+                    ) : null}
+                    {row.away ? (
+                      <TeamMark
+                        name={row.away}
+                        kind={kind}
+                        sport={row.sport}
+                        size={28}
+                      />
+                    ) : null}
+                  </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 text-[12px] uppercase tracking-[0.14em] text-match-ink-muted">
+                    <div className="flex items-center gap-1.5 text-[12px] uppercase text-match-ink-muted">
                       <span className="truncate">
                         {row.sport}
                         {row.league ? ` · ${row.league}` : ""}
@@ -141,10 +130,8 @@ export function LiveOddsFeed({
                         : row.match}
                     </div>
                   </div>
-                  <InertOneXTwo oneXTwo={x12} compact />
-                  <span className="w-[58px] shrink-0 text-right font-mono text-[10px] text-muted-foreground">
-                    {formatKoShort(row.kickoff_iso)}
-                  </span>
+                  <InertOneXTwo oneXTwo={x12} fallback={row.primary} />
+                  <OsloKoChip kickoffIso={row.kickoff_iso} />
                 </button>
               );
             })
@@ -159,7 +146,7 @@ export function MarketWatch({ cards }: { cards: ShortlistCard[] }) {
   return (
     <GoldCard className="flex max-h-[240px] shrink-0 flex-col overflow-hidden min-[1440px]:max-h-[280px]">
       <PanelHead title="Market watch" hint="considered" />
-      <div className="grid grid-cols-[1fr_52px_64px] gap-x-2 border-b border-[rgba(201,162,39,0.12)] px-3 py-1 text-[9px] uppercase tracking-wider text-muted-foreground">
+      <div className="grid grid-cols-[1fr_64px_72px] gap-x-2 border-b border-[rgba(201,162,39,0.12)] px-3 py-1 text-[10px] uppercase text-muted-foreground">
         <span>Market</span>
         <span className="text-right">Odds</span>
         <span className="text-right">EV</span>
@@ -176,18 +163,18 @@ export function MarketWatch({ cards }: { cards: ShortlistCard[] }) {
             return (
               <div
                 key={c.id}
-                className="grid min-h-[var(--home-row-watch,40px)] grid-cols-[1fr_52px_64px] items-center gap-x-2 border-t border-[rgba(201,162,39,0.1)] px-3 py-1.5 text-[12px]"
+                className="grid min-h-[var(--home-row-watch,40px)] grid-cols-[1fr_64px_72px] items-center gap-x-2 border-t border-[rgba(201,162,39,0.1)] px-3 py-1.5"
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <TeamMark
                     name={home}
                     kind={entityKindForSport(c.sport)}
                     sport={c.sport}
-                    size={22}
+                    size={28}
                   />
                   <div className="min-w-0">
                     <div
-                      className="truncate font-medium text-match-ink"
+                      className="truncate text-[14px] font-medium text-match-ink"
                       data-match-title
                     >
                       {c.selection || c.match}
@@ -197,12 +184,12 @@ export function MarketWatch({ cards }: { cards: ShortlistCard[] }) {
                     </div>
                   </div>
                 </div>
-                <div className="text-right font-mono tabular-nums text-[#E0B83A]">
+                <div className="text-right font-mono text-[14px] tabular-nums text-[#E0B83A]">
                   {c.odds ? c.odds.toFixed(2) : "—"}
                 </div>
                 <div
                   className={cn(
-                    "text-right font-mono tabular-nums",
+                    "text-right font-mono text-[14px] tabular-nums",
                     ev == null
                       ? "text-muted-foreground"
                       : ev >= 0
@@ -248,8 +235,6 @@ export function UpcomingMatches({
         ) : (
           rows.map((row) => {
             const x12 = extract1x2(row.lines);
-            const left = x12.one?.decimal_odds ?? row.primary.decimal_odds;
-            const right = x12.two?.decimal_odds;
             const open = x12.one || row.primary;
             const kind = entityKindForSport(row.sport);
             return (
@@ -263,12 +248,12 @@ export function UpcomingMatches({
                   name={row.league || row.sport}
                   kind="league"
                   sport={row.sport}
-                  size={52}
+                  size={56}
                   fallbackPlate
                   className="rounded-lg"
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[12px] font-semibold uppercase tracking-[0.16em] text-match-ink-muted">
+                  <div className="text-[12px] font-semibold uppercase text-match-ink-muted">
                     {row.sport}
                     {row.league ? ` · ${row.league}` : ""}
                   </div>
@@ -278,7 +263,7 @@ export function UpcomingMatches({
                         name={row.home}
                         kind={kind}
                         sport={row.sport}
-                        size={18}
+                        size={28}
                       />
                     ) : null}
                     <span
@@ -294,20 +279,13 @@ export function UpcomingMatches({
                         name={row.away}
                         kind={kind}
                         sport={row.sport}
-                        size={18}
+                        size={28}
                       />
                     ) : null}
                   </div>
                 </div>
-                <div className="shrink-0 text-right">
-                  <div className="flex justify-end gap-2 font-mono text-[13px] font-semibold tabular-nums text-[#E0B83A]">
-                    <span>{left.toFixed(2)}</span>
-                    {right != null && <span>{right.toFixed(2)}</span>}
-                  </div>
-                  <div className="mt-0.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
-                    {formatKoShort(row.kickoff_iso)}
-                  </div>
-                </div>
+                <InertOneXTwo oneXTwo={x12} fallback={row.primary} compact />
+                <OsloKoChip kickoffIso={row.kickoff_iso} />
               </button>
             );
           })

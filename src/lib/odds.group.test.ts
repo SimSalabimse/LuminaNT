@@ -1,6 +1,9 @@
 /**
  * Unit tests for groupOddsByMatch (match-grouped board mode).
  */
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   PRIMARY_MARKET_RE,
@@ -13,6 +16,8 @@ import {
   upcomingMatchRows,
 } from "./odds";
 import type { OddsLine } from "@/types";
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 function makeLine(
   partial: Partial<OddsLine> &
@@ -338,6 +343,72 @@ describe("PRIMARY_MARKET_RE + extract1x2", () => {
     expect(x12.draw).toBeUndefined();
     expect(x12.two).toBeUndefined();
   });
+
+  it("does not map O/U or BTTS — callers use a display-only fallback", () => {
+    expect(PRIMARY_MARKET_RE.test("Totalt antall mål - Over/Under 2.5")).toBe(
+      false
+    );
+    expect(PRIMARY_MARKET_RE.test("Both teams to score")).toBe(false);
+    expect(PRIMARY_MARKET_RE.test("Begge lag scorer")).toBe(false);
+
+    const ou = extract1x2([
+      makeLine({
+        event_id: "e1",
+        market: "Totalt antall mål - Over/Under 2.5",
+        selection: "Over 2.5",
+        decimal_odds: 1.85,
+      }),
+      makeLine({
+        event_id: "e1",
+        market: "Totalt antall mål - Over/Under 2.5",
+        selection: "Under 2.5",
+        decimal_odds: 1.95,
+      }),
+    ]);
+    expect(ou).toEqual({});
+
+    const btts = extract1x2([
+      makeLine({
+        event_id: "e2",
+        market: "Both teams to score",
+        selection: "Yes",
+        decimal_odds: 1.9,
+      }),
+      makeLine({
+        event_id: "e2",
+        market: "Begge lag scorer",
+        selection: "No",
+        decimal_odds: 1.85,
+      }),
+    ]);
+    expect(btts).toEqual({});
+  });
+
+  it("maps two-way Vinner via home/away names (real 1/2, not fallback)", () => {
+    const x12 = extract1x2([
+      makeLine({
+        event_id: "e6",
+        market: "Vinner",
+        selection: "Sinner",
+        home: "Sinner",
+        away: "Alcaraz",
+        sport: "Tennis",
+        decimal_odds: 1.58,
+      }),
+      makeLine({
+        event_id: "e6",
+        market: "Vinner",
+        selection: "Alcaraz",
+        home: "Sinner",
+        away: "Alcaraz",
+        sport: "Tennis",
+        decimal_odds: 2.38,
+      }),
+    ]);
+    expect(x12.one?.selection).toBe("Sinner");
+    expect(x12.two?.selection).toBe("Alcaraz");
+    expect(x12.draw).toBeUndefined();
+  });
 });
 
 describe("collectionStaleReason", () => {
@@ -505,5 +576,36 @@ describe("liveOddsFeedRows", () => {
     const rows = liveOddsFeedRows(lines, ["Late vs Side"], 8, now);
     expect(rows.map((r) => r.event_id)).toEqual(["late", "soon"]);
     expect(matchKey("Late – Side")).toBe("late vs side");
+  });
+});
+
+describe("Home feed mark + KO law", () => {
+  const board = readFileSync(
+    join(here, "../components/gold/CommandHomeBoard.tsx"),
+    "utf8"
+  );
+  const featured = readFileSync(
+    join(here, "../components/gold/FeaturedEventCard.tsx"),
+    "utf8"
+  );
+
+  it("deletes the 58px KO chip and uses OsloKoChip", () => {
+    expect(board).not.toMatch(/w-\[58px\]/);
+    expect(board).toContain("OsloKoChip");
+  });
+
+  it("does not construct fallbackPlate for team/player names", () => {
+    const live = board.slice(
+      board.indexOf("export function LiveOddsFeed"),
+      board.indexOf("export function MarketWatch")
+    );
+    expect(live).not.toContain("fallbackPlate");
+    expect(live).toContain("size={28}");
+    expect(board).toMatch(/kind="league"[\s\S]*?fallbackPlate/);
+  });
+
+  it("InertOneXTwo has a display-only fallback when extract1x2 is empty", () => {
+    expect(featured).toContain("fallback");
+    expect(featured).toContain("fallback.selection || fallback.market");
   });
 });
