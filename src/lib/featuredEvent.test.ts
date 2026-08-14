@@ -377,6 +377,21 @@ describe("pickFeaturedEvent", () => {
     expect(canAbandonFeatured(ev!, [pendingOpen])).toBe(true);
   });
 
+  it("open_ticket treats blank kickoff_iso as missing", () => {
+    const ticket = bet({
+      bet_id: "open-blank-iso",
+      match: "Late vs Ticket",
+      selection: "Late",
+      result: "ConfirmedPlaced",
+      kickoff_iso: "",
+      kickoff: "2026-08-15 18:00",
+    });
+    const ev = pickFeaturedEvent([], [ticket], [], [ticket], NOW);
+    expect(ev?.source).toBe("open_ticket");
+    expect(ev?.kickoffIso).toBeUndefined();
+    expect(ev?.kickoff).toBe("2026-08-15 18:00");
+  });
+
   it("open_ticket attaches collection 1X2 by event_id", () => {
     // After collection KO so pick falls through to the ticket, attach still reads lines.
     const afterKo = new Date("2026-08-14T19:00:00+02:00");
@@ -433,6 +448,9 @@ describe("pickFeaturedEvent", () => {
     expect(fromCol?.source).toBe("collection");
     expect(fromCol?.home).toBe("AIK");
     expect(fromCol?.away).toBe("GAIS");
+    expect(fromCol?.oneXTwo.one?.selection).toBe("AIK");
+    expect(fromCol?.oneXTwo.draw?.selection).toBe("Uavgjort");
+    expect(fromCol?.oneXTwo.two?.selection).toBe("GAIS");
 
     const fromPlace = pickFeaturedEvent(
       [pendingCard],
@@ -445,6 +463,26 @@ describe("pickFeaturedEvent", () => {
     expect(fromPlace?.home).toBe("Viking");
     expect(fromPlace?.away).toBe("Sandefjord");
     expect(fromPlace?.oneXTwo).toEqual({});
+  });
+
+  it("collection O/U with no 1X2 copies primary as fallback odds", () => {
+    const ou = [
+      makeLine({
+        event_id: "ou1",
+        match: "A vs B",
+        home: "A",
+        away: "B",
+        market: "Totalt antall mål - Over/Under 2.5",
+        selection: "Over 2.5",
+        decimal_odds: 1.85,
+        kickoff_iso: "2026-08-13T18:00:00+02:00",
+      }),
+    ];
+    const ev = pickFeaturedEvent([], [], ou, [], NOW);
+    expect(ev?.source).toBe("collection");
+    expect(ev?.oneXTwo).toEqual({});
+    expect(ev?.selection).toBe("Over 2.5");
+    expect(ev?.odds).toBe(1.85);
   });
 });
 
@@ -525,6 +563,17 @@ describe("FeaturedEventCard countdown honesty", () => {
   it("parses kickoff when kickoffIso is missing and rem > 0", () => {
     const kickoff = new Date(Date.now() + 3_600_000).toISOString();
     render(card({ event: ev({ kickoff, kickoffIso: undefined }) }));
+    expect(screen.getByTestId("featured-countdown").textContent).toMatch(
+      /^\d{2}:\d{2}:\d{2}$/
+    );
+    expect(screen.getByTestId("featured-countdown").textContent).not.toBe(
+      "00:00:00"
+    );
+  });
+
+  it("parses kickoff when kickoffIso is blank", () => {
+    const kickoff = new Date(Date.now() + 3_600_000).toISOString();
+    render(card({ event: ev({ kickoff, kickoffIso: "" }) }));
     expect(screen.getByTestId("featured-countdown").textContent).toMatch(
       /^\d{2}:\d{2}:\d{2}$/
     );

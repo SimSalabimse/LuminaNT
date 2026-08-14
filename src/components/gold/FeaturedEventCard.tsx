@@ -196,7 +196,7 @@ export function FeaturedEventCard({
   onPlaceAck,
   onAbandon,
 }: FeaturedEventCardProps) {
-  const kickMs = parseKickoffIsoMs(event.kickoffIso ?? event.kickoff);
+  const kickMs = parseKickoffIsoMs(event.kickoffIso || event.kickoff);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const wide = useWideFeatured();
   const remSec =
@@ -252,17 +252,17 @@ export function FeaturedEventCard({
       <div className="relative mt-2">
         <CrownOrnament />
         {event.home && event.away ? (
-          <div className="relative flex items-center justify-center gap-3">
+          <div className="relative flex max-h-12 items-center justify-center gap-3 overflow-hidden min-[1440px]:max-h-14">
             <TeamMark
               name={event.home}
               kind={kind}
               sport={event.sport}
               size={markSize}
             />
-            <div className="min-w-0 text-center">
+            <div className="min-w-0 max-h-12 overflow-hidden text-center min-[1440px]:max-h-14">
               <div
                 className={cn(
-                  "line-clamp-2 font-semibold leading-tight tracking-tight text-match-ink",
+                  "line-clamp-1 font-semibold leading-tight tracking-tight text-match-ink",
                   nameCls
                 )}
                 data-match-title
@@ -274,7 +274,7 @@ export function FeaturedEventCard({
               </div>
               <div
                 className={cn(
-                  "line-clamp-2 font-semibold leading-tight tracking-tight text-match-ink",
+                  "line-clamp-1 font-semibold leading-tight tracking-tight text-match-ink",
                   nameCls
                 )}
                 data-match-title

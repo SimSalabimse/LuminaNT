@@ -85,6 +85,37 @@ function sidesOf(
   return { home, away };
 }
 
+function nonEmptyStr(v: unknown): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const t = v.trim();
+  return t || undefined;
+}
+
+function linesWithSides(
+  lines: OddsLine[],
+  sides: { home?: string; away?: string }
+): OddsLine[] {
+  const home = (sides.home || "").trim();
+  const away = (sides.away || "").trim();
+  if (!home && !away) return lines;
+  return lines.map((l) => ({
+    ...l,
+    home: (l.home || "").trim() || home,
+    away: (l.away || "").trim() || away,
+  }));
+}
+
+function oneXTwoFrom(
+  lines: OddsLine[],
+  sides: { home?: string; away?: string }
+) {
+  return lines.length ? extract1x2(linesWithSides(lines, sides)) : {};
+}
+
+function oneXTwoEmpty(oneXTwo: FeaturedEvent["oneXTwo"]): boolean {
+  return !oneXTwo.one && !oneXTwo.draw && !oneXTwo.two;
+}
+
 function parseKickoffMs(iso: string): number | null {
   if (!iso) return null;
   const normalized = iso.includes("T") ? iso : iso.replace(" ", "T");
@@ -180,7 +211,7 @@ function featuredFromPlace(
     pModel: card.pModel,
     result: ledger.result ?? null,
     eventId: head?.event_id || ledgerEvent || null,
-    oneXTwo: collectionLines.length ? extract1x2(collectionLines) : {},
+    oneXTwo: oneXTwoFrom(collectionLines, sides),
   };
 }
 
@@ -188,6 +219,8 @@ function featuredFromCollection(lines: OddsLine[]): FeaturedEvent {
   const primary =
     lines.find((l) => PRIMARY_MARKET_RE.test(l.market || "")) ?? lines[0];
   const sides = sidesOf(primary.match, primary);
+  const oneXTwo = oneXTwoFrom(lines, sides);
+  const useFallback = oneXTwoEmpty(oneXTwo);
   return {
     source: "collection",
     match: primary.match,
@@ -199,7 +232,14 @@ function featuredFromCollection(lines: OddsLine[]): FeaturedEvent {
     kickoffIso: primary.kickoff_iso || undefined,
     betId: null,
     eventId: primary.event_id || null,
-    oneXTwo: extract1x2(lines),
+    selection: useFallback
+      ? primary.selection || primary.selection_label || undefined
+      : undefined,
+    odds:
+      useFallback && Number.isFinite(primary.decimal_odds)
+        ? primary.decimal_odds
+        : undefined,
+    oneXTwo,
   };
 }
 
@@ -207,14 +247,11 @@ function featuredFromTicket(bet: Bet, collection: OddsLine[]): FeaturedEvent {
   const lines = attachCollection(bet, collection);
   const head = lines[0];
   const sides = sidesOf(bet.match, head);
-  const kickoff =
-    (head?.kickoff || "").trim() ||
-    (typeof bet.kickoff === "string" ? bet.kickoff : undefined);
+  const kickoff = nonEmptyStr(head?.kickoff) || nonEmptyStr(bet.kickoff);
   const kickoffIso =
-    (head?.kickoff_iso || "").trim() ||
-    (typeof bet.kickoff_iso === "string" ? bet.kickoff_iso : undefined);
+    nonEmptyStr(head?.kickoff_iso) || nonEmptyStr(bet.kickoff_iso);
   const eventId =
-    (head?.event_id || "").trim() ||
+    nonEmptyStr(head?.event_id) ||
     (bet.event_id == null ? null : String(bet.event_id));
   return {
     source: "open_ticket",
@@ -231,7 +268,7 @@ function featuredFromTicket(bet: Bet, collection: OddsLine[]): FeaturedEvent {
     stake: Number.isFinite(bet.stake_nok) ? bet.stake_nok : null,
     result: bet.result ?? null,
     eventId,
-    oneXTwo: lines.length ? extract1x2(lines) : {},
+    oneXTwo: oneXTwoFrom(lines, sides),
   };
 }
 
