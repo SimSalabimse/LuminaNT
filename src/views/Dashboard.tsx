@@ -167,25 +167,30 @@ export function Dashboard() {
   const showFeatured = Boolean(featured && placeCards.length === 0);
   const range = orbRange(wide, showFeatured);
   const featuredH =
-    featuredLaidOutH > 0 ? featuredLaidOutH : range.featuredMin;
+    showFeatured && featuredLaidOutH > 0
+      ? featuredLaidOutH
+      : range.featuredMin;
   const reserve = 8 + 28 + (showFeatured ? 8 + featuredH : 0);
   const orbSize = clampOrb(slotH, reserve, range.min, range.max);
 
   useEffect(() => {
+    if (!showFeatured) setFeaturedLaidOutH(0);
     const el = centerRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const measure = () => {
       setSlotH(el.offsetHeight);
+      if (!showFeatured) {
+        setFeaturedLaidOutH(0);
+        return;
+      }
       const feat = featuredElRef.current;
-      setFeaturedLaidOutH(
-        feat && feat.offsetHeight > 0 ? feat.offsetHeight : 0
-      );
+      setFeaturedLaidOutH(feat && feat.offsetHeight > 0 ? feat.offsetHeight : 0);
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     const feat = featuredElRef.current;
-    if (feat) ro.observe(feat);
+    if (showFeatured && feat) ro.observe(feat);
     return () => ro.disconnect();
   }, [showFeatured]);
 
@@ -292,7 +297,7 @@ export function Dashboard() {
         refreshing={refreshing}
         onPlaceAck={onPlaceAck}
         onAbandon={onAbandon}
-        className="max-h-[200px] min-[1440px]:max-h-[320px]"
+        className="w-full max-h-[200px] min-[1440px]:max-h-[320px]"
       />
     ) : null;
 
@@ -301,6 +306,7 @@ export function Dashboard() {
       rows={upcoming}
       onOpen={openFeedRow}
       onViewAll={() => setView("odds")}
+      fill={wide}
     />
   );
 
@@ -314,6 +320,7 @@ export function Dashboard() {
             watchedKeys={watchedKeys}
             onOpen={openFeedRow}
             onViewAll={() => setView("odds")}
+            fill={wide}
           />
           <MarketWatch cards={placeCards} />
           {!wide && upcomingEl}

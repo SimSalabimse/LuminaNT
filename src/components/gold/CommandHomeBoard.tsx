@@ -44,7 +44,7 @@ function PanelHead({
   onViewAll?: () => void;
 }) {
   return (
-    <div className="flex h-10 shrink-0 items-center justify-between border-b border-[rgba(201,162,39,0.18)] px-3.5">
+    <div className="flex h-[var(--home-panel-head,40px)] shrink-0 items-center justify-between border-b border-[rgba(201,162,39,0.18)] px-3.5">
       <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#E0B83A]">
         {title}
       </span>
@@ -73,20 +73,27 @@ export function LiveOddsFeed({
   watchedKeys,
   onOpen,
   onViewAll,
+  fill = true,
 }: {
   rows: OddsMatchRow[];
   staleReason: string | null;
   watchedKeys?: Set<string>;
   onOpen: (line: OddsLine) => void;
   onViewAll?: () => void;
+  fill?: boolean;
 }) {
   return (
-    <GoldCard className="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <GoldCard
+      className={cn(
+        "flex flex-col",
+        fill ? "min-h-0 flex-1 overflow-hidden" : "shrink-0"
+      )}
+    >
       <PanelHead title="Live odds feed" hint="collection" onViewAll={onViewAll} />
       {staleReason ? (
         <p className="px-3 py-2 text-[12px] text-pending">{staleReason}</p>
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div className={fill ? "min-h-0 flex-1 overflow-auto" : undefined}>
           {rows.length === 0 ? (
             <p className="px-3 py-3 text-[12px] text-muted-foreground">
               No collection lines.
@@ -101,7 +108,7 @@ export function LiveOddsFeed({
                   key={row.event_id}
                   type="button"
                   className={cn(
-                    "flex min-h-[56px] w-full items-center gap-2 border-t border-[rgba(201,162,39,0.1)] px-2.5 py-2 text-left hover:bg-gold/[0.04]",
+                    "flex min-h-[var(--home-row-live,56px)] w-full items-center gap-2 border-t border-[rgba(201,162,39,0.1)] px-2.5 py-2 text-left hover:bg-gold/[0.04]",
                     watched && "bg-[rgba(201,162,39,0.06)]"
                   )}
                   onClick={() => onOpen(open)}
@@ -169,7 +176,7 @@ export function MarketWatch({ cards }: { cards: ShortlistCard[] }) {
             return (
               <div
                 key={c.id}
-                className="grid min-h-[40px] grid-cols-[1fr_52px_64px] items-center gap-x-2 border-t border-[rgba(201,162,39,0.1)] px-3 py-1.5 text-[12px]"
+                className="grid min-h-[var(--home-row-watch,40px)] grid-cols-[1fr_52px_64px] items-center gap-x-2 border-t border-[rgba(201,162,39,0.1)] px-3 py-1.5 text-[12px]"
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <TeamMark
@@ -218,15 +225,22 @@ export function UpcomingMatches({
   rows,
   onOpen,
   onViewAll,
+  fill = true,
 }: {
   rows: OddsMatchRow[];
   onOpen: (line: OddsLine) => void;
   onViewAll?: () => void;
+  fill?: boolean;
 }) {
   return (
-    <GoldCard className="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <GoldCard
+      className={cn(
+        "flex flex-col",
+        fill ? "min-h-0 flex-1 overflow-hidden" : "shrink-0"
+      )}
+    >
       <PanelHead title="Upcoming matches" hint="collection" onViewAll={onViewAll} />
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className={fill ? "min-h-0 flex-1 overflow-auto" : undefined}>
         {rows.length === 0 ? (
           <p className="px-3 py-3 text-[12px] text-muted-foreground">
             No upcoming kickoffs on this-run collection.
@@ -242,7 +256,7 @@ export function UpcomingMatches({
               <button
                 key={row.event_id}
                 type="button"
-                className="flex min-h-[64px] w-full items-center gap-2.5 border-t border-[rgba(201,162,39,0.1)] px-2.5 py-2.5 text-left hover:bg-gold/[0.04]"
+                className="flex min-h-[var(--home-row-upcoming,64px)] w-full items-center gap-2.5 border-t border-[rgba(201,162,39,0.1)] px-2.5 py-2.5 text-left hover:bg-gold/[0.04]"
                 onClick={() => onOpen(open)}
               >
                 <TeamMark

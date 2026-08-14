@@ -37,7 +37,6 @@ export function clampOrb(
   return Math.min(max, Math.max(min, slotH - reserve));
 }
 
-/** Outfit equity px. L12 sizes only — no 340 breakpoint. */
 export function orbEquityPx(size: number): number {
   if (size >= 500) return 48;
   if (size >= 420) return 44;

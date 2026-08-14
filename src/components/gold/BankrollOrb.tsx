@@ -79,7 +79,7 @@ export function BankrollOrb({
         }}
       />
       <div className="absolute inset-0 flex flex-col items-center justify-center px-8 text-center">
-        <div className="text-[13px] font-semibold uppercase tracking-[0.28em] text-[#F5D76A]">
+        <div className="text-[13px] font-semibold uppercase tracking-[0.24em] text-[#F5D76A]">
           Bankroll
         </div>
         <div
