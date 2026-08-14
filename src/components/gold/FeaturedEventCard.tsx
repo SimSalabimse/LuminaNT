@@ -262,19 +262,19 @@ export function FeaturedEventCard({
             <div className="min-w-0 max-h-12 overflow-hidden text-center min-[1440px]:max-h-14">
               <div
                 className={cn(
-                  "line-clamp-1 font-semibold leading-tight tracking-tight text-match-ink",
+                  "line-clamp-1 font-semibold leading-none tracking-tight text-match-ink",
                   nameCls
                 )}
                 data-match-title
               >
                 {event.home}
               </div>
-              <div className="my-0.5 text-[11px] font-semibold uppercase tracking-[0.28em] text-[#C9A227]">
+              <div className="text-[11px] font-semibold uppercase leading-none tracking-[0.28em] text-[#C9A227]">
                 vs
               </div>
               <div
                 className={cn(
-                  "line-clamp-1 font-semibold leading-tight tracking-tight text-match-ink",
+                  "line-clamp-1 font-semibold leading-none tracking-tight text-match-ink",
                   nameCls
                 )}
                 data-match-title
