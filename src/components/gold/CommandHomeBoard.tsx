@@ -1,4 +1,5 @@
 import { GoldCard } from "@/components/gold/GoldCard";
+import { GoldStatusRing } from "@/components/gold/GoldStatusRing";
 import { TeamMark } from "@/components/gold/TeamMark";
 import { InertOneXTwo } from "@/components/gold/FeaturedEventCard";
 import { OsloKoChip } from "@/components/gold/OsloKoChip";
@@ -316,19 +317,7 @@ export function SystemStatus({
         System status
       </div>
       <div className="mt-2 flex min-h-0 flex-1 items-center gap-3">
-        <div
-          className={cn(
-            "flex h-[76px] w-[76px] shrink-0 flex-col items-center justify-center rounded-full border-[3px]",
-            canBet
-              ? "border-[#C9A227] text-[#E0B83A]"
-              : "border-loss/60 text-loss"
-          )}
-        >
-          <span className="text-[9px] uppercase tracking-[0.16em]">
-            {canBet ? "YES" : "NO"}
-          </span>
-          <span className="text-[11px] font-semibold">{gate}</span>
-        </div>
+        <GoldStatusRing canBet={canBet} gate={gate} />
         <dl className="min-w-0 flex-1 space-y-1 text-[11px]">
           <div className="flex justify-between gap-2">
             <dt className="text-muted-foreground">Can bet</dt>

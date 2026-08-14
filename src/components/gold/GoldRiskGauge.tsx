@@ -1,5 +1,12 @@
 import { Badge } from "@/components/ui/badge";
 import { gateBadgeVariant, type BettingGate } from "@/lib/riskStatus";
+import {
+  GAUGE_R,
+  GAUGE_SIZE,
+  GAUGE_STROKE,
+  goldRiskGaugeArc,
+  riskShare,
+} from "@/lib/goldRiskGauge";
 import { cn, formatNokPlain } from "@/lib/utils";
 
 export type GoldRiskGaugeProps = {
@@ -13,10 +20,6 @@ export type GoldRiskGaugeProps = {
   className?: string;
 };
 
-function usableCap(cap: number | null | undefined): number | null {
-  return cap != null && Number.isFinite(cap) && cap > 0 ? cap : null;
-}
-
 export function GoldRiskGauge({
   openRisk,
   regimeOpenCap,
@@ -25,13 +28,11 @@ export function GoldRiskGauge({
   simVar5,
   className,
 }: GoldRiskGaugeProps) {
-  const cap = usableCap(regimeOpenCap);
-  const share = cap != null ? Math.min(1, Math.max(0, openRisk / cap)) : null;
+  const share = riskShare(openRisk, regimeOpenCap);
   const pct = share != null ? Math.round(share * 100) : null;
   const gateKey = gate ? (String(gate) as BettingGate) : null;
-  const r = 28;
-  const circ = 2 * Math.PI * r;
-  const dash = pct != null ? (pct / 100) * circ : 0;
+  const arc = share != null && share > 0 ? goldRiskGaugeArc(share) : null;
+  const cx = GAUGE_SIZE / 2;
 
   return (
     <div className={cn("flex h-full min-h-0 flex-col", className)}>
@@ -39,29 +40,31 @@ export function GoldRiskGauge({
         Risk exposure
       </div>
       <div className="mt-2 flex min-h-0 flex-1 items-center gap-3">
-        <div className="relative h-[76px] w-[76px] shrink-0">
-          <svg viewBox="0 0 72 72" className="h-full w-full -rotate-90">
+        <div className="relative h-[88px] w-[88px] shrink-0">
+          <svg
+            viewBox={`0 0 ${GAUGE_SIZE} ${GAUGE_SIZE}`}
+            className="h-full w-full"
+          >
             <circle
-              cx="36"
-              cy="36"
-              r={r}
+              cx={cx}
+              cy={cx}
+              r={GAUGE_R}
               fill="none"
-              stroke="rgba(201,162,39,0.16)"
-              strokeWidth="5"
+              stroke="rgba(201,162,39,0.22)"
+              strokeWidth={1.5}
             />
-            <circle
-              cx="36"
-              cy="36"
-              r={r}
-              fill="none"
-              stroke="#C9A227"
-              strokeWidth="5"
-              strokeLinecap="round"
-              strokeDasharray={`${dash} ${circ}`}
-            />
+            {arc ? (
+              <path
+                d={arc.d}
+                fill="none"
+                stroke="#F5D76A"
+                strokeWidth={GAUGE_STROKE}
+                strokeLinecap="round"
+              />
+            ) : null}
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="font-mono text-[15px] font-semibold tabular-nums text-[#E0B83A]">
+            <span className="font-mono text-[18px] font-semibold tabular-nums text-[#E0B83A]">
               {pct == null ? "—" : `${pct}%`}
             </span>
           </div>
