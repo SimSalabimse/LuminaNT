@@ -22,7 +22,7 @@ export function TeamMark({
   kind?: "team" | "league" | "player";
   size?: number;
   sport?: string;
-  /** When Wikipedia misses, show a sport plate instead of initials. */
+  /** League-tile fallback after refuse/miss — never under a team/player crest. */
   fallbackPlate?: boolean;
   className?: string;
 }) {
@@ -45,7 +45,7 @@ export function TeamMark({
   return (
     <div
       className={cn(
-        "relative shrink-0 overflow-hidden bg-[#F3EAD4] p-0.5 ring-1 ring-[rgba(201,162,39,0.42)]",
+        "relative shrink-0 overflow-hidden bg-[#0B0E14] p-0.5 ring-1 ring-[rgba(201,162,39,0.42)]",
         size >= 40 ? "rounded-lg" : "rounded-md",
         className
       )}
@@ -56,7 +56,7 @@ export function TeamMark({
         <img
           src={src}
           alt=""
-          className="h-full w-full object-contain bg-[#F3EAD4]"
+          className="h-full w-full object-contain"
           onError={() => setSrc(null)}
         />
       ) : plate ? (

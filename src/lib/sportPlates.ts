@@ -1,4 +1,4 @@
-/** Local cinematic plates — fallback when Wikipedia has no crest. */
+/** Local cinematic plates — league-tile fallback only, never under a team/player crest. */
 
 export function sportPlate(sport?: string, league?: string): string {
   const s = `${sport || ""} ${league || ""}`.toLowerCase();
