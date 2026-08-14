@@ -32,7 +32,7 @@ export function DestinationTabs() {
 
   return (
     <nav
-      className="flex h-full min-w-0 items-stretch overflow-x-auto"
+      className="flex h-full w-full min-w-0 items-stretch justify-center overflow-x-auto"
       aria-label="Destinations"
     >
       {items.map((item) => (
@@ -41,26 +41,27 @@ export function DestinationTabs() {
           type="button"
           onClick={item.click}
           data-on={item.on ? "" : undefined}
+          aria-current={item.on ? "page" : undefined}
           className={cn(
-            "dest-tab relative flex h-full min-h-9 min-w-[72px] shrink-0 items-center justify-center px-4 text-[15px] font-semibold tracking-[0.08em]",
+            "dest-tab relative flex h-full min-h-9 min-w-[72px] shrink-0 items-stretch justify-center gap-1.5 px-4 text-[15px] font-semibold tracking-[0.08em]",
             item.on
               ? "text-gold-bright"
               : "text-match-ink-muted opacity-[0.82] hover:opacity-100"
           )}
         >
-          <span className="flex items-center gap-1.5">
+          <span className="dest-tab-label relative flex h-full items-center">
             {item.label}
-            {item.key && (
-              <span
-                className={cn(
-                  "hidden font-mono text-[10px] opacity-40 md:inline",
-                  item.on && "opacity-70"
-                )}
-              >
-                {item.key}
-              </span>
-            )}
           </span>
+          {item.key && (
+            <span
+              className={cn(
+                "hidden items-center font-mono text-[10px] opacity-40 xl:inline-flex",
+                item.on && "opacity-70"
+              )}
+            >
+              {item.key}
+            </span>
+          )}
         </button>
       ))}
     </nav>

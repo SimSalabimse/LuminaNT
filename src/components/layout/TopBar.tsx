@@ -75,7 +75,7 @@ function OsloClock() {
   }).format(now);
 
   return (
-    <div className="min-w-[92px] text-right leading-tight" title="Europe/Oslo">
+    <div className="min-w-[92px] shrink-0 text-right leading-tight" title="Europe/Oslo">
       <div className="font-mono text-[13px] font-semibold tabular-nums text-[#E0B83A]">
         {time}{" "}
         <span className="text-[9px] font-medium tracking-[0.12em] text-gold/70">
@@ -142,7 +142,7 @@ export function TopBar() {
 
   return (
     <header className="z-20 shrink-0 overflow-visible border-b border-[rgba(201,162,39,0.22)] bg-[#05070B]/90">
-      <div className="grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2 px-3">
+      <div className="grid h-14 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(max-content,1fr)] items-stretch gap-2 px-3">
         <div className="flex min-w-0 items-center gap-2">
           <div className="hidden sm:flex shrink-0 items-center gap-2">
             <BrandMark />
@@ -180,8 +180,8 @@ export function TopBar() {
 
         <DestinationTabs />
 
-        <div className="flex min-w-0 items-center justify-end gap-2">
-          <div className="hidden rounded-md border border-[rgba(201,162,39,0.35)] bg-[#16120a] px-2.5 py-1 sm:block">
+        <div className="flex w-full items-center justify-end gap-2">
+          <div className="hidden shrink-0 rounded-md border border-[rgba(201,162,39,0.35)] bg-[#16120a] px-2.5 py-1 sm:block">
             <div className="text-[8px] font-semibold uppercase tracking-[0.16em] text-gold/70">
               Balance
             </div>
@@ -196,7 +196,7 @@ export function TopBar() {
             result={status.gate}
             caption={status.betLabel}
             tone="chrome"
-            className="min-h-7 min-w-[88px] px-2.5 text-[12px]"
+            className="min-h-7 min-w-[88px] shrink-0 px-2.5 text-[12px]"
           />
           <OsloClock />
 

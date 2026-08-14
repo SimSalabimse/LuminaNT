@@ -601,7 +601,7 @@
     box-shadow: 0 1px 0 hsl(0 0% 100% / 0.04) inset;
   }
 
-  .dest-tab[data-on]::after {
+  .dest-tab[data-on] .dest-tab-label::after {
     content: "";
     position: absolute;
     bottom: 0;
