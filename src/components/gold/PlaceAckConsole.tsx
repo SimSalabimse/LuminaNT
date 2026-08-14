@@ -16,6 +16,7 @@ export type PlaceAckConsoleProps = {
   refreshing: boolean;
   onPlaceAck: (card: ShortlistCard) => void;
   onAbandon: (card: ShortlistCard) => void;
+  className?: string;
 };
 
 function nearestChip(chips: number[], stake: number): number {
@@ -44,6 +45,7 @@ export function PlaceAckConsole({
   refreshing,
   onPlaceAck,
   onAbandon,
+  className,
 }: PlaceAckConsoleProps) {
   const firstPending = cards.find((c) => isPendingResult(c.result));
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -70,7 +72,7 @@ export function PlaceAckConsole({
 
   return (
     <GoldCard
-      className="flex min-h-0 flex-col overflow-hidden p-3"
+      className={cn("flex min-h-0 flex-col overflow-hidden p-3", className)}
       data-testid="place-ack-console"
       aria-label="Place-ack console"
     >
@@ -94,7 +96,10 @@ export function PlaceAckConsole({
             size={28}
           />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[12px] font-semibold">
+            <div
+              className="truncate text-[12px] font-semibold text-match-ink"
+              data-match-title
+            >
               {selected.match}
             </div>
             <div className="truncate text-[11px] text-muted-foreground">
@@ -167,12 +172,17 @@ export function PlaceAckConsole({
                 <tr
                   key={c.id}
                   className={cn(
-                    "h-[30px] cursor-pointer border-t border-[rgba(201,162,39,0.16)]",
+                    "h-[36px] cursor-pointer border-t border-[rgba(201,162,39,0.16)]",
                     on && "bg-white/[0.03]"
                   )}
                   onClick={() => setSelectedId(c.id)}
                 >
-                  <td className="max-w-[140px] truncate px-1">{c.match}</td>
+                  <td
+                    className="max-w-[140px] truncate px-1 text-match-ink"
+                    data-match-title
+                  >
+                    {c.match}
+                  </td>
                   <td className="px-1 text-right font-mono tabular-nums">
                     {c.odds.toFixed(2)}
                   </td>

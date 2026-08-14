@@ -72,6 +72,8 @@ export default {
           deep: "#05070B",
         },
         ink: "#1A1408",
+        "match-ink": "#E8DCC0",
+        "match-ink-muted": "#C4B89A",
         hairline: {
           DEFAULT: "rgba(201,162,39,0.34)",
           muted: "rgba(201,162,39,0.16)",

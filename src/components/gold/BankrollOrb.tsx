@@ -5,6 +5,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { appliedGoldIntensity } from "@/lib/goldTheme";
+import { orbEquityPx } from "@/lib/homeLayout";
 import { cn, formatNokPlain, formatPct, plColor } from "@/lib/utils";
 import { useAppStore } from "@/stores/app-store";
 
@@ -42,10 +43,9 @@ export function BankrollOrb({
     return () => mq.removeEventListener("change", apply);
   }, [applied]);
 
-  const box =
-    size != null
-      ? { width: size, height: size }
-      : { width: "min(560px, 62vh)", height: "min(560px, 62vh)" };
+  const boxPx = size != null && Number.isFinite(size) ? size : 160;
+  const box = { width: boxPx, height: boxPx };
+  const equityPx = orbEquityPx(boxPx);
 
   const showSim = simEv != null && Number.isFinite(simEv);
   const plPct =
@@ -79,11 +79,16 @@ export function BankrollOrb({
         }}
       />
       <div className="absolute inset-0 flex flex-col items-center justify-center px-8 text-center">
-        <div className="text-[11px] font-semibold uppercase tracking-[0.28em] text-[#F5D76A]">
+        <div className="text-[13px] font-semibold uppercase tracking-[0.28em] text-[#F5D76A]">
           Bankroll
         </div>
-        <div className="gold-display-lg mt-1.5">{formatNokPlain(equity)}</div>
-        <div className="mt-1 text-[10px] uppercase tracking-[0.22em] text-gold/70">
+        <div
+          className="gold-display-lg mt-1.5"
+          style={{ fontSize: equityPx }}
+        >
+          {formatNokPlain(equity)}
+        </div>
+        <div className="mt-1 text-[12px] uppercase tracking-[0.22em] text-gold/70">
           NOK
         </div>
         {todayPl != null && (
@@ -93,7 +98,7 @@ export function BankrollOrb({
             </div>
             <div
               className={cn(
-                "mt-0.5 font-mono text-[15px] font-semibold tabular-nums",
+                "mt-0.5 font-mono text-[17px] font-semibold tabular-nums",
                 plColor(todayPl)
               )}
             >

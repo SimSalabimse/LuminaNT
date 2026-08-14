@@ -44,21 +44,21 @@ function PanelHead({
   onViewAll?: () => void;
 }) {
   return (
-    <div className="flex h-8 shrink-0 items-center justify-between border-b border-[rgba(201,162,39,0.18)] px-3">
-      <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#E0B83A]">
+    <div className="flex h-10 shrink-0 items-center justify-between border-b border-[rgba(201,162,39,0.18)] px-3.5">
+      <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#E0B83A]">
         {title}
       </span>
       {onViewAll ? (
         <button
           type="button"
-          className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground hover:text-[#E0B83A]"
+          className="text-[11px] uppercase tracking-[0.14em] text-[#E0B83A] hover:text-[#F5D76A]"
           onClick={onViewAll}
         >
           View all
         </button>
       ) : (
         hint && (
-          <span className="text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+          <span className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
             {hint}
           </span>
         )
@@ -101,7 +101,7 @@ export function LiveOddsFeed({
                   key={row.event_id}
                   type="button"
                   className={cn(
-                    "flex w-full items-center gap-2 border-t border-[rgba(201,162,39,0.1)] px-2.5 py-2 text-left hover:bg-gold/[0.04]",
+                    "flex min-h-[56px] w-full items-center gap-2 border-t border-[rgba(201,162,39,0.1)] px-2.5 py-2 text-left hover:bg-gold/[0.04]",
                     watched && "bg-[rgba(201,162,39,0.06)]"
                   )}
                   onClick={() => onOpen(open)}
@@ -114,7 +114,7 @@ export function LiveOddsFeed({
                     fallbackPlate
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 text-[9px] uppercase tracking-[0.14em] text-gold/70">
+                    <div className="flex items-center gap-1.5 text-[12px] uppercase tracking-[0.14em] text-match-ink-muted">
                       <span className="truncate">
                         {row.sport}
                         {row.league ? ` · ${row.league}` : ""}
@@ -125,7 +125,10 @@ export function LiveOddsFeed({
                         </span>
                       )}
                     </div>
-                    <div className="truncate text-[12px] font-medium leading-tight">
+                    <div
+                      className="truncate text-[14px] font-semibold leading-tight text-match-ink"
+                      data-match-title
+                    >
                       {row.home && row.away
                         ? `${row.home} vs ${row.away}`
                         : row.match}
@@ -147,7 +150,7 @@ export function LiveOddsFeed({
 
 export function MarketWatch({ cards }: { cards: ShortlistCard[] }) {
   return (
-    <GoldCard className="flex max-h-[240px] shrink-0 flex-col overflow-hidden">
+    <GoldCard className="flex max-h-[240px] shrink-0 flex-col overflow-hidden min-[1440px]:max-h-[280px]">
       <PanelHead title="Market watch" hint="considered" />
       <div className="grid grid-cols-[1fr_52px_64px] gap-x-2 border-b border-[rgba(201,162,39,0.12)] px-3 py-1 text-[9px] uppercase tracking-wider text-muted-foreground">
         <span>Market</span>
@@ -166,7 +169,7 @@ export function MarketWatch({ cards }: { cards: ShortlistCard[] }) {
             return (
               <div
                 key={c.id}
-                className="grid grid-cols-[1fr_52px_64px] items-center gap-x-2 border-t border-[rgba(201,162,39,0.1)] px-3 py-1.5 text-[12px]"
+                className="grid min-h-[40px] grid-cols-[1fr_52px_64px] items-center gap-x-2 border-t border-[rgba(201,162,39,0.1)] px-3 py-1.5 text-[12px]"
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <TeamMark
@@ -176,10 +179,13 @@ export function MarketWatch({ cards }: { cards: ShortlistCard[] }) {
                     size={22}
                   />
                   <div className="min-w-0">
-                    <div className="truncate font-medium">
+                    <div
+                      className="truncate font-medium text-match-ink"
+                      data-match-title
+                    >
                       {c.selection || c.match}
                     </div>
-                    <div className="truncate text-[10px] text-muted-foreground">
+                    <div className="truncate text-[12px] text-match-ink-muted">
                       {c.match}
                     </div>
                   </div>
@@ -236,7 +242,7 @@ export function UpcomingMatches({
               <button
                 key={row.event_id}
                 type="button"
-                className="flex w-full items-center gap-2.5 border-t border-[rgba(201,162,39,0.1)] px-2.5 py-2.5 text-left hover:bg-gold/[0.04]"
+                className="flex min-h-[64px] w-full items-center gap-2.5 border-t border-[rgba(201,162,39,0.1)] px-2.5 py-2.5 text-left hover:bg-gold/[0.04]"
                 onClick={() => onOpen(open)}
               >
                 <TeamMark
@@ -248,7 +254,7 @@ export function UpcomingMatches({
                   className="rounded-lg"
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[9px] font-semibold uppercase tracking-[0.16em] text-gold/70">
+                  <div className="text-[12px] font-semibold uppercase tracking-[0.16em] text-match-ink-muted">
                     {row.sport}
                     {row.league ? ` · ${row.league}` : ""}
                   </div>
@@ -261,7 +267,10 @@ export function UpcomingMatches({
                         size={18}
                       />
                     ) : null}
-                    <span className="min-w-0 truncate text-[13px] font-semibold leading-tight">
+                    <span
+                      className="min-w-0 truncate text-[15px] font-semibold leading-tight text-match-ink"
+                      data-match-title
+                    >
                       {row.home && row.away
                         ? `${row.home} vs ${row.away}`
                         : row.match}

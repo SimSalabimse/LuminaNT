@@ -42,6 +42,9 @@ export const palette = {
   goldHot: "#F5D76A",
   /** Text on gold fill */
   ink: "#1A1408",
+  /** Match titles — never #FFFFFF / #F7F5F3 */
+  matchInk: "#E8DCC0",
+  matchInkMuted: "#C4B89A",
 } as const;
 
 /** Gold-led categorical series (deep gold family + cool secondary) */

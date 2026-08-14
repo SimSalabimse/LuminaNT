@@ -202,9 +202,10 @@ export function FeaturedEventCard({
             <div className="min-w-0 text-center">
               <div
                 className={cn(
-                  "font-semibold leading-tight tracking-tight",
-                  compact ? "text-[14px]" : "text-[20px]"
+                  "font-semibold leading-tight tracking-tight text-match-ink",
+                  compact ? "text-[15px]" : "text-[20px]"
                 )}
+                data-match-title
               >
                 {event.home}
               </div>
@@ -213,9 +214,10 @@ export function FeaturedEventCard({
               </div>
               <div
                 className={cn(
-                  "font-semibold leading-tight tracking-tight",
-                  compact ? "text-[14px]" : "text-[20px]"
+                  "font-semibold leading-tight tracking-tight text-match-ink",
+                  compact ? "text-[15px]" : "text-[20px]"
                 )}
+                data-match-title
               >
                 {event.away}
               </div>
@@ -228,7 +230,10 @@ export function FeaturedEventCard({
             />
           </div>
         ) : (
-          <div className="relative text-center text-[18px] font-semibold leading-tight tracking-tight">
+          <div
+            className="relative text-center text-[22px] font-semibold leading-tight tracking-tight text-match-ink"
+            data-match-title
+          >
             {event.match}
           </div>
         )}

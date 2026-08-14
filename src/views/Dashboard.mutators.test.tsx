@@ -230,12 +230,15 @@ describe("Dashboard Home mutators", () => {
       expect(src).not.toMatch(/append_pending/);
       expect(src).not.toMatch(/\brecommend\b/);
     }
+    const dash = readFileSync(resolve(here, "Dashboard.tsx"), "utf8");
+    expect(dash).not.toMatch(/simEv/);
 
     seed();
     const { container } = renderHome();
     const html = container.innerHTML.toLowerCase();
     expect(html).not.toContain("append_pending");
     expect(html).not.toMatch(/\brecommend\b/);
+    expect(html).not.toContain("sim ev");
     expect(html).not.toContain("confirm stake");
     expect(screen.queryByText(/confirm stake/i)).toBeNull();
     expect(screen.queryByText(/deposit/i)).toBeNull();

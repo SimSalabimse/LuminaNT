@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useDataStore } from "@/stores/data-store";
 import { useAppStore } from "@/stores/app-store";
 import { isOpenRisk } from "@/lib/utils";
@@ -33,12 +33,27 @@ import {
   hasUsableSim,
   normalizePortfolioSim,
 } from "@/lib/portfolioSim";
+import { clampOrb, orbRange } from "@/lib/homeLayout";
 import { BankrollOrb } from "@/components/gold/BankrollOrb";
 import { GoldCard } from "@/components/gold/GoldCard";
 import { GoldRiskGauge } from "@/components/gold/GoldRiskGauge";
 import { FeaturedEventCard } from "@/components/gold/FeaturedEventCard";
 import { PlaceAckConsole } from "@/components/gold/PlaceAckConsole";
 import type { OddsLine } from "@/types";
+
+function useMinWidth(minPx: number) {
+  const [ok, setOk] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= minPx : true
+  );
+  useEffect(() => {
+    const mq = window.matchMedia(`(min-width: ${minPx}px)`);
+    const apply = () => setOk(mq.matches);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, [minPx]);
+  return ok;
+}
 
 export function Dashboard() {
   const snapshot = useDataStore((s) => s.snapshot);
@@ -52,6 +67,11 @@ export function Dashboard() {
   const setView = useAppStore((s) => s.setView);
   const setSelectedOddsLineId = useDataStore((s) => s.setSelectedOddsLineId);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const wide = useMinWidth(1440);
+  const centerRef = useRef<HTMLElement>(null);
+  const featuredElRef = useRef<HTMLDivElement>(null);
+  const [slotH, setSlotH] = useState(0);
+  const [featuredLaidOutH, setFeaturedLaidOutH] = useState(0);
 
   const status = useMemo(
     () => deriveRiskStatus(snapshot?.risk, snapshot?.bankroll, snapshot?.phase),
@@ -136,10 +156,6 @@ export function Dashboard() {
     [snapshot?.simulator]
   );
   const simUsable = hasUsableSim(sim);
-  const simEv =
-    simUsable && Number.isFinite(sim?.model?.portfolio_ev_on_stake)
-      ? (sim!.model!.portfolio_ev_on_stake as number)
-      : null;
   const simVar5 =
     simUsable && Number.isFinite(sim?.sim?.var_5pct)
       ? (sim!.sim!.var_5pct as number)
@@ -147,6 +163,31 @@ export function Dashboard() {
 
   const placeIds = placeCards.map((c) => c.betId).filter(Boolean) as string[];
   const staleIds = stalePlaceIds(placeIds, allBets);
+
+  const showFeatured = Boolean(featured && placeCards.length === 0);
+  const range = orbRange(wide, showFeatured);
+  const featuredH =
+    featuredLaidOutH > 0 ? featuredLaidOutH : range.featuredMin;
+  const reserve = 8 + 28 + (showFeatured ? 8 + featuredH : 0);
+  const orbSize = clampOrb(slotH, reserve, range.min, range.max);
+
+  useEffect(() => {
+    const el = centerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      setSlotH(el.offsetHeight);
+      const feat = featuredElRef.current;
+      setFeaturedLaidOutH(
+        feat && feat.offsetHeight > 0 ? feat.offsetHeight : 0
+      );
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    const feat = featuredElRef.current;
+    if (feat) ro.observe(feat);
+    return () => ro.disconnect();
+  }, [showFeatured]);
 
   if (!snapshot) return null;
 
@@ -240,10 +281,33 @@ export function Dashboard() {
       ? `${(metrics.winRate * 100).toFixed(0)}% · ${metrics.settledCount}`
       : "n=0";
 
+  const consoleEl =
+    placeCards.length > 0 ? (
+      <PlaceAckConsole
+        cards={placeCards}
+        staleIds={staleIds}
+        unit={status.unit || 10}
+        busyId={busyId}
+        mutatorsOff={mutatorsOff}
+        refreshing={refreshing}
+        onPlaceAck={onPlaceAck}
+        onAbandon={onAbandon}
+        className="max-h-[200px] min-[1440px]:max-h-[320px]"
+      />
+    ) : null;
+
+  const upcomingEl = (
+    <UpcomingMatches
+      rows={upcoming}
+      onOpen={openFeedRow}
+      onViewAll={() => setView("odds")}
+    />
+  );
+
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2 bg-transparent max-[1279px]:overflow-y-auto">
+    <div className="home-density flex h-full min-h-0 flex-col gap-2 bg-transparent max-[1279px]:overflow-y-auto">
       <div className="flex min-h-0 flex-1 gap-2 max-[1279px]:flex-none max-[1279px]:flex-col min-[1280px]:overflow-hidden">
-        <aside className="flex min-h-0 w-full shrink-0 flex-col gap-2 max-[1279px]:order-2 min-[1280px]:w-[340px] min-[1280px]:overflow-hidden">
+        <aside className="flex min-h-0 w-full shrink-0 flex-col gap-2 max-[1279px]:order-2 min-[1280px]:max-[1439px]:w-[420px] min-[1280px]:max-[1439px]:overflow-y-auto min-[1440px]:w-[380px] min-[1440px]:overflow-hidden">
           <LiveOddsFeed
             rows={feedRows}
             staleReason={staleReason}
@@ -252,26 +316,31 @@ export function Dashboard() {
             onViewAll={() => setView("odds")}
           />
           <MarketWatch cards={placeCards} />
+          {!wide && upcomingEl}
         </aside>
 
-        <section className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-2 max-[1279px]:order-1">
+        <section
+          ref={centerRef}
+          className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-start gap-2 max-[1279px]:order-1"
+        >
           <BankrollOrb
             equity={status.equity}
             todayPl={status.todayPl}
-            simEv={simEv}
+            size={orbSize}
           />
           {showStreak && (
-            <div className="rounded-full border border-[rgba(201,162,39,0.28)] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#C9A227]">
+            <div className="flex h-7 items-center rounded-full border border-[rgba(201,162,39,0.28)] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#C9A227]">
               {streak.count}
               {streak.type}
             </div>
           )}
           {featured && (
             <div
+              ref={featuredElRef}
               className={
                 placeCards.length > 0
                   ? "sr-only"
-                  : "w-full max-w-[440px]"
+                  : "w-full max-w-[440px] max-h-[260px] overflow-hidden min-[1440px]:max-h-[280px]"
               }
             >
               <FeaturedEventCard
@@ -287,30 +356,18 @@ export function Dashboard() {
               />
             </div>
           )}
+          {!wide && consoleEl}
         </section>
 
-        <aside className="flex min-h-0 w-full shrink-0 flex-col gap-2 overflow-hidden max-[1279px]:order-3 min-[1280px]:w-[380px]">
-          <UpcomingMatches
-            rows={upcoming}
-            onOpen={openFeedRow}
-            onViewAll={() => setView("odds")}
-          />
-          {placeCards.length > 0 && (
-            <PlaceAckConsole
-              cards={placeCards}
-              staleIds={staleIds}
-              unit={status.unit || 10}
-              busyId={busyId}
-              mutatorsOff={mutatorsOff}
-              refreshing={refreshing}
-              onPlaceAck={onPlaceAck}
-              onAbandon={onAbandon}
-            />
-          )}
-        </aside>
+        {wide && (
+          <aside className="flex min-h-0 w-full shrink-0 flex-col gap-2 overflow-hidden min-[1440px]:w-[400px]">
+            {upcomingEl}
+            {consoleEl}
+          </aside>
+        )}
       </div>
 
-      <div className="grid shrink-0 grid-cols-1 gap-2 min-[1280px]:h-[148px] min-[1280px]:grid-cols-[240px_1fr_240px]">
+      <div className="grid min-h-[156px] shrink-0 grid-cols-1 gap-2 min-[1280px]:h-[160px] min-[1280px]:grid-cols-[240px_1fr_240px] min-[1440px]:h-[168px] min-[1440px]:grid-cols-[280px_1fr_280px]">
         <SystemStatus
           canBet={status.canBet}
           betLabel={status.betLabel}

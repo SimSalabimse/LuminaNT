@@ -53,6 +53,8 @@
     --gold-hot: #f5d76a;
     --gold-intensity: 0.75;
     --ink: #1a1408;
+    --match-ink: #e8dcc0;
+    --match-ink-muted: #c4b89a;
   }
 
   * {
@@ -505,6 +507,24 @@
 
   .text-violet {
     color: hsl(var(--violet));
+  }
+
+  .text-match-ink {
+    color: var(--match-ink);
+  }
+  .text-match-ink-muted {
+    color: var(--match-ink-muted);
+  }
+
+  /* Home dest density — do not retoken Book / Odds / Review / Settings */
+  .home-density {
+    --home-row-live: 56px;
+    --home-row-upcoming: 64px;
+    --home-row-watch: 40px;
+    --home-panel-head: 40px;
+  }
+  .home-density [data-match-title] {
+    color: var(--match-ink);
   }
 
   .glow-dot {
