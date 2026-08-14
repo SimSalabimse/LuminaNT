@@ -248,6 +248,26 @@ describe("resolveEntityArt cascade", () => {
     expect(store.get("luminant.teamArt.v3")).toBeUndefined();
   });
 
+  it("keeps the in-session cache when localStorage setItem always throws", async () => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("SecurityError");
+      },
+    });
+    const seen: string[] = [];
+    vi.stubGlobal("fetch", async () => {
+      seen.push("q");
+      return { ok: true, json: async () => ({ query: { pages: {} } }) };
+    });
+    const name = "Quota Club";
+    await resolveEntityArt(name, "team", "Football");
+    const afterFirst = seen.length;
+    expect(afterFirst).toBeGreaterThan(0);
+    await resolveEntityArt(name, "team", "Football");
+    expect(seen.length).toBe(afterFirst);
+  });
+
   it("persists a miss only after a clean empty cascade", async () => {
     stubLs();
     vi.stubGlobal("fetch", async () => ({

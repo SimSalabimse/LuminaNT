@@ -138,22 +138,18 @@ function loadLs(): void {
   }
 }
 
-function evictOldest(): boolean {
-  const first = memory.keys().next().value;
-  if (first === undefined) return false;
-  memory.delete(first);
-  return true;
-}
-
 function saveLs(): void {
+  const persist = new Map(memory);
   for (;;) {
     try {
       const obj: Record<string, CacheVal> = {};
-      for (const [k, v] of memory.entries()) obj[k] = v;
+      for (const [k, v] of persist.entries()) obj[k] = v;
       localStorage.setItem(LS_KEY, JSON.stringify(obj));
       return;
     } catch {
-      if (!evictOldest()) return;
+      const first = persist.keys().next().value;
+      if (first === undefined) return;
+      persist.delete(first);
     }
   }
 }
