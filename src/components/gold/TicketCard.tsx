@@ -17,7 +17,7 @@ export function ticketCardHeight(insight?: string | null): number {
   return insight ? TICKET_CARD_INSIGHT_H : TICKET_CARD_H;
 }
 
-function firstNotesSentence(notes: string): string | null {
+export function firstNotesSentence(notes: string): string | null {
   const raw = scrubDebugText(String(notes || "")).trim();
   if (!raw) return null;
   const m = raw.match(/^[^.!?\n]+[.!?]?/);

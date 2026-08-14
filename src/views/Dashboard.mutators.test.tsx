@@ -224,6 +224,7 @@ describe("Dashboard Home mutators", () => {
       resolve(here, "Dashboard.tsx"),
       resolve(here, "../components/gold/FeaturedEventCard.tsx"),
       resolve(here, "../components/gold/PlaceAckConsole.tsx"),
+      resolve(here, "../components/gold/TicketReasoningCard.tsx"),
     ];
     for (const file of files) {
       const src = readFileSync(file, "utf8");
@@ -232,6 +233,8 @@ describe("Dashboard Home mutators", () => {
     }
     const dash = readFileSync(resolve(here, "Dashboard.tsx"), "utf8");
     expect(dash).not.toMatch(/simEv/);
+    expect(dash).not.toMatch(/buildDeskInsights/);
+    expect(dash).not.toMatch(/DeskInsightStrip/);
 
     seed();
     const { container } = renderHome();
@@ -277,6 +280,30 @@ describe("Dashboard Home mutators", () => {
       expect(args[0] === "place-ack" || args[0] === "abandon").toBe(true);
       expect(args.join(" ")).not.toMatch(/append_pending|recommend/);
     }
+  });
+
+  it("WHY THESE empty copy has no recommend and omits the count", () => {
+    seed({ placeThese: "# PLACE_THESE\n\nNO BETS\n", bets: [], lines: [] });
+    renderHome();
+    expect(screen.getByText(/why these/i)).toBeTruthy();
+    expect(
+      screen.getByText(
+        "No PLACE_THESE, Pending, or today's Confirmed tickets on this snapshot."
+      ).textContent
+    ).not.toMatch(/\brecommend/i);
+    expect(screen.queryByTestId("ticket-reasoning-count")).toBeNull();
+    expect(screen.queryByText("1 of 1")).toBeNull();
+    expect(screen.queryByText(/desk-run insights/i)).toBeNull();
+  });
+
+  it("WHY THESE header is n of 4", () => {
+    seed();
+    renderHome();
+    expect(screen.getByTestId("ticket-reasoning-count").textContent).toBe(
+      "1 of 4"
+    );
+    expect(screen.queryByText("1 of 1")).toBeNull();
+    expect(screen.queryByText("3 of 4")).toBeNull();
   });
 
   it("does not render the console when PLACE_THESE is empty", () => {

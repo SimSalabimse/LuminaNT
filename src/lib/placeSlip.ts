@@ -1,7 +1,23 @@
 /**
  * PLACE_THESE vs open-book join — display only, no invented remaining-risk.
  */
+import type { ShortlistCard } from "@/lib/capital";
 import type { Bet } from "@/types";
+
+/** Same join Dashboard / featuredEvent already used: betId, else lowercase match+selection. */
+export function resolveLedger(
+  card: ShortlistCard,
+  bets: Bet[]
+): Bet | undefined {
+  return (
+    (card.betId && bets.find((b) => b.bet_id === card.betId)) ||
+    bets.find(
+      (b) =>
+        (b.match || "").toLowerCase() === card.match.toLowerCase() &&
+        (b.selection || "").toLowerCase() === card.selection.toLowerCase()
+    )
+  );
+}
 
 export function isPendingResult(result: string | null | undefined): boolean {
   const r = String(result || "").toLowerCase().replace(/\s|_/g, "");

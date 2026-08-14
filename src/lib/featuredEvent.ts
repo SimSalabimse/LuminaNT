@@ -3,7 +3,7 @@
  */
 import type { ShortlistCard } from "@/lib/capital";
 import { extract1x2, PRIMARY_MARKET_RE } from "@/lib/odds";
-import { isPendingResult } from "@/lib/placeSlip";
+import { isPendingResult, resolveLedger } from "@/lib/placeSlip";
 import { isOpenRisk } from "@/lib/utils";
 import type { Bet, OddsLine } from "@/types";
 
@@ -40,18 +40,6 @@ export function canAbandonFeatured(ev: FeaturedEvent, bets: Bet[]): boolean {
   if (!ev.betId) return false;
   const book = bets.find((b) => String(b.bet_id) === String(ev.betId));
   return !!book && isOpenRisk(book.result);
-}
-
-/** Same ledger join as Dashboard.tsx: betId, else lowercase match+selection. */
-function resolveLedger(card: ShortlistCard, bets: Bet[]): Bet | undefined {
-  return (
-    (card.betId && bets.find((b) => b.bet_id === card.betId)) ||
-    bets.find(
-      (b) =>
-        (b.match || "").toLowerCase() === card.match.toLowerCase() &&
-        (b.selection || "").toLowerCase() === card.selection.toLowerCase()
-    )
-  );
 }
 
 /** trim, lower, collapse spaces, en-dash/hyphen → vs */

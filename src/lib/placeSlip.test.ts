@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Bet } from "@/types";
-import { allPlaceRowsAcked, kickoffLabel, stalePlaceIds } from "./placeSlip";
+import type { ShortlistCard } from "@/lib/capital";
+import {
+  allPlaceRowsAcked,
+  kickoffLabel,
+  resolveLedger,
+  stalePlaceIds,
+} from "./placeSlip";
 
 function bet(id: string, result: string): Bet {
   return {
@@ -68,6 +74,45 @@ describe("allPlaceRowsAcked", () => {
         [bet("a", "Pending")]
       )
     ).toBe(false);
+  });
+});
+
+describe("resolveLedger", () => {
+  it("joins betId first, else case-insensitive match+selection", () => {
+    const byId = bet("b1", "Pending");
+    const bySel = {
+      ...bet("b2", "Pending"),
+      match: "Viking vs Sandefjord",
+      selection: "Viking",
+    };
+    const other = {
+      ...bet("b9", "Pending"),
+      match: "Other vs X",
+      selection: "Other",
+    };
+    const card = {
+      id: "c1",
+      match: "viking vs sandefjord",
+      selection: "VIKING",
+      odds: 1.28,
+      stake: 10,
+      ev: null,
+      grade: "",
+      band: "",
+      pModel: null,
+      sizeMode: null,
+      unit: null,
+      rules: null,
+      betId: "b1",
+      result: null,
+      status: "open",
+      statusReason: "",
+      notes: "",
+    } as ShortlistCard;
+    expect(resolveLedger(card, [other, bySel, byId])?.bet_id).toBe("b1");
+    expect(
+      resolveLedger({ ...card, betId: null }, [other, bySel])?.bet_id
+    ).toBe("b2");
   });
 });
 

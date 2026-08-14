@@ -7,7 +7,7 @@ import {
   parsePlaceTheseMd,
   type ShortlistCard,
 } from "@/lib/capital";
-import { isPendingResult, stalePlaceIds } from "@/lib/placeSlip";
+import { isPendingResult, resolveLedger, stalePlaceIds } from "@/lib/placeSlip";
 import { deriveRiskStatus } from "@/lib/riskStatus";
 import { computeMetrics } from "@/lib/analytics";
 import {
@@ -16,14 +16,14 @@ import {
   matchKey,
   upcomingMatchRows,
 } from "@/lib/odds";
-import { buildDeskInsights } from "@/lib/deskInsights";
 import {
-  DeskInsightStrip,
   LiveOddsFeed,
   MarketWatch,
   SystemStatus,
   UpcomingMatches,
 } from "@/components/gold/CommandHomeBoard";
+import { TicketReasoningCard } from "@/components/gold/TicketReasoningCard";
+import { buildTicketReasoning } from "@/lib/ticketReasoning";
 import {
   canAbandonFeatured,
   canAckFeatured,
@@ -84,13 +84,7 @@ export function Dashboard() {
   const placeCards = useMemo(() => {
     const parsed = parsePlaceTheseMd(snapshot?.place_these || "");
     return parsed.map((c) => {
-      const bet =
-        (c.betId && allBets.find((b) => b.bet_id === c.betId)) ||
-        allBets.find(
-          (b) =>
-            (b.match || "").toLowerCase() === c.match.toLowerCase() &&
-            (b.selection || "").toLowerCase() === c.selection.toLowerCase()
-        );
+      const bet = resolveLedger(c, allBets);
       if (!bet) return c;
       return {
         ...c,
@@ -146,9 +140,14 @@ export function Dashboard() {
     [odds.lines]
   );
 
-  const insights = useMemo(
-    () => buildDeskInsights(snapshot, placeCards),
-    [snapshot, placeCards]
+  const reasoning = useMemo(
+    () =>
+      buildTicketReasoning(
+        placeCards,
+        allBets,
+        snapshot?.reasoning_chains
+      ),
+    [placeCards, allBets, snapshot?.reasoning_chains]
   );
 
   const sim = useMemo(
@@ -382,7 +381,7 @@ export function Dashboard() {
           hitLabel={hitLabel}
           host={String(snapshot.host_kind || "unknown")}
         />
-        <DeskInsightStrip items={insights} />
+        <TicketReasoningCard items={reasoning} />
         <GoldCard className="min-h-0 overflow-auto p-3">
           <GoldRiskGauge
             openRisk={status.openRisk}

@@ -5,6 +5,42 @@
  * Common shapes: cat=HUB, explore=zero|thin, structure=, EV=, p_model=
  */
 
+/**
+ * Parse `EV=0.04` or `EV=+4%`. Absolute value > 1 is treated as percent (/100).
+ * Null when the token is missing or not numeric.
+ */
+export function parseEvFromNotes(
+  notes: string | null | undefined
+): number | null {
+  const s = notes || "";
+  if (!s) return null;
+  const m = s.match(/\bEV\s*=\s*([+-]?\d+(?:\.\d+)?)\s*%?/i);
+  if (!m) return null;
+  let n = Number(m[1]);
+  if (!Number.isFinite(n)) return null;
+  if (Math.abs(n) > 1) n = n / 100;
+  return n;
+}
+
+/**
+ * Research `sources=` pipe or comma URLs. Does not read `result_sources=`.
+ * Empty when the token is absent or has no http(s) URLs.
+ */
+export function parseSources(notes: string | null | undefined): string[] {
+  const s = notes || "";
+  if (!s) return [];
+  const m = s.match(/\bsources\s*=\s*([^\n\r]+)/i);
+  if (!m) return [];
+  let raw = m[1].trim();
+  const semi = raw.indexOf(";");
+  if (semi >= 0) raw = raw.slice(0, semi).trim();
+  if (!raw || raw === "-" || raw === "—") return [];
+  return raw
+    .split(/[|,]/)
+    .map((u) => u.trim().replace(/[)>\]`]+$/g, ""))
+    .filter((u) => u.length > 0 && /^https?:\/\//i.test(u));
+}
+
 /** Category / market-family token from notes (`cat=HUB`, `cat=TOTALS`, …). */
 export function parseCat(notes: string | null | undefined): string | null {
   const s = (notes || "").trim();

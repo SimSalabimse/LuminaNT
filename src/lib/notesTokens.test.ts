@@ -3,10 +3,12 @@ import {
   hasExploreFlag,
   mayUpdateEdgesFromLearn,
   parseCat,
+  parseEvFromNotes,
   parseExplore,
   parseLearn,
   parseNoWebResult,
   parseResultSources,
+  parseSources,
 } from "./notesTokens";
 
 describe("parseCat", () => {
@@ -24,6 +26,40 @@ describe("parseCat", () => {
     expect(parseCat("")).toBeNull();
     expect(parseCat("EV=0.03 explore=zero")).toBeNull();
     expect(parseCat("cat= ")).toBeNull();
+  });
+});
+
+describe("parseEvFromNotes", () => {
+  it("reads fraction and percent forms", () => {
+    expect(parseEvFromNotes("cat=HUB EV=0.04")).toBe(0.04);
+    expect(parseEvFromNotes("EV=+4%")).toBe(0.04);
+    expect(parseEvFromNotes("ev=-2.5")).toBe(-0.025);
+  });
+
+  it("returns null when missing", () => {
+    expect(parseEvFromNotes("")).toBeNull();
+    expect(parseEvFromNotes("cat=HUB")).toBeNull();
+  });
+});
+
+describe("parseSources", () => {
+  it("reads research sources pipe or comma URLs", () => {
+    expect(
+      parseSources(
+        "sources=https://a.example/m1|https://b.example/m2; cat=HUB"
+      )
+    ).toEqual(["https://a.example/m1", "https://b.example/m2"]);
+    expect(
+      parseSources("sources=https://a.example/m1,https://b.example/m2")
+    ).toEqual(["https://a.example/m1", "https://b.example/m2"]);
+  });
+
+  it("ignores result_sources and non-URLs", () => {
+    expect(
+      parseSources("result_sources=https://settle.example/m; learn=monitor")
+    ).toEqual([]);
+    expect(parseSources("sources=x")).toEqual([]);
+    expect(parseSources("")).toEqual([]);
   });
 });
 
