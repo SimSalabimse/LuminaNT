@@ -588,10 +588,16 @@ describe("Home feed mark + KO law", () => {
     join(here, "../components/gold/FeaturedEventCard.tsx"),
     "utf8"
   );
+  const chip = readFileSync(
+    join(here, "../components/gold/OsloKoChip.tsx"),
+    "utf8"
+  );
 
   it("deletes the 58px KO chip and uses OsloKoChip", () => {
     expect(board).not.toMatch(/w-\[58px\]/);
     expect(board).toContain("OsloKoChip");
+    expect(board).toContain("row.kickoff_iso || row.kickoff");
+    expect(chip).toContain("min-w-[96px]");
   });
 
   it("does not construct fallbackPlate for team/player names", () => {

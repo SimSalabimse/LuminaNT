@@ -131,7 +131,7 @@ export function LiveOddsFeed({
                     </div>
                   </div>
                   <InertOneXTwo oneXTwo={x12} fallback={row.primary} />
-                  <OsloKoChip kickoffIso={row.kickoff_iso} />
+                  <OsloKoChip kickoffIso={row.kickoff_iso || row.kickoff} />
                 </button>
               );
             })
@@ -285,7 +285,7 @@ export function UpcomingMatches({
                   </div>
                 </div>
                 <InertOneXTwo oneXTwo={x12} fallback={row.primary} compact />
-                <OsloKoChip kickoffIso={row.kickoff_iso} />
+                <OsloKoChip kickoffIso={row.kickoff_iso || row.kickoff} />
               </button>
             );
           })
