@@ -1,15 +1,17 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   composeCrestRgba,
   isRefusedWikiThumb,
   isRefusedWikiTitle,
   parseWikiHits,
+  resolveEntityArt,
   teamArtCacheKey,
   thumbnailFromWiki,
   wikiApiUrl,
+  wikiCandidates,
   wikiSearchQuery,
 } from "./teamArt";
 
@@ -34,6 +36,35 @@ describe("wikiSearchQuery", () => {
     expect(wikiSearchQuery("team", "Some Unknown United")).toBe(
       "Some Unknown United football"
     );
+  });
+});
+
+describe("wikiCandidates", () => {
+  it("adds F.C. / FK / raw when the primary ends with football", () => {
+    expect(wikiCandidates("team", "Some Unknown United")).toEqual([
+      "Some Unknown United football",
+      "Some Unknown United F.C.",
+      "Some Unknown United FK",
+      "Some Unknown United",
+    ]);
+  });
+
+  it("does not grow extras for aliased clubs", () => {
+    expect(wikiCandidates("team", "Viking")).toEqual(["Viking FK"]);
+  });
+
+  it("adds a tennis suffix for players", () => {
+    expect(wikiCandidates("player", "Ruud", "Tennis")).toEqual([
+      "Ruud",
+      "Ruud tennis",
+    ]);
+  });
+
+  it("adds a UFC suffix for combat players", () => {
+    expect(wikiCandidates("player", "Adesanya", "UFC")).toEqual([
+      "Adesanya",
+      "Adesanya UFC",
+    ]);
   });
 });
 
@@ -177,5 +208,57 @@ describe("composeCrest", () => {
     const data = new Uint8ClampedArray(w * h * 4);
     data.fill(255);
     expect(composeCrestRgba(data, w, h)).toBeNull();
+  });
+});
+
+describe("resolveEntityArt cascade", () => {
+  const store = new Map<string, string>();
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    store.clear();
+  });
+
+  function stubLs(): void {
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+    });
+  }
+
+  it("tries later candidates after a thrown query and does not persist a miss", async () => {
+    stubLs();
+    const seen: string[] = [];
+    vi.stubGlobal("fetch", async (url: string | URL) => {
+      seen.push(String(url));
+      if (seen.length === 1) throw new Error("flaky");
+      return {
+        ok: true,
+        json: async () => ({ query: { pages: {} } }),
+      };
+    });
+    const url = await resolveEntityArt("Some Unknown United", "team");
+    expect(url).toBeNull();
+    expect(seen.length).toBeGreaterThan(1);
+    expect(store.get("luminant.teamArt.v3")).toBeUndefined();
+  });
+
+  it("persists a miss only after a clean empty cascade", async () => {
+    stubLs();
+    vi.stubGlobal("fetch", async () => ({
+      ok: true,
+      json: async () => ({ query: { pages: {} } }),
+    }));
+    const name = "Empty Club XYZ";
+    await resolveEntityArt(name, "team", "Football");
+    const raw = store.get("luminant.teamArt.v3");
+    expect(raw).toBeTruthy();
+    const obj = JSON.parse(raw!) as Record<string, { miss?: boolean }>;
+    expect(obj[teamArtCacheKey("team", name, "Football")]?.miss).toBe(true);
   });
 });

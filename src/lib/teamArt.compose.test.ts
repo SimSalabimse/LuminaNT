@@ -50,4 +50,13 @@ describe("composeCrest bbox crop", () => {
     expect(result!.opaqueFraction).toBeGreaterThanOrEqual(MIN_REMAIN_OPAQUE);
     expect(result!.dataUrl.startsWith("data:image/png")).toBe(true);
   });
+
+  it("caps a large uncropped mark at 128", () => {
+    const w = 200;
+    const h = 180;
+    const data = fillRgba(w, h, [20, 40, 140, 255]);
+    const result = composeCrestRgba(data, w, h);
+    expect(result).not.toBeNull();
+    expect(Math.max(result!.width, result!.height)).toBeLessThanOrEqual(128);
+  });
 });

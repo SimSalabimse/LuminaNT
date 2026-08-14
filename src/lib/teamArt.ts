@@ -13,6 +13,7 @@ export type WikiHit = {
 };
 
 export const MIN_REMAIN_OPAQUE = 0.2;
+const MAX_CREST_EDGE = 128;
 const LS_KEY = "luminant.teamArt.v3";
 const MISS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const RING_L_MAX = 0.18;
@@ -96,7 +97,6 @@ function norm(s: string): string {
   return (s || "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-/** `v3:{kind}:{norm}|{sport}|{ring}` */
 export function teamArtCacheKey(
   kind: TeamArtKind,
   name: string,
@@ -138,13 +138,23 @@ function loadLs(): void {
   }
 }
 
+function evictOldest(): boolean {
+  const first = memory.keys().next().value;
+  if (first === undefined) return false;
+  memory.delete(first);
+  return true;
+}
+
 function saveLs(): void {
-  try {
-    const obj: Record<string, CacheVal> = {};
-    for (const [k, v] of memory.entries()) obj[k] = v;
-    localStorage.setItem(LS_KEY, JSON.stringify(obj));
-  } catch {
-    /* quota */
+  for (;;) {
+    try {
+      const obj: Record<string, CacheVal> = {};
+      for (const [k, v] of memory.entries()) obj[k] = v;
+      localStorage.setItem(LS_KEY, JSON.stringify(obj));
+      return;
+    } catch {
+      if (!evictOldest()) return;
+    }
   }
 }
 
@@ -163,11 +173,13 @@ function readCache(key: string): string | null | undefined {
 }
 
 function writeHit(key: string, dataUrl: string): void {
+  memory.delete(key);
   memory.set(key, dataUrl);
   saveLs();
 }
 
 function writeMiss(key: string): void {
+  memory.delete(key);
   memory.set(key, { miss: true, utc: Date.now() });
   saveLs();
 }
@@ -297,6 +309,7 @@ export function isRefusedWikiThumb(url: string): boolean {
   }
 }
 
+/** HSV sat so warm JPEG whites punch out (HSL sat reads them as color). */
 function lumSat(r: number, g: number, b: number): { L: number; sat: number } {
   const R = r / 255;
   const G = g / 255;
@@ -315,7 +328,6 @@ export type ComposeCrestResult = {
   height: number;
 };
 
-/** Knockout near-white, crop opaque bbox + 1px, refuse thin residue, optional gold edge. */
 export function composeCrestRgba(
   src: Uint8ClampedArray,
   width: number,
@@ -365,15 +377,45 @@ export function composeCrestRgba(
   const opaqueFraction = opaque / (cw * ch);
   if (opaqueFraction < MIN_REMAIN_OPAQUE) return null;
 
+  let out: Uint8ClampedArray = cropped;
+  let ow = cw;
+  let oh = ch;
+  const edge = Math.max(cw, ch);
+  if (edge > MAX_CREST_EDGE) {
+    const s = MAX_CREST_EDGE / edge;
+    ow = Math.max(1, Math.round(cw * s));
+    oh = Math.max(1, Math.round(ch * s));
+    out = scaleNearest(cropped, cw, ch, ow, oh);
+  }
+
   const meanL = lumSum / opaque;
-  if (meanL < RING_L_MAX) applyMarkRing(cropped, cw, ch);
+  if (meanL < RING_L_MAX) applyMarkRing(out, ow, oh);
 
   return {
-    dataUrl: pngDataUrl(cropped, cw, ch),
+    dataUrl: encodePng(out, ow, oh),
     opaqueFraction,
-    width: cw,
-    height: ch,
+    width: ow,
+    height: oh,
   };
+}
+
+function scaleNearest(
+  src: Uint8ClampedArray,
+  sw: number,
+  sh: number,
+  dw: number,
+  dh: number
+): Uint8ClampedArray {
+  const dst = new Uint8ClampedArray(dw * dh * 4);
+  for (let y = 0; y < dh; y++) {
+    const sy = Math.min(sh - 1, Math.floor(((y + 0.5) * sh) / dh));
+    for (let x = 0; x < dw; x++) {
+      const sx = Math.min(sw - 1, Math.floor(((x + 0.5) * sw) / dw));
+      const si = (sy * sw + sx) * 4;
+      dst.set(src.subarray(si, si + 4), (y * dw + x) * 4);
+    }
+  }
+  return dst;
 }
 
 function applyMarkRing(px: Uint8ClampedArray, w: number, h: number): void {
@@ -515,6 +557,27 @@ function zlibStore(raw: Uint8Array): Uint8Array {
   return concat(chunks);
 }
 
+function encodePng(rgba: Uint8ClampedArray, w: number, h: number): string {
+  if (typeof document !== "undefined") {
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        const img = new ImageData(w, h);
+        img.data.set(rgba);
+        ctx.putImageData(img, 0, 0);
+        const url = canvas.toDataURL("image/png");
+        if (/^data:image\/png/i.test(url)) return url;
+      }
+    } catch {
+      /* node / missing canvas */
+    }
+  }
+  return pngDataUrl(rgba, w, h);
+}
+
 function pngDataUrl(rgba: Uint8ClampedArray, w: number, h: number): string {
   const raw = new Uint8Array((w * 4 + 1) * h);
   for (let y = 0; y < h; y++) {
@@ -555,17 +618,16 @@ async function downloadAndCompose(thumbUrl: string): Promise<string | null> {
   if (!res.ok) return null;
   const blob = await res.blob();
   if (typeof createImageBitmap !== "function") return null;
-  const bitmap = await createImageBitmap(blob);
   try {
-    return composeCrest(bitmap);
-  } finally {
-    bitmap.close();
+    const bitmap = await createImageBitmap(blob);
+    try {
+      return composeCrest(bitmap);
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return null;
   }
-}
-
-export async function fetchWikiThumb(search: string): Promise<string | null> {
-  const hits = await fetchWikiHits(search);
-  return hits[0]?.thumbUrl ?? null;
 }
 
 export async function resolveEntityArt(
@@ -581,23 +643,30 @@ export async function resolveEntityArt(
     writeMiss(key);
     return null;
   }
-  try {
-    for (const q of wikiCandidates(kind, name, sport)) {
-      const hits = await fetchWikiHits(q);
-      for (const hit of hits) {
-        if (isRefusedWikiTitle(hit.title, kind)) continue;
-        if (isRefusedWikiThumb(hit.thumbUrl)) continue;
+  let ioError = false;
+  for (const q of wikiCandidates(kind, name, sport)) {
+    let hits: WikiHit[];
+    try {
+      hits = await fetchWikiHits(q);
+    } catch {
+      ioError = true;
+      continue;
+    }
+    for (const hit of hits) {
+      if (isRefusedWikiTitle(hit.title, kind)) continue;
+      if (isRefusedWikiThumb(hit.thumbUrl)) continue;
+      try {
         const dataUrl = await downloadAndCompose(hit.thumbUrl);
         if (dataUrl) {
           writeHit(key, dataUrl);
           return dataUrl;
         }
+      } catch {
+        ioError = true;
       }
     }
-  } catch {
-    /* miss */
   }
-  writeMiss(key);
+  if (!ioError) writeMiss(key);
   return null;
 }
 
