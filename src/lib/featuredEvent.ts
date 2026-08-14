@@ -65,6 +65,26 @@ function normalizeMatchKey(s: string): string {
     .trim();
 }
 
+/** 2 sides on vs / dash; otherwise {}. */
+export function splitSides(match?: string): { home?: string; away?: string } {
+  const parts = (match || "")
+    .split(/\s+vs\s+|\s+[–—-]\s+/i)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length !== 2) return {};
+  return { home: parts[0], away: parts[1] };
+}
+
+function sidesOf(
+  match: string,
+  head?: Pick<OddsLine, "home" | "away">
+): { home?: string; away?: string } {
+  const split = splitSides(match);
+  const home = (head?.home || "").trim() || split.home;
+  const away = (head?.away || "").trim() || split.away;
+  return { home, away };
+}
+
 function parseKickoffMs(iso: string): number | null {
   if (!iso) return null;
   const normalized = iso.includes("T") ? iso : iso.replace(" ", "T");
@@ -139,13 +159,15 @@ function featuredFromPlace(
   collectionLines: OddsLine[]
 ): FeaturedEvent {
   const head = collectionLines[0];
+  const match = ledger.match || card.match;
+  const sides = sidesOf(match, head);
   const ledgerEvent =
     ledger.event_id == null ? "" : String(ledger.event_id).trim();
   return {
     source: "place_these",
-    match: ledger.match || card.match,
-    home: head?.home || undefined,
-    away: head?.away || undefined,
+    match,
+    home: sides.home,
+    away: sides.away,
     sport: head?.sport || ledger.sport || undefined,
     league: head?.league || undefined,
     kickoff: head?.kickoff || undefined,
@@ -165,11 +187,12 @@ function featuredFromPlace(
 function featuredFromCollection(lines: OddsLine[]): FeaturedEvent {
   const primary =
     lines.find((l) => PRIMARY_MARKET_RE.test(l.market || "")) ?? lines[0];
+  const sides = sidesOf(primary.match, primary);
   return {
     source: "collection",
     match: primary.match,
-    home: primary.home || undefined,
-    away: primary.away || undefined,
+    home: sides.home,
+    away: sides.away,
     sport: primary.sport || undefined,
     league: primary.league || undefined,
     kickoff: primary.kickoff || undefined,
@@ -180,15 +203,26 @@ function featuredFromCollection(lines: OddsLine[]): FeaturedEvent {
   };
 }
 
-function featuredFromTicket(bet: Bet): FeaturedEvent {
-  const kickoff = typeof bet.kickoff === "string" ? bet.kickoff : undefined;
+function featuredFromTicket(bet: Bet, collection: OddsLine[]): FeaturedEvent {
+  const lines = attachCollection(bet, collection);
+  const head = lines[0];
+  const sides = sidesOf(bet.match, head);
+  const kickoff =
+    (head?.kickoff || "").trim() ||
+    (typeof bet.kickoff === "string" ? bet.kickoff : undefined);
   const kickoffIso =
-    typeof bet.kickoff_iso === "string" ? bet.kickoff_iso : undefined;
-  const eventId = bet.event_id == null ? null : String(bet.event_id);
+    (head?.kickoff_iso || "").trim() ||
+    (typeof bet.kickoff_iso === "string" ? bet.kickoff_iso : undefined);
+  const eventId =
+    (head?.event_id || "").trim() ||
+    (bet.event_id == null ? null : String(bet.event_id));
   return {
     source: "open_ticket",
     match: bet.match,
-    sport: bet.sport || undefined,
+    home: sides.home,
+    away: sides.away,
+    sport: head?.sport || bet.sport || undefined,
+    league: head?.league || undefined,
     kickoff,
     kickoffIso,
     betId: bet.bet_id,
@@ -197,7 +231,7 @@ function featuredFromTicket(bet: Bet): FeaturedEvent {
     stake: Number.isFinite(bet.stake_nok) ? bet.stake_nok : null,
     result: bet.result ?? null,
     eventId,
-    oneXTwo: {},
+    oneXTwo: lines.length ? extract1x2(lines) : {},
   };
 }
 
@@ -235,7 +269,7 @@ export function pickFeaturedEvent(
       if (d) return d;
       return (a.match || "").localeCompare(b.match || "");
     });
-  if (tickets[0]) return featuredFromTicket(tickets[0]);
+  if (tickets[0]) return featuredFromTicket(tickets[0], collection);
 
   return null;
 }

@@ -357,7 +357,6 @@ export function Dashboard() {
                 busy={featured.betId != null && busyId === featured.betId}
                 refreshing={refreshing}
                 mutatorsOff={mutatorsOff}
-                compact
                 onPlaceAck={onPlaceAck}
                 onAbandon={onAbandon}
               />

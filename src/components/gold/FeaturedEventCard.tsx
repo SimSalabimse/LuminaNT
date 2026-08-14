@@ -167,10 +167,24 @@ export type FeaturedEventCardProps = {
   busy?: boolean;
   refreshing?: boolean;
   mutatorsOff?: boolean;
-  compact?: boolean;
   onPlaceAck: (card: ShortlistCard) => void;
   onAbandon: (card: ShortlistCard) => void;
 };
+
+function useWideFeatured() {
+  const [wide, setWide] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 1440 : true
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(min-width: 1440px)");
+    const apply = () => setWide(mq.matches);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
+  return wide;
+}
 
 export function FeaturedEventCard({
   event,
@@ -179,39 +193,54 @@ export function FeaturedEventCard({
   busy,
   refreshing,
   mutatorsOff,
-  compact,
   onPlaceAck,
   onAbandon,
 }: FeaturedEventCardProps) {
-  const kickMs = parseKickoffIsoMs(event.kickoffIso);
+  const kickMs = parseKickoffIsoMs(event.kickoffIso ?? event.kickoff);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const wide = useWideFeatured();
+  const remSec =
+    kickMs == null ? null : Math.max(0, Math.floor((kickMs - nowMs) / 1000));
+  const showCountdown = remSec != null && remSec > 0;
+  const showButtons = canAck || canAbandon;
 
   useEffect(() => {
     if (kickMs == null) return;
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (mq.matches) return;
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    if (typeof window.matchMedia === "function") {
+      const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+      if (mq.matches) return;
+    }
+    const tick = () => {
+      const n = Date.now();
+      setNowMs(n);
+      if (kickMs <= n) window.clearInterval(id);
+    };
+    const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
   }, [kickMs]);
 
   const card = featuredToCard(event);
-  const showP =
-    event.pModel != null && Number.isFinite(event.pModel);
+  const showP = event.pModel != null && Number.isFinite(event.pModel);
   const kind = entityKindForSport(event.sport);
+  const markSize = wide ? 40 : 32;
+  const nameCls = wide ? "text-[20px]" : "text-[16px]";
 
   return (
     <GoldCard
-      hero={!compact}
-      className={cn("relative overflow-hidden p-3", compact && "p-2.5")}
+      hero
+      className="relative overflow-hidden p-3 min-[1440px]:p-3.5"
       data-testid="featured-event"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#F5D76A]">
           Featured
         </div>
-        {kickMs != null && (
-          <span className="shrink-0 font-mono text-[16px] font-semibold tabular-nums text-[#F5D76A]">
-            {formatCountdown(kickMs, nowMs)}
+        {showCountdown && (
+          <span
+            className="shrink-0 font-mono text-[16px] font-semibold tabular-nums text-[#F5D76A]"
+            data-testid="featured-countdown"
+          >
+            {formatCountdown(kickMs!, nowMs)}
           </span>
         )}
       </div>
@@ -221,20 +250,20 @@ export function FeaturedEventCard({
         </div>
       ) : null}
       <div className="relative mt-2">
-        {!compact && <CrownOrnament />}
+        <CrownOrnament />
         {event.home && event.away ? (
           <div className="relative flex items-center justify-center gap-3">
             <TeamMark
               name={event.home}
               kind={kind}
               sport={event.sport}
-              size={compact ? 28 : 40}
+              size={markSize}
             />
             <div className="min-w-0 text-center">
               <div
                 className={cn(
-                  "font-semibold leading-tight tracking-tight text-match-ink",
-                  compact ? "text-[15px]" : "text-[20px]"
+                  "line-clamp-2 font-semibold leading-tight tracking-tight text-match-ink",
+                  nameCls
                 )}
                 data-match-title
               >
@@ -245,8 +274,8 @@ export function FeaturedEventCard({
               </div>
               <div
                 className={cn(
-                  "font-semibold leading-tight tracking-tight text-match-ink",
-                  compact ? "text-[15px]" : "text-[20px]"
+                  "line-clamp-2 font-semibold leading-tight tracking-tight text-match-ink",
+                  nameCls
                 )}
                 data-match-title
               >
@@ -257,12 +286,12 @@ export function FeaturedEventCard({
               name={event.away}
               kind={kind}
               sport={event.sport}
-              size={compact ? 28 : 40}
+              size={markSize}
             />
           </div>
         ) : (
           <div
-            className="relative text-center text-[22px] font-semibold leading-tight tracking-tight text-match-ink"
+            className="relative line-clamp-2 text-center text-[22px] font-semibold leading-tight tracking-tight text-match-ink"
             data-match-title
           >
             {event.match}
@@ -272,7 +301,6 @@ export function FeaturedEventCard({
       <div className="mt-2">
         <InertOneXTwo
           oneXTwo={event.oneXTwo}
-          compact={compact}
           fallback={
             event.odds != null && Number.isFinite(event.odds)
               ? {
@@ -290,36 +318,39 @@ export function FeaturedEventCard({
           {event.odds != null && Number.isFinite(event.odds)
             ? ` · ${event.odds.toFixed(2)}`
             : ""}
+          {showP ? ` · p_model ${formatPct(event.pModel)}` : ""}
         </div>
-      ) : null}
-      {showP && (
-        <div className="mt-1 font-mono text-[11px] tabular-nums text-muted-foreground">
+      ) : showP ? (
+        <div className="mt-1.5 font-mono text-[11px] tabular-nums text-muted-foreground">
           p_model {formatPct(event.pModel)}
         </div>
-      )}
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        <Button
-          size="sm"
-          variant="gold"
-          className="h-8 min-h-0 px-4 text-[12px] font-semibold"
-          disabled={mutatorsOff || refreshing || busy || !canAck}
-          onClick={() => onPlaceAck(card)}
-        >
-          Place-ack
-        </Button>
-        {canAbandon && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 min-h-0 px-3 text-[12px]"
-            disabled={mutatorsOff || refreshing || busy}
-            onClick={() => onAbandon(card)}
-          >
-            Drop
-          </Button>
-        )}
-      </div>
-      {!canAck && (
+      ) : null}
+      {showButtons ? (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          {canAck && (
+            <Button
+              size="sm"
+              variant="gold"
+              className="h-8 min-h-0 px-4 text-[12px] font-semibold"
+              disabled={mutatorsOff || refreshing || busy}
+              onClick={() => onPlaceAck(card)}
+            >
+              Place-ack
+            </Button>
+          )}
+          {canAbandon && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 min-h-0 px-3 text-[12px]"
+              disabled={mutatorsOff || refreshing || busy}
+              onClick={() => onAbandon(card)}
+            >
+              Drop
+            </Button>
+          )}
+        </div>
+      ) : (
         <p className="mt-1.5 text-[11px] text-muted-foreground">
           Skills author picks — no place-ack for this row.
         </p>

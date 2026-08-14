@@ -1,12 +1,17 @@
+/** @vitest-environment jsdom */
 /**
  * Table-driven pickFeaturedEvent fixtures from the Gold Desk spec.
  */
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { FeaturedEventCard } from "@/components/gold/FeaturedEventCard";
 import type { ShortlistCard } from "@/lib/capital";
 import {
   canAbandonFeatured,
   canAckFeatured,
   pickFeaturedEvent,
+  splitSides,
 } from "./featuredEvent";
 import { flattenEvents, DEMO_ODDS_STRUCTURED } from "./odds";
 import type { Bet, OddsLine } from "@/types";
@@ -370,5 +375,177 @@ describe("pickFeaturedEvent", () => {
     expect(ev?.source).toBe("open_ticket");
     expect(canAckFeatured(ev!, [pendingOpen])).toBe(true);
     expect(canAbandonFeatured(ev!, [pendingOpen])).toBe(true);
+  });
+
+  it("open_ticket attaches collection 1X2 by event_id", () => {
+    // After collection KO so pick falls through to the ticket, attach still reads lines.
+    const afterKo = new Date("2026-08-14T19:00:00+02:00");
+    const ticket = bet({
+      bet_id: "open-attach",
+      match: "Viking vs Sandefjord",
+      selection: "Viking",
+      result: "ConfirmedPlaced",
+      event_id: "demo-1",
+    });
+    const ev = pickFeaturedEvent(
+      [],
+      [ticket],
+      vikingCollection,
+      [ticket],
+      afterKo
+    );
+    expect(ev?.source).toBe("open_ticket");
+    expect(ev?.oneXTwo.one?.selection).toBe("Viking");
+    expect(ev?.oneXTwo.draw?.selection).toBe("Uavgjort");
+    expect(ev?.oneXTwo.two?.selection).toBe("Sandefjord");
+    expect(ev?.home).toBe("Viking");
+    expect(ev?.away).toBe("Sandefjord");
+    expect(ev?.league).toBeTruthy();
+  });
+
+  it("open_ticket attaches collection by normalized match when event_id is absent", () => {
+    const afterKo = new Date("2026-08-14T19:00:00+02:00");
+    const ticket = bet({
+      bet_id: "open-match",
+      match: "Viking - Sandefjord",
+      selection: "Viking",
+      result: "ConfirmedPlaced",
+    });
+    const ev = pickFeaturedEvent(
+      [],
+      [ticket],
+      vikingCollection,
+      [ticket],
+      afterKo
+    );
+    expect(ev?.source).toBe("open_ticket");
+    expect(ev?.oneXTwo.one?.selection).toBe("Viking");
+    expect(ev?.oneXTwo.two?.selection).toBe("Sandefjord");
+  });
+
+  it("place_these and collection fill missing sides via splitSides", () => {
+    const noSides = futureCollection.map((l) => ({
+      ...l,
+      home: "",
+      away: "",
+    }));
+    const fromCol = pickFeaturedEvent([], [], noSides, [], NOW);
+    expect(fromCol?.source).toBe("collection");
+    expect(fromCol?.home).toBe("AIK");
+    expect(fromCol?.away).toBe("GAIS");
+
+    const fromPlace = pickFeaturedEvent(
+      [pendingCard],
+      [pendingViking],
+      [],
+      [],
+      NOW
+    );
+    expect(fromPlace?.source).toBe("place_these");
+    expect(fromPlace?.home).toBe("Viking");
+    expect(fromPlace?.away).toBe("Sandefjord");
+    expect(fromPlace?.oneXTwo).toEqual({});
+  });
+});
+
+describe("splitSides", () => {
+  it("splits vs and spaced dashes into two sides", () => {
+    expect(splitSides("Viking vs Sandefjord")).toEqual({
+      home: "Viking",
+      away: "Sandefjord",
+    });
+    expect(splitSides("Viking VS Sandefjord")).toEqual({
+      home: "Viking",
+      away: "Sandefjord",
+    });
+    expect(splitSides("Viking – Sandefjord")).toEqual({
+      home: "Viking",
+      away: "Sandefjord",
+    });
+    expect(splitSides("Viking — Sandefjord")).toEqual({
+      home: "Viking",
+      away: "Sandefjord",
+    });
+    expect(splitSides("Viking - Sandefjord")).toEqual({
+      home: "Viking",
+      away: "Sandefjord",
+    });
+  });
+
+  it("returns {} unless there are exactly two parts", () => {
+    expect(splitSides(undefined)).toEqual({});
+    expect(splitSides("")).toEqual({});
+    expect(splitSides("Just Viking")).toEqual({});
+    expect(splitSides("A vs B vs C")).toEqual({});
+    expect(splitSides("Viking-Sandefjord")).toEqual({});
+  });
+});
+
+describe("FeaturedEventCard countdown honesty", () => {
+  afterEach(() => cleanup());
+
+  const noop = () => undefined;
+
+  function ev(partial: Partial<Parameters<typeof FeaturedEventCard>[0]["event"]>) {
+    return {
+      source: "collection" as const,
+      match: "AIK vs GAIS",
+      home: "AIK",
+      away: "GAIS",
+      oneXTwo: {},
+      ...partial,
+    };
+  }
+
+  function card(props: Partial<Parameters<typeof FeaturedEventCard>[0]> = {}) {
+    return createElement(FeaturedEventCard, {
+      event: ev({}),
+      canAck: false,
+      canAbandon: false,
+      onPlaceAck: noop,
+      onAbandon: noop,
+      ...props,
+    });
+  }
+
+  it("hides countdown when rem === 0 or parse fails", () => {
+    const kickoffIso = new Date(Date.now() - 60_000).toISOString();
+    const { rerender } = render(card({ event: ev({ kickoffIso }) }));
+    expect(screen.queryByTestId("featured-countdown")).toBeNull();
+    expect(screen.queryByText("00:00:00")).toBeNull();
+
+    rerender(
+      card({
+        event: ev({ kickoffIso: "not-a-time", kickoff: "also-bad" }),
+      })
+    );
+    expect(screen.queryByTestId("featured-countdown")).toBeNull();
+  });
+
+  it("parses kickoff when kickoffIso is missing and rem > 0", () => {
+    const kickoff = new Date(Date.now() + 3_600_000).toISOString();
+    render(card({ event: ev({ kickoff, kickoffIso: undefined }) }));
+    expect(screen.getByTestId("featured-countdown").textContent).toMatch(
+      /^\d{2}:\d{2}:\d{2}$/
+    );
+    expect(screen.getByTestId("featured-countdown").textContent).not.toBe(
+      "00:00:00"
+    );
+  });
+
+  it("shows hint xor buttons and MatchInk titles without #FFFFFF", () => {
+    const { rerender } = render(card());
+    expect(screen.getByText(/Skills author picks/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Place-ack" })).toBeNull();
+
+    rerender(card({ canAck: true, canAbandon: true }));
+    expect(screen.queryByText(/Skills author picks/i)).toBeNull();
+    expect(screen.getByRole("button", { name: "Place-ack" })).toBeTruthy();
+    const titles = document.querySelectorAll("[data-match-title]");
+    expect(titles.length).toBeGreaterThan(0);
+    for (const el of titles) {
+      expect(el.className).toContain("text-match-ink");
+      expect(el.className).not.toMatch(/#FFFFFF|#F7F5F3/i);
+    }
   });
 });
