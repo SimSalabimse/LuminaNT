@@ -49,7 +49,7 @@ const DAILY_FLOW: { step: string; detail: string }[] = [
   {
     step: "PLACE",
     detail:
-      "Operator places on the NT website. LuminaNT only place-acks ledger Pending rows (Pending → ConfirmedPlaced). It never submits a ticket.",
+      "You place on Norsk Tipping. Place-ack marks a ledger Pending ticket ConfirmedPlaced. Optional NT odds / NT stake on the same Pending row record slippage. There is no invent-a-bet, no Confirm Stake, and 1/X/2 tiles are inert.",
   },
   {
     step: "Settle",

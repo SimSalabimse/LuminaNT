@@ -154,12 +154,28 @@ function okResult(args: string[]): CommandResult {
   };
 }
 
+function assertMutatorArgv(args: string[]) {
+  expect(args[0] === "place-ack" || args[0] === "abandon").toBe(true);
+  expect(args.join(" ")).not.toMatch(/append_pending|recommend/);
+  if (args[0] !== "place-ack") return;
+  expect(args[1]).toBe("--ids");
+  expect(args[2]).toBeTruthy();
+  const rest = args.slice(3);
+  for (let i = 0; i < rest.length; i += 2) {
+    expect(rest[i] === "--odds" || rest[i] === "--stake").toBe(true);
+    expect(rest[i + 1]).toBeTruthy();
+    expect(String(rest[i + 1]).startsWith("--")).toBe(false);
+  }
+}
+
 function seed(opts?: {
   placeThese?: string;
   bets?: Bet[];
   lines?: OddsLine[];
+  overridesEnabled?: boolean;
 }) {
   const runNt = vi.fn(async (args: string[]) => okResult(args));
+  const probeNtHelp = vi.fn(async () => opts?.overridesEnabled ?? false);
   useAppStore.getState().patchSettings({ demoMode: false, autoWatch: false });
   useDataStore.setState({
     snapshot: snapshot({
@@ -182,7 +198,9 @@ function seed(opts?: {
       n_events: 1,
     },
     refreshing: false,
+    ntOverridesEnabled: opts?.overridesEnabled ?? false,
     runNt,
+    probeNtHelp,
   });
   return runNt;
 }
@@ -225,6 +243,8 @@ describe("Dashboard Home mutators", () => {
       resolve(here, "../components/gold/FeaturedEventCard.tsx"),
       resolve(here, "../components/gold/PlaceAckConsole.tsx"),
       resolve(here, "../components/gold/TicketReasoningCard.tsx"),
+      resolve(here, "../components/gold/PlaceAckOverrideDialog.tsx"),
+      resolve(here, "../lib/placeAckArgv.ts"),
     ];
     for (const file of files) {
       const src = readFileSync(file, "utf8");
@@ -255,10 +275,15 @@ describe("Dashboard Home mutators", () => {
     const ackButtons = screen.getAllByRole("button", { name: "Place-ack" });
     expect(ackButtons.length).toBeGreaterThan(0);
     fireEvent.click(ackButtons[0]);
+    expect(window.confirm).not.toHaveBeenCalled();
+    const dlg = await screen.findByTestId("place-ack-override-dialog");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Place-ack" }));
     expect(window.confirm).toHaveBeenCalled();
     const confirmMsg = String(vi.mocked(window.confirm).mock.calls[0]?.[0] ?? "");
     expect(confirmMsg).toContain("I placed this on NT.");
     expect(confirmMsg).toContain("Place-ack b1?");
+    expect(confirmMsg).toContain("Logged 1.28 / 10 NOK");
+    expect(confirmMsg).toContain("NT     1.28 / 10 NOK");
 
     await vi.waitFor(() => expect(runNt).toHaveBeenCalled());
     expect(runNt).toHaveBeenCalledWith(["place-ack", "--ids", "b1"], {
@@ -277,8 +302,7 @@ describe("Dashboard Home mutators", () => {
     );
 
     for (const [args] of runNt.mock.calls) {
-      expect(args[0] === "place-ack" || args[0] === "abandon").toBe(true);
-      expect(args.join(" ")).not.toMatch(/append_pending|recommend/);
+      assertMutatorArgv(args);
     }
   });
 
@@ -304,6 +328,66 @@ describe("Dashboard Home mutators", () => {
     );
     expect(screen.queryByText("1 of 1")).toBeNull();
     expect(screen.queryByText("3 of 4")).toBeNull();
+  });
+
+  it("adds --odds / --stake after --ids only when dirty", async () => {
+    const runNt = seed({ overridesEnabled: true });
+    renderHome();
+    fireEvent.click(screen.getAllByRole("button", { name: "Place-ack" })[0]);
+    const dlg = await screen.findByTestId("place-ack-override-dialog");
+    fireEvent.change(within(dlg).getByLabelText("NT odds"), {
+      target: { value: "1.35" },
+    });
+    fireEvent.change(within(dlg).getByLabelText("NT stake NOK"), {
+      target: { value: "20" },
+    });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Place-ack" }));
+    const confirmMsg = String(vi.mocked(window.confirm).mock.calls[0]?.[0] ?? "");
+    expect(confirmMsg).toContain("Logged 1.28 / 10 NOK");
+    expect(confirmMsg).toContain("NT     1.35 / 20 NOK");
+    await vi.waitFor(() => expect(runNt).toHaveBeenCalled());
+    expect(runNt).toHaveBeenCalledWith(
+      ["place-ack", "--ids", "b1", "--odds", "1.35", "--stake", "20"],
+      { skipConfirm: true }
+    );
+    assertMutatorArgv(runNt.mock.calls[0][0]);
+  });
+
+  it("disables primary when NT odds/stake are empty", async () => {
+    seed({ overridesEnabled: true });
+    renderHome();
+    fireEvent.click(screen.getAllByRole("button", { name: "Place-ack" })[0]);
+    const dlg = await screen.findByTestId("place-ack-override-dialog");
+    fireEvent.change(within(dlg).getByLabelText("NT odds"), {
+      target: { value: "" },
+    });
+    expect(
+      (within(dlg).getByRole("button", { name: "Place-ack" }) as HTMLButtonElement)
+        .disabled
+    ).toBe(true);
+    expect(useDataStore.getState().runNt).not.toHaveBeenCalled();
+  });
+
+  it("Featured Place-ack opens the same dialog (no id-only path)", async () => {
+    const runNt = seed({
+      placeThese: "# PLACE_THESE\n\nNO BETS\n",
+      lines: [],
+      bets: [
+        bet({
+          bet_id: "b1",
+          match: "Viking vs Sandefjord",
+          selection: "Viking",
+          result: "Pending",
+          event_id: "demo-1",
+        }),
+      ],
+    });
+    renderHome();
+    expect(screen.queryByTestId("place-ack-console")).toBeNull();
+    const feat = screen.getByTestId("featured-event");
+    fireEvent.click(within(feat).getByRole("button", { name: "Place-ack" }));
+    expect(await screen.findByTestId("place-ack-override-dialog")).toBeTruthy();
+    expect(runNt).not.toHaveBeenCalled();
   });
 
   it("does not render the console when PLACE_THESE is empty", () => {

@@ -39,6 +39,8 @@ import { GoldCard } from "@/components/gold/GoldCard";
 import { GoldRiskGauge } from "@/components/gold/GoldRiskGauge";
 import { FeaturedEventCard } from "@/components/gold/FeaturedEventCard";
 import { PlaceAckConsole } from "@/components/gold/PlaceAckConsole";
+import { PlaceAckOverrideDialog } from "@/components/gold/PlaceAckOverrideDialog";
+import { placeAckArgv } from "@/lib/placeAckArgv";
 import type { OddsLine } from "@/types";
 
 function useMinWidth(minPx: number) {
@@ -60,6 +62,8 @@ export function Dashboard() {
   const allBets = useDataStore((s) => s.bets);
   const odds = useDataStore((s) => s.odds);
   const runNt = useDataStore((s) => s.runNt);
+  const probeNtHelp = useDataStore((s) => s.probeNtHelp);
+  const ntOverridesEnabled = useDataStore((s) => s.ntOverridesEnabled);
   const refreshing = useDataStore((s) => s.refreshing);
   const setToast = useAppStore((s) => s.setToast);
   const setError = useAppStore((s) => s.setError);
@@ -67,6 +71,7 @@ export function Dashboard() {
   const setView = useAppStore((s) => s.setView);
   const setSelectedOddsLineId = useDataStore((s) => s.setSelectedOddsLineId);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [ackCard, setAckCard] = useState<ShortlistCard | null>(null);
   const wide = useMinWidth(1440);
   const centerRef = useRef<HTMLElement>(null);
   const featuredElRef = useRef<HTMLDivElement>(null);
@@ -173,6 +178,10 @@ export function Dashboard() {
   const orbSize = clampOrb(slotH, reserve, range.min, range.max);
 
   useEffect(() => {
+    void probeNtHelp();
+  }, [snapshot?.meta.repo_root, demo, probeNtHelp]);
+
+  useEffect(() => {
     if (!showFeatured) setFeaturedLaidOutH(0);
     const el = centerRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -197,7 +206,7 @@ export function Dashboard() {
 
   const mutatorsOff = demo || !isTauri();
 
-  const onPlaceAck = async (c: ShortlistCard) => {
+  const onPlaceAck = (c: ShortlistCard) => {
     const id = c.betId;
     if (!id) {
       setError("place-ack id missing — id is not open");
@@ -212,22 +221,25 @@ export function Dashboard() {
       setError("place-ack only applies to ledger Pending tickets");
       return;
     }
-    if (mutatorsOff) {
-      setError("CLI commands require a live tracker folder in the desktop app.");
-      return;
-    }
-    const ok = window.confirm(
-      `I placed this on NT.\n\nPlace-ack ${id}?\n${c.match} · ${c.selection}`
-    );
-    if (!ok) {
-      setToast("Place-ack cancelled");
-      return;
-    }
+    setAckCard({
+      ...c,
+      odds: Number.isFinite(book.decimal_odds) ? book.decimal_odds : c.odds,
+      stake: Number.isFinite(book.stake_nok) ? book.stake_nok : c.stake,
+    });
+  };
+
+  const onPlaceAckConfirm = async (
+    odds: number | null,
+    stake: number | null
+  ) => {
+    const id = ackCard?.betId;
+    if (!id) return;
     setBusyId(id);
     try {
-      await runNt(["place-ack", "--ids", id], { skipConfirm: true });
+      await runNt(placeAckArgv(id, odds, stake), { skipConfirm: true });
     } finally {
       setBusyId(null);
+      setAckCard(null);
     }
   };
 
@@ -311,6 +323,20 @@ export function Dashboard() {
 
   return (
     <div className="home-density flex h-full min-h-0 flex-col gap-2 bg-transparent max-[1279px]:overflow-y-auto">
+      <PlaceAckOverrideDialog
+        open={ackCard != null}
+        onOpenChange={(o) => {
+          if (!o) setAckCard(null);
+        }}
+        card={ackCard}
+        overridesEnabled={ntOverridesEnabled && !mutatorsOff}
+        mutatorsOff={mutatorsOff}
+        unit={status.unit || 10}
+        remaining={status.remaining}
+        busy={ackCard?.betId != null && busyId === ackCard.betId}
+        onConfirm={onPlaceAckConfirm}
+        onCancelled={() => setToast("Place-ack cancelled")}
+      />
       <div className="flex min-h-0 flex-1 gap-2 max-[1279px]:flex-none max-[1279px]:flex-col min-[1280px]:overflow-hidden">
         <aside className="flex min-h-0 w-full shrink-0 flex-col gap-2 max-[1279px]:order-2 min-[1280px]:max-[1439px]:w-[420px] min-[1280px]:max-[1439px]:overflow-y-auto min-[1440px]:w-[380px] min-[1440px]:overflow-hidden">
           <LiveOddsFeed

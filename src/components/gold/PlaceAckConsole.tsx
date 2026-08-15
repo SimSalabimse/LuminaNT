@@ -103,7 +103,8 @@ export function PlaceAckConsole({
               {selected.match}
             </div>
             <div className="truncate text-[11px] text-muted-foreground">
-              {selected.selection} · {selected.odds.toFixed(2)}
+              {selected.selection} · {selected.odds.toFixed(2)} ·{" "}
+              {formatNokPlain(selected.stake, 0)} NOK
             </div>
           </div>
         </div>
@@ -137,7 +138,7 @@ export function PlaceAckConsole({
             size="sm"
             variant="gold"
             className="h-8 min-h-0 flex-1 px-3 text-[12px] font-semibold"
-            disabled={mutatorsOff || refreshing || busy || !canAck}
+            disabled={refreshing || busy || !canAck}
             onClick={() => onPlaceAck(selected)}
           >
             Place-ack
@@ -192,7 +193,7 @@ export function PlaceAckConsole({
                         size="sm"
                         variant="gold"
                         className="h-6 min-h-0 px-2 text-[11px]"
-                        disabled={mutatorsOff || refreshing || rowBusy || !rowAck}
+                        disabled={refreshing || rowBusy || !rowAck}
                         onClick={(e) => {
                           e.stopPropagation();
                           onPlaceAck(c);

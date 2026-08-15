@@ -332,7 +332,7 @@ export function FeaturedEventCard({
               size="sm"
               variant="gold"
               className="h-8 min-h-0 px-4 text-[12px] font-semibold"
-              disabled={mutatorsOff || refreshing || busy}
+              disabled={refreshing || busy}
               onClick={() => onPlaceAck(card)}
             >
               Place-ack

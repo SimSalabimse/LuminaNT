@@ -35,6 +35,8 @@ interface DataStore {
   lastFingerprint: string;
   lastLoadedAt: string | null;
   lastCli: CommandResult | null;
+  lastError: string | null;
+  ntOverridesEnabled: boolean;
 
   /** Latest NT Oddsen collection (not ledger bets) */
   odds: OddsCollection;
@@ -75,8 +77,10 @@ interface DataStore {
   refresh: (opts?: { runNtRefresh?: boolean }) => Promise<void>;
   runNt: (
     args: string[],
-    opts?: { silentToast?: boolean; skipConfirm?: boolean }
+    opts?: { silentToast?: boolean; skipConfirm?: boolean; skipRefresh?: boolean }
   ) => Promise<CommandResult>;
+  /** place-ack --help once per live folder. skipConfirm + skipRefresh. */
+  probeNtHelp: () => Promise<boolean>;
   pullGit: () => Promise<CommandResult>;
   fetchGit: () => Promise<CommandResult>;
   checkFingerprint: () => Promise<boolean>;
@@ -91,6 +95,9 @@ function applyOddsFromSnapshot(snap: TrackerSnapshot): OddsCollection {
     collected_at: snap.odds_collected_at ?? null,
   });
 }
+
+let ntHelpProbe: { folder: string; overridesEnabled: boolean } | null = null;
+let ntHelpProbeInflight: Promise<boolean> | null = null;
 
 function log(msg: string) {
   useAppStore.getState().pushLog(msg);
@@ -115,6 +122,8 @@ export const useDataStore = create<DataStore>((set, get) => ({
   lastFingerprint: "",
   lastLoadedAt: null,
   lastCli: null,
+  lastError: null,
+  ntOverridesEnabled: false,
 
   odds: emptyOddsCollection(),
   oddsFilters: emptyOddsFilters(),
@@ -401,32 +410,83 @@ export const useDataStore = create<DataStore>((set, get) => ({
       if (!opts?.silentToast) toast("Command cancelled");
       return cancelled;
     }
-    set({ refreshing: true });
+    const skipRefresh = Boolean(opts?.skipRefresh);
+    if (!skipRefresh) set({ refreshing: true });
     try {
       const result = await api.runNtCommand(args);
-      set({ lastCli: result });
+      const help = args.includes("--help");
+      const lastError =
+        result.ok || help
+          ? null
+          : (result.stderr || result.stdout || `nt ${args[0]} failed`)
+              .trim()
+              .slice(0, 400);
+      set({ lastCli: result, lastError });
       log(`${result.command} → exit ${result.exit_code}`);
       if (result.stdout) log(result.stdout.slice(0, 500));
       if (result.stderr) log(result.stderr.slice(0, 500));
-      // Always reload files after CLI
-      const snap = await api.loadSnapshot();
-      get().applySnapshot(snap);
-      // D19: callers may silence store toast and emit a single operator summary
+      if (!skipRefresh) {
+        const snap = await api.loadSnapshot();
+        get().applySnapshot(snap);
+      }
       if (!opts?.silentToast) {
         toast(result.ok ? `nt ${args[0]} OK` : `nt ${args[0]} failed`);
       }
       return result;
     } catch (e) {
-      set({ refreshing: false });
-      err(String(e));
+      if (!skipRefresh) set({ refreshing: false });
+      const lastError = String(e);
+      set({ lastError });
+      err(lastError);
       return {
         ok: false,
         exit_code: -1,
         stdout: "",
-        stderr: String(e),
+        stderr: lastError,
         command: `python -m nt ${args.join(" ")}`,
       };
     }
+  },
+
+  probeNtHelp: async () => {
+    const demo = useAppStore.getState().settings.demoMode;
+    if (demo || !api.isTauri()) {
+      ntHelpProbe = { folder: "", overridesEnabled: false };
+      set({ ntOverridesEnabled: false });
+      return false;
+    }
+    const folder = get().snapshot?.meta.repo_root || "";
+    if (!folder || folder.startsWith("(")) {
+      ntHelpProbe = { folder, overridesEnabled: false };
+      set({ ntOverridesEnabled: false });
+      return false;
+    }
+    if (ntHelpProbe && ntHelpProbe.folder === folder) {
+      set({ ntOverridesEnabled: ntHelpProbe.overridesEnabled });
+      return ntHelpProbe.overridesEnabled;
+    }
+    if (ntHelpProbeInflight) return ntHelpProbeInflight;
+    ntHelpProbeInflight = (async () => {
+      try {
+        const result = await get().runNt(["place-ack", "--help"], {
+          skipConfirm: true,
+          silentToast: true,
+          skipRefresh: true,
+        });
+        const text = `${result.stdout}\n${result.stderr}`;
+        const overridesEnabled = /--odds/.test(text);
+        ntHelpProbe = { folder, overridesEnabled };
+        set({ ntOverridesEnabled: overridesEnabled });
+        return overridesEnabled;
+      } catch {
+        ntHelpProbe = { folder, overridesEnabled: false };
+        set({ ntOverridesEnabled: false });
+        return false;
+      } finally {
+        ntHelpProbeInflight = null;
+      }
+    })();
+    return ntHelpProbeInflight;
   },
 
   pullGit: async () => {
