@@ -16,8 +16,8 @@ import {
 } from "@/components/ui/tooltip";
 import type { ShortlistCard } from "@/lib/capital";
 import {
-  amountsEqual,
   hasAtMost2Dp,
+  isOverrideDirty,
   isValidOdds,
   isValidStake,
   parseInvariantNumber,
@@ -80,8 +80,8 @@ export function PlaceAckOverrideDialog({
     const oddsOk = odds != null && isValidOdds(odds);
     const stakeOk =
       stake != null && isValidStake(stake, unit, loggedStake, remaining);
-    const oddsDirty = oddsOk && !amountsEqual(odds, loggedOdds);
-    const stakeDirty = stakeOk && !amountsEqual(stake, loggedStake);
+    const oddsDirty = oddsOk && isOverrideDirty(odds, loggedOdds);
+    const stakeDirty = stakeOk && isOverrideDirty(stake, loggedStake);
     return { odds, stake, oddsOk, stakeOk, oddsDirty, stakeDirty };
   }, [oddsText, stakeText, unit, loggedOdds, loggedStake, remaining]);
 

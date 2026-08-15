@@ -23,6 +23,7 @@ import {
 import { loadDemoSnapshot } from "@/lib/demo-data";
 import * as api from "@/lib/tauri";
 import { confirmLedgerMutation } from "@/lib/ntSafety";
+import { placeAckHadOverrideFlags } from "@/lib/placeAckArgv";
 import { useAppStore } from "@/stores/app-store";
 
 interface DataStore {
@@ -97,7 +98,12 @@ function applyOddsFromSnapshot(snap: TrackerSnapshot): OddsCollection {
 }
 
 let ntHelpProbe: { folder: string; overridesEnabled: boolean } | null = null;
-let ntHelpProbeInflight: Promise<boolean> | null = null;
+let ntHelpProbeInflight: { folder: string; promise: Promise<boolean> } | null =
+  null;
+
+function disableNtOverrides(folder: string) {
+  ntHelpProbe = { folder, overridesEnabled: false };
+}
 
 function log(msg: string) {
   useAppStore.getState().pushLog(msg);
@@ -422,6 +428,12 @@ export const useDataStore = create<DataStore>((set, get) => ({
               .trim()
               .slice(0, 400);
       set({ lastCli: result, lastError });
+      if (lastError && placeAckHadOverrideFlags(args)) {
+        const folder = get().snapshot?.meta.repo_root || ntHelpProbe?.folder || "";
+        disableNtOverrides(folder);
+        set({ ntOverridesEnabled: false });
+        err(lastError);
+      }
       log(`${result.command} → exit ${result.exit_code}`);
       if (result.stdout) log(result.stdout.slice(0, 500));
       if (result.stderr) log(result.stderr.slice(0, 500));
@@ -451,13 +463,13 @@ export const useDataStore = create<DataStore>((set, get) => ({
   probeNtHelp: async () => {
     const demo = useAppStore.getState().settings.demoMode;
     if (demo || !api.isTauri()) {
-      ntHelpProbe = { folder: "", overridesEnabled: false };
+      disableNtOverrides("");
       set({ ntOverridesEnabled: false });
       return false;
     }
     const folder = get().snapshot?.meta.repo_root || "";
     if (!folder || folder.startsWith("(")) {
-      ntHelpProbe = { folder, overridesEnabled: false };
+      disableNtOverrides(folder);
       set({ ntOverridesEnabled: false });
       return false;
     }
@@ -465,8 +477,17 @@ export const useDataStore = create<DataStore>((set, get) => ({
       set({ ntOverridesEnabled: ntHelpProbe.overridesEnabled });
       return ntHelpProbe.overridesEnabled;
     }
-    if (ntHelpProbeInflight) return ntHelpProbeInflight;
-    ntHelpProbeInflight = (async () => {
+    if (ntHelpProbeInflight && ntHelpProbeInflight.folder === folder) {
+      return ntHelpProbeInflight.promise;
+    }
+    const probeFolder = folder;
+    const stillHere = () => {
+      if (useAppStore.getState().settings.demoMode || !api.isTauri()) {
+        return false;
+      }
+      return (get().snapshot?.meta.repo_root || "") === probeFolder;
+    };
+    const promise = (async () => {
       try {
         const result = await get().runNt(["place-ack", "--help"], {
           skipConfirm: true,
@@ -475,18 +496,21 @@ export const useDataStore = create<DataStore>((set, get) => ({
         });
         const text = `${result.stdout}\n${result.stderr}`;
         const overridesEnabled = /--odds/.test(text);
-        ntHelpProbe = { folder, overridesEnabled };
-        set({ ntOverridesEnabled: overridesEnabled });
+        ntHelpProbe = { folder: probeFolder, overridesEnabled };
+        if (stillHere()) set({ ntOverridesEnabled: overridesEnabled });
         return overridesEnabled;
       } catch {
-        ntHelpProbe = { folder, overridesEnabled: false };
-        set({ ntOverridesEnabled: false });
+        ntHelpProbe = { folder: probeFolder, overridesEnabled: false };
+        if (stillHere()) set({ ntOverridesEnabled: false });
         return false;
       } finally {
-        ntHelpProbeInflight = null;
+        if (ntHelpProbeInflight?.folder === probeFolder) {
+          ntHelpProbeInflight = null;
+        }
       }
     })();
-    return ntHelpProbeInflight;
+    ntHelpProbeInflight = { folder: probeFolder, promise };
+    return promise;
   },
 
   pullGit: async () => {

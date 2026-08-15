@@ -353,6 +353,32 @@ describe("Dashboard Home mutators", () => {
     assertMutatorArgv(runNt.mock.calls[0][0]);
   });
 
+  it("does not add flags when extra-dp ledger values match the 2dp seed", async () => {
+    const runNt = seed({
+      overridesEnabled: true,
+      bets: [
+        bet({
+          bet_id: "b1",
+          match: "Viking vs Sandefjord",
+          selection: "Viking",
+          result: "Pending",
+          event_id: "demo-1",
+          decimal_odds: 1.289,
+          stake_nok: 10.004,
+        }),
+      ],
+    });
+    renderHome();
+    fireEvent.click(screen.getAllByRole("button", { name: "Place-ack" })[0]);
+    const dlg = await screen.findByTestId("place-ack-override-dialog");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Place-ack" }));
+    await vi.waitFor(() => expect(runNt).toHaveBeenCalled());
+    expect(runNt).toHaveBeenCalledWith(["place-ack", "--ids", "b1"], {
+      skipConfirm: true,
+    });
+    assertMutatorArgv(runNt.mock.calls[0][0]);
+  });
+
   it("disables primary when NT odds/stake are empty", async () => {
     seed({ overridesEnabled: true });
     renderHome();

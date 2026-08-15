@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   formatArgvNumber,
   hasAtMost2Dp,
+  isOverrideDirty,
   isValidOdds,
   isValidStake,
   parseInvariantNumber,
   placeAckArgv,
   placeAckConfirmCopy,
+  placeAckHadOverrideFlags,
   placeAckStakeMax,
+  seededAmount,
 } from "./placeAckArgv";
 
 describe("placeAckArgv", () => {
@@ -87,6 +90,26 @@ describe("odds / stake bounds", () => {
     expect(isValidStake(120, 10, 10, 40)).toBe(false);
     expect(isValidStake(120, 10, 10, 200)).toBe(true);
     expect(isValidStake(9, 10, 10, 40)).toBe(false);
+  });
+});
+
+describe("isOverrideDirty", () => {
+  it("treats the 2dp seed as clean even when ledger has extra decimals", () => {
+    expect(seededAmount(1.289)).toBe(1.29);
+    expect(isOverrideDirty(1.29, 1.289)).toBe(false);
+    expect(isOverrideDirty(1.28, 1.289)).toBe(true);
+    expect(isOverrideDirty(10, 10.004)).toBe(false);
+    expect(isOverrideDirty(10.01, 10.004)).toBe(true);
+  });
+});
+
+describe("placeAckHadOverrideFlags", () => {
+  it("is true only for place-ack with --odds or --stake", () => {
+    expect(placeAckHadOverrideFlags(["place-ack", "--ids", "b1"])).toBe(false);
+    expect(
+      placeAckHadOverrideFlags(["place-ack", "--ids", "b1", "--odds", "1.35"])
+    ).toBe(true);
+    expect(placeAckHadOverrideFlags(["abandon", "--ids", "b1"])).toBe(false);
   });
 });
 

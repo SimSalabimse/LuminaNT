@@ -54,6 +54,23 @@ export function amountsEqual(a: number, b: number): boolean {
   return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) < 1e-9;
 }
 
+/** Logged value as shown/seeded (2 dp compact). Untouched dialog must match this. */
+export function seededAmount(n: number): number | null {
+  if (!Number.isFinite(n)) return null;
+  return parseInvariantNumber(formatArgvNumber(n));
+}
+
+export function isOverrideDirty(parsed: number, logged: number): boolean {
+  const seed = seededAmount(logged);
+  if (seed == null) return true;
+  return !amountsEqual(parsed, seed);
+}
+
+export function placeAckHadOverrideFlags(args: string[]): boolean {
+  if ((args[0] || "").toLowerCase() !== "place-ack") return false;
+  return args.includes("--odds") || args.includes("--stake");
+}
+
 export function placeAckArgv(
   id: string,
   odds?: number | null,
